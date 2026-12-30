@@ -36,7 +36,6 @@ export async function makeAppOwner(api, owner) {
 
 /** A code the console has never seen: each 30-second step is used once, across every test worker. */
 export async function freshCode() {
-  const began = Date.now();
   for (;;) {
     try {
       await mkdir(LOCK);
@@ -52,8 +51,6 @@ export async function freshCode() {
     const wait = (step - 1) * STEP_MS - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 500));
     await writeFile(APP_STATE, JSON.stringify({ ...state, lastStep: step }));
-    // The wait is the authenticator's, not the site's: it does not count against the test's time.
-    test.info().setTimeout(test.info().timeout + Date.now() - began);
     return { email: state.email, code: codeFor(state.secret, { now: step * STEP_MS }) };
   } finally {
     await rm(LOCK, { recursive: true, force: true });
@@ -62,7 +59,10 @@ export async function freshCode() {
 
 /** Signs in to the console on this page. */
 export async function signInToConsole(page) {
+  const began = Date.now();
   const { email, code } = await freshCode();
+  // Waiting for an unused code is the authenticator's time, not the site's: the test gets it back.
+  test.info().setTimeout(test.info().timeout + Date.now() - began);
   await page.goto("/console.html");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Console password").fill(APP_PASSWORD);
