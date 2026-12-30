@@ -1,5 +1,6 @@
 /** The made-up App owner for the in-memory test server. Never real data. */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { test } from "@playwright/test";
 import { codeFor } from "../tests/helpers/totp.js";
 
 export const APP_PASSWORD = "e2e-only-console-password";
@@ -35,6 +36,7 @@ export async function makeAppOwner(api, owner) {
 
 /** A code the console has never seen: each 30-second step is used once, across every test worker. */
 export async function freshCode() {
+  const began = Date.now();
   for (;;) {
     try {
       await mkdir(LOCK);
@@ -50,6 +52,8 @@ export async function freshCode() {
     const wait = (step - 1) * STEP_MS - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 500));
     await writeFile(APP_STATE, JSON.stringify({ ...state, lastStep: step }));
+    // The wait is the authenticator's, not the site's: it does not count against the test's time.
+    test.info().setTimeout(test.info().timeout + Date.now() - began);
     return { email: state.email, code: codeFor(state.secret, { now: step * STEP_MS }) };
   } finally {
     await rm(LOCK, { recursive: true, force: true });

@@ -23,8 +23,51 @@ defaults:
     working-directory: apps/barakah-web
 
 jobs:
-  test:
-    name: Lint, test, build
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: The website and the iPhone app have the same version
+        run: node scripts/version.mjs
+      # A change to either app is a new release, so it needs a number no release has yet.
+      # Dependabot's updates are not releases, and neither are tests and guides.
+      - name: A changed app has a new version
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          CHANGED="$(git diff --name-only "$BASE"...HEAD -- apps ':!*.md' ':!apps/*/tests' ':!apps/*/e2e' ':!apps/*/docs' ':!apps/*/scripts')"
+          if [ -z "$CHANGED" ]; then echo "Neither app changed."; exit 0; fi
+          TAG="v$(node -p "require('./apps/barakah-web/package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "::error::$TAG is already released. Run: node scripts/version.mjs <new version>"
+            exit 1
+          fi
+          echo "$TAG is new."
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  unit:
+    name: Unit tests and coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -35,19 +78,31 @@ jobs:
           cache: npm
           cache-dependency-path: apps/barakah-web/package-lock.json
       - run: npm ci
-      - name: Lint
-        run: npm run lint
-      - name: Unit tests
-        run: npm test
-      - name: Production build
-        # Migrations no-op without DATABASE_URL; the build must still succeed in CI.
-        run: npm run build
+      # Fails when a test fails, or when coverage drops below the limits in vitest.config.js.
+      - run: npm run test:coverage
+
+  build:
+    name: Production build and page size
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - run: npm ci
+      # Migrations no-op without DATABASE_URL; the build must still succeed in CI.
+      - run: npm run build
+      - name: No page grew past its limit
+        run: npm run size
 
   e2e:
     name: Browser tests (screens, sign-in, accessibility, security)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [test]
+    needs: [build]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -78,7 +133,7 @@ jobs:
     name: ${{ matrix.browser == 'webkit' && 'Safari' || 'Firefox' }} tests (${{ matrix.size }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [test]
+    needs: [build]
     strategy:
       fail-fast: false
       matrix:
@@ -110,25 +165,29 @@ jobs:
             apps/barakah-web/test-results
           retention-days: 7
 
-  security:
-    name: Security scans (dependencies, secrets, code)
+  audit:
+    name: Known vulnerabilities (npm audit)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/barakah-web/package-lock.json
-      - name: Install lockfile dependencies
-        run: npm ci
-      - name: Known vulnerabilities in dependencies
-        run: npm audit --audit-level=moderate
-      - name: Leaked secrets (gitleaks)
-        if: always()
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
+
+  secrets:
+    name: Leaked secrets (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Every commit
         working-directory: .
         env:
           GITLEAKS_VERSION: "8.30.1"
@@ -140,19 +199,104 @@ jobs:
           echo "$GITLEAKS_SHA256  $FILE" | sha256sum --check --strict
           tar -xzf "$FILE" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" detect --source . --redact --config .gitleaks.toml
-      - name: Unsafe code patterns (semgrep)
-        if: always()
-        run: |
+
+  semgrep:
+    name: Unsafe code (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: |
           python3 -m pip install --quiet semgrep==1.186.0
           semgrep scan --config p/javascript --config p/security-audit --error --metrics=off --exclude=node_modules --exclude=dist --exclude=e2e --exclude=tests .
 
-  # Merged to main and every check passed: build the image, deploy it to Cloud Run, check it.
+  bandit:
+    name: Unsafe Python (Bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - working-directory: .
+        run: |
+          python3 -m pip install --quiet bandit==1.9.4
+          git ls-files -z '*.py' | xargs -0 bandit -ll
+
+  codeql:
+    name: Code Guard (CodeQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+      - id: analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          output: ${{ runner.temp }}/codeql
+          # Shown under the repository's Security tab, which GitHub offers free only while it is public.
+          upload: ${{ github.event.repository.private && 'never' || 'always' }}
+      - name: Nothing found
+        working-directory: .
+        env:
+          FOUND: ${{ runner.temp }}/codeql
+        run: |
+          set -euo pipefail
+          jq -r '.runs[].results[] | select((.suppressions // []) | length == 0) | "::error file=\(.locations[0].physicalLocation.artifactLocation.uri),line=\(.locations[0].physicalLocation.region.startLine // 1)::\(.ruleId): \(.message.text | gsub("\n"; " "))"' "$FOUND"/*.sarif | tee "$RUNNER_TEMP/found"
+          [ ! -s "$RUNNER_TEMP/found" ]
+
+  image:
+    name: Server image (Docker build, Trivy, headers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Build
+        run: docker build --platform=linux/amd64 --build-arg "RELEASE=${GITHUB_SHA::7}" -t barakah:ci .
+      - name: Known vulnerabilities (Trivy)
+        env:
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -euo pipefail
+          FILE="$RUNNER_TEMP/trivy.tar.gz"
+          curl -sSfL -o "$FILE" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $FILE" | sha256sum --check --strict
+          tar -xzf "$FILE" -C "$RUNNER_TEMP" trivy
+          "$RUNNER_TEMP/trivy" image --scanners vuln --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 barakah:ci
+      # No secrets and an in-memory database: this never touches the live household.
+      - name: Security headers, private data refused, hidden files absent
+        run: |
+          set -euo pipefail
+          docker run -d --name barakah-ci -p 127.0.0.1:8080:8080 barakah:ci
+          node scripts/smoke.mjs http://127.0.0.1:8080 || { docker logs barakah-ci; exit 1; }
+      # What was checked is what gets published.
+      - name: Keep the image for publishing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save barakah:ci | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+
+  # Merged to main and every check passed: deploy the image that was checked to Cloud Run, then check the live site.
   # Google sign-in is keyless (Workload Identity Federation): only this repository's main
   # branch can use the deploy account, which can deploy this one service and nothing else.
   deploy:
     name: Deploy to Cloud Run
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ON_MERGE == 'true'
-    needs: [test, e2e, browsers, security]
+    needs: [lint, unit, build, e2e, browsers, audit, secrets, semgrep, bandit, codeql, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -167,6 +311,13 @@ jobs:
       SERVICE: barakah
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: image
+          path: ${{ runner.temp }}
 
       - name: Sign in to Google Cloud
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
@@ -176,12 +327,13 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
 
-      - name: Build and push the image
+      - name: Push the image
         run: |
           set -euo pipefail
           IMAGE="${REGISTRY}/${PROJECT}/barakah/site:${GITHUB_SHA::7}"
           gcloud auth configure-docker "$REGISTRY" --quiet
-          docker build --platform=linux/amd64 --build-arg "RELEASE=${GITHUB_SHA::7}" -t "$IMAGE" .
+          docker load -i "$RUNNER_TEMP/image.tar.gz"
+          docker tag barakah:ci "$IMAGE"
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
@@ -200,11 +352,8 @@ jobs:
           SERVING="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(spec.template.spec.containers[0].image)')"
           ok=true
           [ "$SERVING" = "$IMAGE" ] || { echo "::error::Cloud Run serves $SERVING, not $IMAGE"; ok=false; }
-          for i in 1 2 3 4 5; do
-            if curl -fsS --max-time 20 "$SITE/api/uptime" | grep -q '"ok":true' && curl -fsS --max-time 20 "$SITE/api/health" | grep -q '"db":"up"'; then ok_up=true; break; fi
-            ok_up=false; sleep 6
-          done
-          [ "$ok_up" = true ] || { echo "::error::The new version did not answer its health check"; ok=false; }
+          # The new version, its database, its security headers, and private data refused to strangers.
+          node scripts/smoke.mjs "$SITE" --live || ok=false
           if [ "$ok" != true ]; then
             if [ -n "${PREVIOUS:-}" ]; then
               gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-revisions "$PREVIOUS=100" --quiet
@@ -213,3 +362,26 @@ jobs:
             exit 1
           fi
           echo "Live: $IMAGE"
+
+  # The new version is live and healthy: give it its tag and its release page.
+  # On its own, so the job that can write to the repository cannot reach Google Cloud.
+  release:
+    name: Tag and release
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Barakah $VERSION is already released."
+            exit 0
+          fi
+          # The notes list every pull request since the last release.
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Barakah $VERSION" --generate-notes --latest

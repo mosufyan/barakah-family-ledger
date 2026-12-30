@@ -95,8 +95,8 @@ async function sendStatic(req, res, pathname) {
   let file = distFile(pathname);
   if (!file) return notFound(res);
   if (!(await isFile(file))) {
-    // A path with no extension is a page of the app; anything else that is missing is a 404.
-    if (extname(pathname)) return notFound(res);
+    // A path with no extension is a page of the app; anything else that is missing is a 404, hidden files such as /.env included.
+    if (extname(pathname) || pathname.includes("/.")) return notFound(res);
     file = join(dist, pathname.startsWith("/console") ? "console.html" : "index.html");
     pathname = "/index.html";
   }

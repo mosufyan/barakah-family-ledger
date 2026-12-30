@@ -9,7 +9,7 @@ import { assertSameOrigin } from "../lib/formChallenge.js";
 import { clientIp } from "../lib/rateLimit.js";
 import { publicAppOrigin } from "../lib/email.js";
 import { appOrigin } from "../lib/oauth.js";
-import { cacheControl, canonicalRedirect, distFile, resourcePolicy } from "../server.js";
+import { cacheControl, canonicalRedirect, distFile, handle, resourcePolicy } from "../server.js";
 
 /** Cloud Run, and nothing from Cursor. */
 function onCloudRun() {
@@ -126,6 +126,16 @@ describe("who may load a file", () => {
     expect(resourcePolicy("/pwa-192x192.png")).toBe("cross-origin");
     for (const path of ["/", "/index.html", "/assets/main-abc.js", "/pwa-512x512.png", "/favicon.svg", "/api/health", "/pwa-192x192.png/../index.html"]) {
       expect(resourcePolicy(path)).toBe("same-origin");
+    }
+  });
+});
+
+describe("files that are not there", () => {
+  it("answers a hidden file with a plain 404, never with the app's page", async () => {
+    for (const url of ["/.env", "/.git/config", "/.git", "/x/.ssh", "/missing.js"]) {
+      const sent = {};
+      await handle({ url, method: "GET", headers: { host: "barakah.example.test" } }, { writeHead: (status) => { sent.status = status; }, end: (body) => { sent.body = body; } });
+      expect([url, sent.status, sent.body]).toEqual([url, 404, "Not found"]);
     }
   });
 });

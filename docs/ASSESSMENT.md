@@ -45,7 +45,7 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 3,667 tests in 225 files pass |
+| Website and server tests | 3,670 tests in 226 files pass; coverage of the server code is 88% of lines |
 | Browser tests at computer, phone and tablet size | 593 pass in Chrome |
 | Safari and Firefox | 289 pass in Safari's engine, 277 in Firefox |
 | iPhone rules | 1,336 checks pass; the app builds |
@@ -53,6 +53,8 @@ flowchart LR
 | Website and iPhone compared | The same answer for 368,283 figures in 1,000 made-up books |
 | Known weaknesses in packages (`npm audit`) | 0 |
 | Unsafe code patterns (semgrep, 92 rules) | 0 |
+| Unsafe Python (Bandit) | 0 |
+| Known holes in the server image (Trivy, critical and high, with a fix) | 0, after moving to a newer Node 22 image (18 before) |
 | Leaked keys (gitleaks) | 0 |
 | Pictures and films | Every picture, and five moments of each clip: up to date, with made-up people and amounts only |
 

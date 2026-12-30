@@ -10,17 +10,19 @@ Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [README](../README.md) · workf
 
 ```mermaid
 flowchart LR
-  P["📥 Pull request<br/>or main"]:::teal --> T["🧪 Lint, tests,<br/>build"]:::blue
-  P --> S["🛡️ Security<br/>scans"]:::purple
-  T --> E["🖥️ Browser tests in Chromium<br/>desktop · phone · tablet"]:::blue
+  P["📥 Pull request<br/>or main"]:::teal --> T["🧪 Version · lint · unit tests<br/>coverage · build · page size"]:::blue
+  P --> S["🛡️ npm audit · gitleaks<br/>Semgrep · Bandit · CodeQL"]:::purple
+  P --> I["📦 Server image<br/>Trivy scan · headers"]:::purple
+  T --> E["🖥️ Chromium<br/>desktop · phone · tablet"]:::blue
   T --> W["🧭 Safari and Firefox<br/>desktop · phone"]:::teal
   T --> G{"main, all passed,<br/>publishing on?"}:::amber
   E --> G
   W --> G
   S --> G
+  I --> G
   G -->|Yes| D["🚀 Publish to<br/>Cloud Run"]:::green
   D --> H{"Live site<br/>healthy?"}:::amber
-  H -->|Yes| L["✅ Live"]:::green
+  H -->|Yes| L["🏷️ Tag and<br/>release page"]:::green
   H -->|No| R["↩️ Back to the<br/>last version"]:::coral
   G -->|No| N["Nothing is<br/>published"]:::coral
   classDef teal fill:#14746F,stroke:#0B4F4B,color:#fff
@@ -53,14 +55,16 @@ Meant for the public repository, and set in GitHub under **Settings → Rules**:
 
 Working directory: `apps/barakah-web`.
 
-### Lint, test, build
+### Version, tests and build
 
-| Step | What | Local |
+Each is a check of its own on the pull request.
+
+| Check | What | Local |
 |------|------|--------|
-| `npm ci` | Locked install (Node 22) | `npm ci` |
-| `npm run lint` | ESLint | `npm run lint` |
-| `npm test` | Vitest unit suite | `npm test` |
-| `npm run build` | Vite production build; migrations no-op without `DATABASE_URL` | `npm run build` |
+| Version | The website and the iPhone app have the same number, and a changed app has one no release has yet | `node scripts/version.mjs` |
+| Lint | ESLint | `npm run lint` |
+| Unit tests and coverage | Vitest, and coverage no lower than the limits in `vitest.config.js` | `npm run test:coverage` |
+| Production build and page size | Vite production build, and no page larger than its limit in `scripts/page-size.mjs` | `npm run build && npm run size` |
 
 ### Browser tests
 
@@ -113,16 +117,29 @@ If a CI run fails, download `playwright-report` (or `playwright-report-webkit-ph
 
 ### Security scans
 
-| Scan | Finds |
+| Check | Finds |
 |------|-------|
-| `npm audit --audit-level=moderate` | Known vulnerabilities in dependencies |
-| gitleaks (`.gitleaks.toml`) | Keys or passwords committed by mistake |
-| semgrep | Unsafe code patterns |
+| Known vulnerabilities (npm audit) | Holes in the packages |
+| Leaked secrets (gitleaks, `.gitleaks.toml`) | Keys or passwords committed by mistake, in every commit |
+| Unsafe code (Semgrep) | Unsafe patterns in the website and the server |
+| Unsafe Python (Bandit) | The same for the scripts in Python |
+| Code Guard (CodeQL) | Unsafe paths that data can take through the code, such as typed text reaching a page unescaped |
+| Server image (Docker build, Trivy, headers) | Holes in the image's system files. Then it starts the image and asks for the security headers, for private data (refused) and for hidden files (absent) with `scripts/smoke.mjs` |
 
-Each action is fixed to one exact commit, semgrep to one version, and the gitleaks download is checked against its published checksum. Dependabot (`.github/dependabot.yml`) asks once a month to move the actions, the packages and the server image to newer versions.
+Each action is fixed to one exact commit, each tool to one version, and downloads are checked against their published checksums. Dependabot (`.github/dependabot.yml`) asks once a month to move the actions and packages to newer versions, and once a week for the server image.
+
+## Versions and releases
+
+One number covers the website and the iPhone app. Set it in the pull request that changes either:
+
+```bash
+cd apps/barakah-web && node scripts/version.mjs 1.1.0
+```
+
+Raise the last part for a fix, the middle for something new, the first for a change that breaks how it worked before. After the merge, once the new version is live and healthy, the `release` job tags it (`v1.1.0`) and makes its release page, with every pull request since the last one. `/api/uptime` says which version is live. Dependabot's updates publish without a new release.
 
 ## Notes
 
-- **Deploy:** on `main`, after every check passes, the `deploy` job publishes to Cloud Run and checks the live site. The image carries its commit, so error reports from the browser and the server name the same version. It runs only while the repository variable `DEPLOY_ON_MERGE` is `true`. See [HOSTING.md](../apps/barakah-web/HOSTING.md#deploying).
+- **Deploy:** on `main`, after every check passes, the `deploy` job publishes the image that was scanned to Cloud Run, then checks the live site: its version, database, security headers, and private data refused. If anything is wrong it goes back to the last version. The image carries its commit, so error reports from the browser and the server name the same version. It runs only while the repository variable `DEPLOY_ON_MERGE` is `true`. See [HOSTING.md](../apps/barakah-web/HOSTING.md#deploying).
 - **Uptime:** UptimeRobot asks the live site for `/api/uptime` and `/api/health` every 5 minutes. It is not part of this repository.
 - Docs-only changes under `docs/` or root `README.md` do **not** trigger this workflow unless `apps/barakah-web/**` also changes.

@@ -1,6 +1,6 @@
 {
   "name": "barakah-web",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "migrate": "node scripts/migrate.mjs",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "size": "node scripts/page-size.mjs",
     "test:watch": "vitest",
     "test:e2e": "sh scripts/e2e-all.sh",
     "test:e2e:one": "playwright test",
@@ -20,6 +22,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
