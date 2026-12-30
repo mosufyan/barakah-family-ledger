@@ -174,7 +174,7 @@ it("leaves ordinary words and measures alone", () => {
   }
 });
 
-it("a long hostile text is cleaned in a moment", () => {
+it.skipIf(process.env.COVERAGE)("a long hostile text is cleaned in a moment", () => {
   for (const piece of ["a.", "one-", "key-", "1 ", "1,", "₹1 ", "2 lakh ", "1(", "a@", "५"]) {
     const started = performance.now();
     prepareOutboundLlmPayload({ userMessage: piece.repeat(40_000), grounded: piece.repeat(40_000) });

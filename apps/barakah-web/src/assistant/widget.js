@@ -364,11 +364,9 @@ export function mountAssistantWidget(deps) {
     const list = status?.suggestions;
     const raw = Array.isArray(list) ? list.filter((s) => typeof s === "string" && s.trim()) : [];
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    // Read as the browser would show it, without ever putting it on the page.
     const lastText = lastUser
-      ? String(lastUser.html)
-          .replace(/<[^>]+>/g, "")
-          .trim()
-          .toLowerCase()
+      ? new DOMParser().parseFromString(String(lastUser.html), "text/html").body.textContent.trim().toLowerCase()
       : "";
     return raw
       .filter((s) => s.trim().toLowerCase() !== lastText)

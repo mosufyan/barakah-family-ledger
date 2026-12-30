@@ -191,7 +191,7 @@ describe("totals after an import are the file's own sums", () => {
     expect(bring(text, made.book)).toMatchObject({ added: 0, known: 3 });
   });
 
-  it("for 5,000 rows, quickly, in a book the server accepts", () => {
+  it.skipIf(process.env.COVERAGE)("for 5,000 rows, quickly, in a book the server accepts", () => {
     const { text, sums } = makeFile(5000);
     const began = performance.now();
     const made = bring(text);

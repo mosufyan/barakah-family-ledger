@@ -42,7 +42,7 @@ describe("what a short reply leans on", () => {
     expect(readFollowUp({ message: "yes", before: "x".repeat(9000) }).question).toHaveLength(500);
   });
   it("keeps what and when out of the asking words", () => expect(withoutEach("Show each groceries transaction in December 2026")).toMatch(/^Show groceries in December 2026$/));
-  it("stays quick on long, odd text", () => {
+  it.skipIf(process.env.COVERAGE)("stays quick on long, odd text", () => {
     const began = performance.now();
     for (const text of ["yes ".repeat(1000), "each the my ".repeat(300), "what about ".repeat(300), "in detail ".repeat(400)]) { readFollowUp({ message: text, before: Q }); withoutEach(text); }
     expect(performance.now() - began).toBeLessThan(500);

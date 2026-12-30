@@ -208,7 +208,7 @@ it("a request read without the model gets the whole amount too", () => {
   }
 });
 
-it("a hostile text of 16,000 characters is cleaned within a tenth of a second", () => {
+it.skipIf(process.env.COVERAGE)("a hostile text of 16,000 characters is cleaned within a tenth of a second", () => {
   const pieces = ["पचास ", "do ", "दो लाक ", "hazaar ", "fifty-", "one and ", "خمسة و", "ஐ", "5 ", "45 on ", "5 लाख ", "zzzz thousand ", "५ ", "1/", "5.", "\u0301", "a\u200d", "₹ ", "- "];
   // This thread's own work, where Node can tell: a busy computer does not make the text slower to clean.
   const now = () => (process.threadCpuUsage ? process.threadCpuUsage().user / 1000 : performance.now());

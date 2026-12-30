@@ -591,10 +591,15 @@ const diagramSheets = new Map();
  */
 function insertStyledSvg(el, id, svg, capturedCss = "") {
   let css = capturedCss;
-  const markup = svg.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_m, rules) => {
-    css += rules;
-    return "";
-  });
+  let markup = svg;
+  // Again until nothing changes: taking one out can join the pieces around it into another.
+  for (let before = ""; before !== markup; ) {
+    before = markup;
+    markup = markup.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_m, rules) => {
+      css += rules;
+      return "";
+    });
+  }
   el.innerHTML = deferInlineStyles(markup);
   applyDeferredStyles(el);
   for (const oldId of diagramSheets.keys()) {

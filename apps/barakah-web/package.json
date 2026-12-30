@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "migrate": "node scripts/migrate.mjs",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "COVERAGE=1 vitest run --coverage --testTimeout=120000",
     "size": "node scripts/page-size.mjs",
     "test:watch": "vitest",
     "test:e2e": "sh scripts/e2e-all.sh",

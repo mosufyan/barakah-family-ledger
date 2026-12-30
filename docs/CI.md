@@ -63,7 +63,8 @@ Each is a check of its own on the pull request.
 |------|------|--------|
 | Version | The website and the iPhone app have the same number, and a changed app has one no release has yet | `node scripts/version.mjs` |
 | Lint | ESLint | `npm run lint` |
-| Unit tests and coverage | Vitest, and coverage no lower than the limits in `vitest.config.js` | `npm run test:coverage` |
+| Unit tests | Vitest, speed limits included | `npm test` |
+| Coverage | How much of the code the unit tests reach, no lower than the limits in `vitest.config.js` | `npm run test:coverage` |
 | Production build and page size | Vite production build, and no page larger than its limit in `scripts/page-size.mjs` | `npm run build && npm run size` |
 
 ### Browser tests
