@@ -7,11 +7,8 @@ on:
       - "apps/barakah-web/**"
       - ".github/workflows/barakah-web-ci.yml"
       - ".gitleaks.toml"
+  # Every pull request: main only takes one whose checks passed, so they must always run.
   pull_request:
-    paths:
-      - "apps/barakah-web/**"
-      - ".github/workflows/barakah-web-ci.yml"
-      - ".gitleaks.toml"
 
 concurrency:
   group: barakah-web-ci-${{ github.ref }}

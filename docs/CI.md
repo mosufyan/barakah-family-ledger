@@ -35,10 +35,19 @@ flowchart LR
 
 | Event | Paths |
 |-------|--------|
-| `pull_request` | `apps/barakah-web/**`, this workflow file, `.gitleaks.toml` |
-| `push` to `main` | same |
+| `pull_request` | Every one, because `main` only takes a change whose checks passed |
+| `push` to `main` | `apps/barakah-web/**`, this workflow file, `.gitleaks.toml` |
 
 Concurrency cancels in-progress runs for the same ref.
+
+## Who can change `main`
+
+Meant for the public repository, and set in GitHub under **Settings → Rules**:
+
+- Changes come only through a pull request, with every check passed and every comment settled. Nobody can skip this, the owner included.
+- The owner (`.github/CODEOWNERS`) must approve. GitHub does not let anyone approve their own pull request, so the owner merges their own by ticking the option to pass that one rule.
+- `main` cannot be deleted, and its history cannot be rewritten.
+- Checks on a pull request from outside start only when the owner allows them, and never see a secret.
 
 ## Jobs
 
