@@ -5858,10 +5858,12 @@ const repaintPushCard = initPushCard(app, {
 
 /** Pill switches change what is on show, and nothing that is saved. */
 function chooseView(what, value) {
-  if (what === "dash-home") dashHome = value;
+  // Only a home the household has, or all of them.
+  const home = [EVERY, ...homesOf(state)].find((known) => known === value) ?? EVERY;
+  if (what === "dash-home") dashHome = home;
   if (what === "dash-currency") dashCurrency = value;
   if (what === "zakat-currency") zakatCurrency = value;
-  if (what === "txn-country") txnCountry = value;
+  if (what === "txn-country") txnCountry = home;
   if (what === "txn-type") txnType = ["income", "invest", "fixed"].includes(value) ? value : "expense";
   if (what === "txn-view") txnView = value === "category" ? "category" : "month";
   if (what === "activity-kind") activityKindPick = value;

@@ -1,6 +1,9 @@
 name: Barakah
 queries:
   - uses: security-extended
+packs:
+  # Reads the notes in the code that say why a finding is not one: // codeql[rule]
+  - codeql/javascript-queries:AlertSuppression.ql
 paths-ignore:
   # Made by scripts/build-ios-core.mjs from src/ and lib/, which are read themselves.
   - apps/barakah-ios/Barakah/Resources
