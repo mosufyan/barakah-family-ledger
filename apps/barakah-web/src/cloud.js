@@ -626,14 +626,6 @@ export function clearOpenAccessFromUrl() {
   }
 }
 
-export function authErrorFromUrl() {
-  try {
-    return new URL(window.location.href).searchParams.get("authError") || "";
-  } catch {
-    return "";
-  }
-}
-
 export function clearAuthParamsFromUrl() {
   try {
     const url = new URL(window.location.href);

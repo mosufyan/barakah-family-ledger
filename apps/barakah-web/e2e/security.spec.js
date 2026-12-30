@@ -83,3 +83,9 @@ signedIn("text typed by household members is never run as code", async ({ page }
   }
   expect(await page.evaluate(() => window.__hacked)).toBeUndefined();
 });
+
+test("words in the web address are never shown as Barakah's own", async ({ page }) => {
+  await page.goto("/?authError=Call%20this%20number%20to%20unlock%20your%20account");
+  await expect(page.getByRole("button", { name: /sign in/i }).first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Call this number");
+});

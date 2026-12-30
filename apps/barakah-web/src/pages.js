@@ -29,7 +29,7 @@ export const card = (title, body, kind = "") => `<section class="d-panel ${kind}
 /** Pill switch. Each button carries its choice in data-value. */
 export const pills = (action, choices, chosen, label) =>
   `<div class="d-segments" role="group" aria-label="${escapeAttr(label)}">${Object.entries(choices)
-    .map(([id, text]) => `<button type="button" data-action="${action}" data-value="${id}" aria-pressed="${id === chosen}">${text}</button>`)
+    .map(([id, text]) => `<button type="button" data-action="${action}" data-value="${escapeAttr(id)}" aria-pressed="${id === chosen}">${text}</button>`)
     .join("")}</div>`;
 
 /** One of the household's countries, or all of them. With one country there is nothing to choose. */
@@ -37,7 +37,7 @@ export function homeSwitch(action, homes, chosen, all = "") {
   if (homes.length < 2) return "";
   const choices = [...(all ? [["both", all]] : []), ...homes.map((x) => [x, homeName(x)])];
   if (choices.length <= 4) return pills(action, Object.fromEntries(choices.map(([id, name]) => [id, `${id === "both" ? "" : `${flagOf(id)} `}${escapeHtml(name)}`])), chosen, "Which home");
-  return `<label class="d-country"><span class="sr-only">Which home</span><select data-action="${action}">${choices.map(([id, name]) => `<option value="${id}" ${id === chosen ? "selected" : ""}>${id === "both" ? "" : `${flagOf(id)} `}${escapeHtml(name)}</option>`).join("")}</select></label>`;
+  return `<label class="d-country"><span class="sr-only">Which home</span><select data-action="${action}">${choices.map(([id, name]) => `<option value="${escapeAttr(id)}" ${id === chosen ? "selected" : ""}>${id === "both" ? "" : `${flagOf(id)} `}${escapeHtml(name)}</option>`).join("")}</select></label>`;
 }
 export const togetherName = () => "All countries";
 
@@ -112,7 +112,7 @@ export function statRow(stat, home = "", opens = false) {
   const type = opens && Object.entries(OPENS).find(([part]) => stat.id.includes(part))?.[1];
   const inside = `${roundIcon(name, color)}<span class="d-row-words">${escapeHtml(stat.label)}</span><span class="d-row-end"><span class="d-amount">${stat.value}</span>${change(stat)}</span>`;
   return type
-    ? `<button type="button" class="d-row is-tall" data-action="open-entries" data-type="${type}" data-home="${home}">${inside}${icon("right")}</button>`
+    ? `<button type="button" class="d-row is-tall" data-action="open-entries" data-type="${type}" data-home="${escapeAttr(home)}">${inside}${icon("right")}</button>`
     : `<div class="d-row is-tall">${inside}</div>`;
 }
 

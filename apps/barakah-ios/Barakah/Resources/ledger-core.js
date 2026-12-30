@@ -6511,8 +6511,9 @@ ${styleBlock}</head>
   }
 
   // src/escapeHtml.js
+  var SAFE = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   function escapeHtml(str = "") {
-    return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    return String(str).replace(/[&<>"']/g, (c) => SAFE[c]);
   }
 
   // src/daily/report.js

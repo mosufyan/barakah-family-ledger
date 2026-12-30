@@ -137,7 +137,6 @@ import { inviteStatusWord, plural, roleWord, sentence } from "./words.js";
 import { hideLoading, showConnectionProblem, showLoading } from "./loading.js";
 import { clearSavedState, loadState as loadRaw, saveState, uid } from "./seed.js";
 import {
-  authErrorFromUrl,
   bootstrapTokenFromUrl,
   clearAuthParamsFromUrl,
   clearBootstrapFromUrl,
@@ -3717,7 +3716,7 @@ async function bootCloud() {
     openSharedPage(app, shared, getTheme());
     return;
   }
-  landingAuthError = authErrorFromUrl();
+  landingAuthError = "";
   landingAuthNotice = "";
   inviteToken = inviteTokenFromUrl();
   const startToken = startTokenFromUrl();
@@ -4864,7 +4863,7 @@ function renderTransactions(year) {
           ${bigFigure(footerLabel, footerValue, footerMeta)}
           ${yearDashboard(rawList, linesOf, year, say)}
           ${txnType === "fixed"
-            ? `<div class="d-pills">${(every ? homesOf(state) : [txnCountry]).map((home) => `<button type="button" class="is-main" data-action="add-txn" data-home="${home}" ${disabled}>${icon("plus")}Add ${addLabel.replace("+ ", "").toLowerCase()}${every ? ` ${escapeHtml(inHome(home) === homeName(home) ? `in ${homeName(home)}` : `in ${inHome(home)}`)}` : ""}</button>`).join("")}${bringBtn}${categoryBtn}</div>`
+            ? `<div class="d-pills">${(every ? homesOf(state) : [txnCountry]).map((home) => `<button type="button" class="is-main" data-action="add-txn" data-home="${escapeAttr(home)}" ${disabled}>${icon("plus")}Add ${addLabel.replace("+ ", "").toLowerCase()}${every ? ` ${escapeHtml(inHome(home) === homeName(home) ? `in ${homeName(home)}` : `in ${inHome(home)}`)}` : ""}</button>`).join("")}${bringBtn}${categoryBtn}</div>`
             : chosenHere
               ? `<p class="txn-from-daily">You choose these: add what you invested, or pick the transfers from Daily that were investments.</p>
                 <div class="d-pills txn-invest-actions"><button type="button" class="is-main" data-action="add-txn" ${disabled}>${icon("plus")}Add investment</button><button type="button" data-action="invest-pick" ${disabled}>${icon("import")}Pick from Daily</button></div>`
@@ -5859,10 +5858,12 @@ const repaintPushCard = initPushCard(app, {
 
 /** Pill switches change what is on show, and nothing that is saved. */
 function chooseView(what, value) {
-  if (what === "dash-home") dashHome = value;
+  // Only a home the household has, or all of them.
+  const home = [EVERY, ...homesOf(state)].find((known) => known === value) ?? EVERY;
+  if (what === "dash-home") dashHome = home;
   if (what === "dash-currency") dashCurrency = value;
   if (what === "zakat-currency") zakatCurrency = value;
-  if (what === "txn-country") txnCountry = value;
+  if (what === "txn-country") txnCountry = home;
   if (what === "txn-type") txnType = ["income", "invest", "fixed"].includes(value) ? value : "expense";
   if (what === "txn-view") txnView = value === "category" ? "category" : "month";
   if (what === "activity-kind") activityKindPick = value;
