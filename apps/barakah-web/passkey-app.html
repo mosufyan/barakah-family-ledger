@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <!-- The iPhone app opens this page for a passkey. It asks this server one thing: whether it wrote the request. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'"
+    />
+    <title>Passkey · Barakah</title>
+  </head>
+  <body class="pa-body">
+    <main class="pa-card">
+      <img src="./pwa-192x192.png" alt="" width="84" height="84" />
+      <h1 id="title">Barakah</h1>
+      <p id="words" role="status" aria-live="polite"></p>
+      <button id="go" type="button" hidden>Continue</button>
+    </main>
+    <script type="module" src="/src/passkeys/appPage.js"></script>
+  </body>
+</html>

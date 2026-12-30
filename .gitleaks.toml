@@ -1,0 +1,16 @@
+# Secret scan rules: gitleaks defaults, minus known harmless matches.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Browser storage key names and the placeholder token used in tests"
+regexes = ["family-ledger-v1", "family-ledger-v2", "abcdef0123456789"]
+regexTarget = "match"
+
+[[allowlists]]
+description = "Generated files"
+paths = ['''(^|/)(node_modules|dist|playwright-report|test-results)/''', '''(^|/)e2e/\.auth/''']
+
+[[allowlists]]
+description = "Vendored chart library: minified code that looks like a key"
+paths = ['''(^|/)mermaid\.min\.js$''']

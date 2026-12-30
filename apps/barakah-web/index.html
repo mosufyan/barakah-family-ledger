@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- favicon.ico first: browsers often request /favicon.ico and ignore later PNG/SVG tags -->
+    <link rel="icon" href="./favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
+    <link rel="icon" href="./pwa-192x192.png" type="image/png" sizes="192x192" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Barakah" />
+    <meta name="theme-color" content="#0C3D42" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <!-- Mirrors lib/documentCsp.js so Live Apps (no Vite middleware) still enforce script-src 'self'. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; style-src 'self' blob:; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://api.frankfurter.dev https://open.er-api.com https://xaus.com https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://api.x.ai wss://api.x.ai; frame-src https://challenges.cloudflare.com; child-src https://challenges.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'"
+    />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Barakah Family Ledger</title>
+    <script src="./theme-boot.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="fl-loading" role="status">
+        <div class="fl-loading-card">
+          <span class="fl-loading-ring" aria-hidden="true"></span>
+          <p class="fl-loading-text">Opening Barakah…</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+    <script src="./sw-register.js"></script>
+  </body>
+</html>

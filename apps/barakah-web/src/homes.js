@@ -1,0 +1,114 @@
+/**
+ * The countries a household keeps its yearly books in, and where their lists live.
+ * The USA and India came first and keep their own fields, so nothing that was saved
+ * moves. Every other country is in `year.more`, and its rate in `year.rates`.
+ */
+import { COUNTRIES, MONEY, countryName, currencyOf } from "./countries.js";
+
+export const LIST_TYPES = ["expense", "income", "invest", "fixed"];
+const FIRST = {
+  US: { name: "USA", target: "monthlyInvestUsd", expense: ["usa-expense", "usaItems"], income: ["usa-income", "usaIncome"], invest: ["usa-invest", "usaInvestItems"], fixed: ["usa-fixed", "usaFixed"] },
+  IN: { name: "India", target: "monthlyInvestInr", expense: ["expense", "items"], income: ["income", "income"], invest: ["india-invest", "indiaInvestItems"], fixed: ["india-fixed", "indiaFixed"] },
+};
+const KINDS = new Map(Object.entries(FIRST).flatMap(([country, lists]) => LIST_TYPES.map((type) => [lists[type][0], { country, type }])));
+
+/** What a household has when it never chose. */
+export const HOMES = Object.keys(FIRST);
+export const MOST_HOMES = 12;
+export const isFirst = (country) => Object.hasOwn(FIRST, country);
+export const isHome = (country) => COUNTRIES.has(country);
+
+export const homeName = (country) => (isFirst(country) ? FIRST[country].name : countryName(country));
+/** "the USA", as it reads in a sentence. */
+export const inHome = (country) => (/^(US|GB|AE|NL|PH|MV|BS|GM|KM|SC|SB|MH|CF|DO|CZ)$/.test(country) ? `the ${homeName(country)}` : homeName(country));
+
+/** The name of one list, such as "usa-income" or "ae-income". */
+export function kindFor(country, type) {
+  if (!LIST_TYPES.includes(type) || !isHome(country)) return undefined;
+  return isFirst(country) ? FIRST[country][type][0] : `${country.toLowerCase()}-${type}`;
+}
+/** @returns {{ country: string, type: string } | null} */
+export function kindParts(kind) {
+  if (KINDS.has(kind)) return KINDS.get(kind);
+  const [, letters, type] = /^([a-z]{2})-(expense|income|invest|fixed)$/.exec(String(kind)) || [];
+  const country = letters?.toUpperCase();
+  return country && isHome(country) && !isFirst(country) ? { country, type } : null;
+}
+
+/** The entries themselves. */
+export function listFor(year, country, type) {
+  if (!kindFor(country, type)) return [];
+  return (isFirst(country) ? year[FIRST[country][type][1]] : year.more?.[country]?.[type]) || [];
+}
+export function setListFor(year, country, type, list) {
+  if (!kindFor(country, type)) return;
+  if (isFirst(country)) year[FIRST[country][type][1]] = list;
+  else openHome(year, country)[type] = list;
+}
+/** The saved list of one kind, made when it is not there yet, so an entry can be added to it. */
+export function listOfKind(year, kind) {
+  const parts = kindParts(kind);
+  if (!parts) return null;
+  const list = listFor(year, parts.country, parts.type);
+  setListFor(year, parts.country, parts.type, list);
+  return list;
+}
+
+export const emptyHome = () => ({ expense: [], income: [], invest: [], fixed: [], monthlyInvest: 0 });
+/** A country's own place in a year. */
+export function openHome(year, country) {
+  year.more ||= {};
+  return (year.more[country] ||= emptyHome());
+}
+
+export const targetFor = (year, country) => Number(isFirst(country) ? year[FIRST[country].target] : year.more?.[country]?.monthlyInvest) || 0;
+export function setTargetFor(year, country, amount) {
+  if (isFirst(country)) year[FIRST[country].target] = amount;
+  else openHome(year, country).monthlyInvest = amount;
+}
+
+/** How much of a currency one US dollar buys in this year. */
+export function rateIn(year, currency) {
+  if (currency === "USD") return 1;
+  if (currency === "INR") return Number(year?.summary?.fxRate) || 1;
+  return Number(year?.rates?.[currency]) || MONEY.get(currency)?.about || 1;
+}
+export const rateFor = (year, country) => rateIn(year, currencyOf(country));
+
+/**
+ * Each year's own rates, as { "2025": { INR: 88.7 } }, so Daily adds a year up as Family does.
+ * This year's is today's until it is frozen. A year still to come, and a currency nobody set a rate for, are left out.
+ */
+export function fixedRates(state, thisYear) {
+  const mine = new Set(currenciesOf(state));
+  const out = {};
+  for (const [id, year] of Object.entries(state?.years || {})) {
+    if (!/^\d{4}$/.test(id) || Number(id) > thisYear) continue;
+    const given = Object.entries({ ...year?.rates, INR: year?.summary?.fxRate })
+      .map(([code, rate]) => [code, Number(rate)])
+      .filter(([code, rate]) => code !== "USD" && mine.has(code) && Number.isFinite(rate) && rate > 0);
+    if (given.length) out[id] = Object.fromEntries(given);
+  }
+  return out;
+}
+
+export const moreIn = (year) => Object.keys(year?.more || {});
+const used = (year, country) => LIST_TYPES.some((type) => listFor(year, country, type).length) || targetFor(year, country) > 0;
+/** The years in which a country has something saved. */
+export const yearsWith = (state, country) => Object.keys(state?.years || {}).filter((id) => used(state.years[id], country));
+
+/**
+ * The household's countries, in their order. One with something saved is always there,
+ * so no money can drop out of sight.
+ */
+export function homesOf(state) {
+  const chosen = Array.isArray(state?.homes) ? state.homes.filter(isHome) : [];
+  const found = [...HOMES, ...Object.values(state?.years || {}).flatMap(moreIn)].filter((code) => yearsWith(state, code).length);
+  return [...new Set([...(chosen.length ? chosen : HOMES), ...found])];
+}
+
+/** The money the household's countries use, with dollars always among them. */
+export const currenciesOf = (state) => {
+  const all = [...new Set(homesOf(state).map(currencyOf))];
+  return all.includes("USD") ? all : [...all, "USD"];
+};

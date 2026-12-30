@@ -1,0 +1,468 @@
+{
+"activity": [
+0.14,
+0.352,
+0.605
+],
+"activity-dark": [
+0.149,
+0.358,
+0.611
+],
+"add-entry": [
+0.405,
+0.579
+],
+"add-entry-dark": [
+0.376,
+0.585
+],
+"alerts": [
+0.377,
+0.715
+],
+"alerts-dark": [
+0.375,
+0.714
+],
+"app-owner-help": [
+0.335,
+0.634
+],
+"app-owner-help-dark": [
+0.334,
+0.634
+],
+"ask": [
+0.069,
+0.423
+],
+"ask-dark": [
+0.072,
+0.444
+],
+"ask-person": [
+0.175,
+0.833
+],
+"ask-person-dark": [
+0.172,
+0.834
+],
+"assistant-controls": [
+0.313,
+0.714
+],
+"assistant-controls-dark": [
+0.315,
+0.716
+],
+"assistant-daily": [
+0.42,
+0.545
+],
+"assistant-daily-dark": [
+0.419,
+0.545
+],
+"assistant-ledger": [
+0.449,
+0.498,
+0.603
+],
+"assistant-ledger-dark": [
+0.447,
+0.496,
+0.603
+],
+"backup": [
+0.205,
+0.568
+],
+"backup-dark": [
+0.211,
+0.56
+],
+"bring-year": [
+0.276,
+0.62
+],
+"bring-year-dark": [
+0.277,
+0.625
+],
+"categories": [
+0.195,
+0.523
+],
+"categories-dark": [
+0.194,
+0.53
+],
+"change-entry": [
+0.298,
+0.665
+],
+"change-entry-dark": [
+0.3,
+0.686
+],
+"daily-add": [
+0.131,
+0.248,
+0.467
+],
+"daily-add-dark": [
+0.131,
+0.246,
+0.469
+],
+"daily-budget": [
+0.149,
+0.287
+],
+"daily-budget-dark": [
+0.155,
+0.296
+],
+"daily-categories": [
+0.103,
+0.67
+],
+"daily-categories-dark": [
+0.109,
+0.646
+],
+"daily-everything": [
+0.513
+],
+"daily-everything-dark": [
+0.509
+],
+"daily-export": [
+0.438,
+0.705
+],
+"daily-export-dark": [
+0.445,
+0.708
+],
+"daily-import": [
+0.261,
+0.537,
+0.725
+],
+"daily-import-dark": [
+0.226,
+0.575,
+0.747
+],
+"daily-overview": [
+0.25,
+0.722
+],
+"daily-overview-dark": [
+0.277,
+0.694
+],
+"daily-repeat": [
+0.486,
+0.682
+],
+"daily-repeat-dark": [
+0.488,
+0.678
+],
+"daily-saved": [
+0.621,
+0.764
+],
+"daily-saved-dark": [
+0.615,
+0.761
+],
+"daily-share": [
+0.262,
+0.449,
+0.714
+],
+"daily-share-dark": [
+0.25,
+0.429,
+0.727
+],
+"daily-start": [
+0.329,
+0.655
+],
+"daily-start-dark": [
+0.329,
+0.657
+],
+"daily-wallets": [
+0.196,
+0.585,
+0.792
+],
+"daily-wallets-dark": [
+0.234,
+0.568,
+0.784
+],
+"daily-year": [
+0.388,
+0.496
+],
+"daily-year-dark": [
+0.388,
+0.496
+],
+"dashboard": [
+0.195,
+0.446,
+0.732
+],
+"dashboard-dark": [
+0.202,
+0.451,
+0.734
+],
+"devices": [
+0.391,
+0.777
+],
+"devices-dark": [
+0.364,
+0.76
+],
+"exchange-rate": [
+0.657,
+0.852
+],
+"exchange-rate-dark": [
+0.652,
+0.851
+],
+"faceid": [
+0.273,
+0.596
+],
+"faceid-dark": [
+0.382,
+0.655
+],
+"find-entry": [
+0.258,
+0.374,
+0.85
+],
+"find-entry-dark": [
+0.263,
+0.377,
+0.851
+],
+"giving-goal": [
+0.259,
+0.537
+],
+"giving-goal-dark": [
+0.258,
+0.542
+],
+"gold": [
+0.299,
+0.773
+],
+"gold-dark": [
+0.31,
+0.765
+],
+"health": [
+0.582
+],
+"health-dark": [
+0.581
+],
+"invite": [
+0.274,
+0.789
+],
+"invite-dark": [
+0.273,
+0.792
+],
+"look": [
+0.426
+],
+"look-dark": [
+0.375
+],
+"manage-people": [
+0.319,
+0.576
+],
+"manage-people-dark": [
+0.372,
+0.61
+],
+"messages": [
+0.242,
+0.676
+],
+"messages-dark": [
+0.236,
+0.682
+],
+"passkeys": [
+0.082,
+0.393,
+0.823
+],
+"passkeys-dark": [
+0.094,
+0.416,
+0.802
+],
+"photo": [
+0.485
+],
+"photo-dark": [
+0.472
+],
+"receipts": [
+0.46,
+0.713
+],
+"receipts-dark": [
+0.46,
+0.72
+],
+"recovery": [
+0.789,
+0.88
+],
+"recovery-dark": [
+0.8,
+0.886
+],
+"recovery-key": [
+0.272,
+0.856
+],
+"recovery-key-dark": [
+0.265,
+0.852
+],
+"reports": [
+0.246,
+0.408
+],
+"reports-dark": [
+0.252,
+0.409
+],
+"roles": [
+0.474,
+0.656
+],
+"roles-dark": [
+0.456,
+0.648
+],
+"secure-share": [
+0.276,
+0.698
+],
+"secure-share-dark": [
+0.284,
+0.704
+],
+"shared-files": [
+0.484
+],
+"shared-files-dark": [
+0.489
+],
+"start-household": [
+0.123,
+0.761
+],
+"start-household-dark": [
+0.117,
+0.791
+],
+"two-step": [
+0.621,
+0.728
+],
+"two-step-dark": [
+0.658,
+0.772
+],
+"widgets": [
+0.31,
+0.568,
+0.86
+],
+"widgets-dark": [
+0.3,
+0.565,
+0.845
+],
+"year-invest": [
+0.262,
+0.513,
+0.79
+],
+"year-invest-dark": [
+0.256,
+0.519,
+0.792
+],
+"years": [
+0.221,
+0.45
+],
+"years-dark": [
+0.206,
+0.429
+],
+"zakat": [
+0.224,
+0.454,
+0.638
+],
+"zakat-assets": [
+0.188,
+0.604,
+0.764
+],
+"zakat-assets-dark": [
+0.16,
+0.577,
+0.764
+],
+"zakat-dark": [
+0.229,
+0.455,
+0.637
+],
+"zakat-date": [
+0.359,
+0.788
+],
+"zakat-date-dark": [
+0.34,
+0.777
+],
+"zakat-rules": [
+0.105,
+0.214,
+0.48
+],
+"zakat-rules-dark": [
+0.123,
+0.228,
+0.487
+]
+}

@@ -1,0 +1,22 @@
+import { expect, it } from "vitest";
+import { readDaily } from "../lib/assistant/dailyWords.js";
+import { freshBook } from "../src/daily/book.js";
+const wallet = (id, name, kind, currency, country) => ({ id, name, kind, currency, country, icon: "creditcard.fill", color: "#3D7A9A", opening: 1000, inNetWorth: true, archived: false });
+const e = (id, date, amount, category, more = {}) => ({ id, date, amount, category, note: "", type: "expense", wallet: "bank", ...more });
+it("answers what the full website walk found wrong or refused", () => {
+  const b = freshBook();
+  b.settings = { ...b.settings, countries: ["US", "IN"] };
+  b.wallets = [wallet("bank", "Everyday checking", "spending", "USD", "US"), wallet("in", "India savings bank", "savings", "INR", "IN"), wallet("ret", "401k", "retirement", "USD", "US"), wallet("ira", "Roth IRA", "retirement", "USD", "US")];
+  b.entries = [e("a", "2026-12-02", 37, "utilities"), e("b", "2026-11-02", 120, "groceries"), e("c", "2026-12-05", 80, "groceries"), e("d", "2026-10-03", 37, "utilities"), e("i", "2026-12-03", 70, "internet")];
+  const say = (q) => readDaily(q, { book: b, today: "2026-12-25", rate: 92.95 });
+  expect(say("How much is in India savings bank?").message).toBe("India savings bank holds **₹1,000.00** today.");
+  expect(say("What is my total in retirement accounts?").message).toContain("Your retirement wallets hold **$2,000.00** today");
+  expect(say("Compare November and December spending").message).toBe("You spent **$120.00** in November 2026 and **$187.00** in December 2026: $67.00 more in December 2026.");
+  expect(say("How much did I spend on internet in rupees?").message).toContain("**₹6,506.50** on Internet");
+  expect(say("spent 20 dollars on groceries yesterday")).toMatchObject({ kind: "change", action: "add", entry: { type: "expense", amount: 20, category: "groceries", date: "2026-12-24" } });
+  expect(say("How much did I spend on groceries yesterday?").kind).toBe("answer");
+  expect(say("How much did I spend on utilities in October?").message).toContain("**$37.00** on Utilities");
+  expect(say("Add a wallet called Pocket with 40 dollars").kind).toBe("answer");
+  expect(say("Add expense -50 dollars rent").kind).toBe("ask");
+  expect(say("add 12.50 for coffee")).toMatchObject({ kind: "change", entry: { amount: 12.5 } });
+});

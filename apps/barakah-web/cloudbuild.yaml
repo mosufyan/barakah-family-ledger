@@ -1,0 +1,6 @@
+# Builds the image by hand, with the commit it came from (HOSTING.md, Deploying).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --build-arg, "RELEASE=${_RELEASE}", -t, "us-central1-docker.pkg.dev/$PROJECT_ID/barakah/site:${_RELEASE}", .]
+images:
+  - "us-central1-docker.pkg.dev/$PROJECT_ID/barakah/site:${_RELEASE}"

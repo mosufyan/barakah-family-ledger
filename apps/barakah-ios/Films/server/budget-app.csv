@@ -1,0 +1,5 @@
+Date,Type,Amount,Currency,Category,Wallet,Note
+2026-12-03,Expense,42.50,USD,Groceries,Everyday Checking,Weekly shop
+2026-12-06,Expense,18.20,USD,Restaurants,Cashback Card,Lunch with Sara
+2026-12-09,Expense,9.75,USD,Coffee,Cashback Card,Two coffees
+2026-12-12,Income,120,USD,Other,Everyday Checking,Sold the old bike

@@ -1,0 +1,18 @@
+/* Passkeys: the button on the sign-in page, and the list in Settings. */
+.pk-or { display: flex; align-items: center; gap: 0.75rem; margin: 1rem 0; color: var(--muted); font-size: 0.9rem; }
+.pk-or::before, .pk-or::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.35; }
+.lp .lp-auth-card .pk-sign-in { width: 100%; min-height: 3rem; display: flex; align-items: center; justify-content: center; gap: 0.6rem; padding-inline: 0.75rem; white-space: nowrap; }
+.pk-sign-in .d-badge { width: 1.9rem; height: 1.9rem; }
+.pk-sign-in .d-icon { width: 1.1rem; height: 1.1rem; }
+.pk-list li { flex-wrap: wrap; }
+.pk-list li > div { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+.pk-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pk-actions button { min-height: 44px; }
+.pk-list + .row, .pk-list + p { margin-top: 1rem; }
+.pk-none + .row { justify-content: center; }
+.pk-none { display: grid; justify-items: center; gap: 0.4rem; padding: 1.25rem 0.5rem; text-align: center; }
+.pk-none span:last-child { color: var(--muted); max-width: 32ch; }
+
+/* Very large screens and televisions, seen from across a room: the forms grow with the screen. */
+@media (min-width: 2400px) { .lp .lp-auth-shell { max-width: 38rem; } }
+@media (min-width: 3400px) { .lp .lp-auth-shell, dialog.secure-share:has(#proof-password, #passkey-name) { zoom: 1.6; } }

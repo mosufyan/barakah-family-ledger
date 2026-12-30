@@ -1,0 +1,707 @@
+import { sum, yearMetrics } from "./calc.js";
+import { plural } from "./words.js";
+import { MONEY } from "./countries.js";
+import { HOMES, homeName, isHome, listFor, moreIn, rateFor, rateIn } from "./homes.js";
+
+/** Classical zakat rate on zakatable wealth. */
+export const ZAKAT_RATE = 0.025;
+
+/** The same share for people who count a solar year, which is 11 days longer. */
+export const ZAKAT_RATE_SOLAR = 0.02577;
+
+/**
+ * Pure metal that makes the least wealth zakat is due on. Scholars weigh the old coins
+ * differently: the Hanafi weights (National Zakat Foundation UK) are 20 dinars of 4.374 g and
+ * 200 dirhams of 3.0618 g; others round them to 85 g and 595 g.
+ */
+export const NISAB_STANDARDS = {
+  hanafi: { gold: 87.48, silver: 612.36, name: "Hanafi weights" },
+  rounded: { gold: 85, silver: 595, name: "Rounded weights" },
+};
+/** The weights a household's rules use; the Hanafi ones unless it chose otherwise. */
+export const nisabGrams = (rules) => NISAB_STANDARDS[rules?.standard === "rounded" ? "rounded" : "hanafi"];
+/** @deprecated The Hanafi weights; use nisabGrams(rules). */
+export const NISAB_GRAMS = { gold: NISAB_STANDARDS.hanafi.gold, silver: NISAB_STANDARDS.hanafi.silver };
+
+/** Retirement pots where tax and an early-withdrawal penalty can be taken off. */
+export const AFTER_TAX = new Set(["401k", "ira", "pension", "nps"]);
+
+/** A share from 0 to the most allowed, or null. */
+const share = (value, most) => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= most ? Math.round(n * 100) / 100 : null;
+};
+export const zakatTax = (value) => share(value, 60);
+export const zakatPenalty = (value) => share(value, 50);
+
+/** A zakat date: a month and day on the Islamic (Umm al-Qura) or the usual calendar. */
+export function normalizeZakatDue(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const calendar = raw.calendar === "gregorian" ? "gregorian" : raw.calendar === "islamic" ? "islamic" : "";
+  const month = Number(raw.month);
+  const day = Number(raw.day);
+  if (!calendar || !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1) return null;
+  if (day > (calendar === "islamic" ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])) return null;
+  return { calendar, month, day };
+}
+
+export const ISLAMIC_MONTHS = ["Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhu al-Qadah", "Dhu al-Hijjah"];
+
+const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+const utc = (iso) => {
+  const [, y, m, d] = ISO.exec(iso) || [];
+  return y ? new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))) : null;
+};
+const isoOf = (date) => date.toISOString().slice(0, 10);
+let islamicParts = null;
+/** The Umm al-Qura month and day of one day, or null where the device has no such calendar. */
+function islamicDay(date) {
+  try {
+    islamicParts ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { timeZone: "UTC", year: "numeric", month: "numeric", day: "numeric" });
+    const parts = Object.fromEntries(islamicParts.formatToParts(date).map((p) => [p.type, p.value]));
+    const month = Number(parts.month);
+    const day = Number(parts.day);
+    const year = Number(String(parts.year || parts.relatedYear || "").replace(/\D/g, ""));
+    return month && day ? { year, month, day } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The next zakat date on or after `today` ("YYYY-MM-DD"), as { on, islamic }.
+ * An Islamic date comes about 11 days earlier each year; a day 30 that a month lacks becomes its last day.
+ */
+export function nextZakatDue(due, today) {
+  const rule = normalizeZakatDue(due);
+  const start = utc(today);
+  if (!rule || !start) return null;
+  if (rule.calendar === "gregorian") {
+    for (const add of [0, 1, 2]) {
+      const year = start.getUTCFullYear() + add;
+      const last = new Date(Date.UTC(year, rule.month, 0)).getUTCDate();
+      const day = new Date(Date.UTC(year, rule.month - 1, Math.min(rule.day, last)));
+      if (day >= start) return { on: isoOf(day), islamic: null };
+    }
+    return null;
+  }
+  let candidate = null;
+  // Already past the day in this year's month: wait for the month to come round again.
+  let passed = false;
+  for (let i = 0; i < 400; i++) {
+    const day = new Date(start.getTime() + i * 86400000);
+    const h = islamicDay(day);
+    if (!h) return null;
+    if (i === 0 && h.month === rule.month && h.day > rule.day) passed = true;
+    if (passed) {
+      if (h.month !== rule.month) passed = false;
+      continue;
+    }
+    if (h.month !== rule.month) {
+      if (candidate) return candidate;
+      continue;
+    }
+    // The wanted day, or the month's last day when it has fewer.
+    candidate = { on: isoOf(day), islamic: { year: h.year, month: h.month, day: h.day } };
+    if (h.day >= rule.day) return candidate;
+  }
+  return candidate;
+}
+
+/** "9 Ramadan 1448" */
+export const islamicName = (h) => (h ? `${h.day} ${ISLAMIC_MONTHS[h.month - 1]} ${h.year}` : "");
+
+export const ZAKAT_GROUPS = [
+  { id: "money", label: "Money" },
+  { id: "metal", label: "Gold and silver" },
+  { id: "invest", label: "Investments" },
+  { id: "retire", label: "Retirement" },
+  { id: "business", label: "Business" },
+  { id: "property", label: "Property" },
+  { id: "owed", label: "Owed to you" },
+  { id: "land", label: "Land and finds" },
+  { id: "debt", label: "What you owe" },
+];
+
+/** Long-term shares and funds: zakat is on the part the companies hold in cash, stock and money due. */
+const LONG_TERM =
+  "Held for years: only the part the companies hold in cash, stock and money due counts, often about a quarter. Bought to sell soon: all of it counts.";
+
+/**
+ * Built-in categories (display order). `rule` says what to enter, in plain words.
+ * `longTerm` rows follow the household's choice for long-term shares. `owed` rows are
+ * taken off. `rate` rows are paid on what was gathered, not on wealth held for a year.
+ * Sources: Fiqh Council of North America (stocks, retirement), AMJA (options),
+ * National Zakat Foundation UK and Canada, Darul Qasim, Darul Uloom Deoband (PF, PPF, deposits).
+ */
+export const ZAKAT_CATEGORIES = [
+  { id: "gold", group: "metal", label: "Gold", color: "#c4a35a", icon: "🪙", rule: "Bars, coins and anything kept as gold." },
+  { id: "silver", group: "metal", label: "Silver", color: "#6B7FA8", icon: "⚪", rule: "Bars, coins, cutlery and anything kept as silver." },
+  { id: "cash", group: "money", label: "Cash (savings account)", color: "#2f6b4f", icon: "💵", rule: "What is in your accounts on your zakat date. Leave out interest and give it away." },
+  { id: "stocks", group: "invest", longTerm: true, label: "Stocks", color: "#1f5f78", icon: "📈", rule: LONG_TERM },
+  { id: "mutual-funds", group: "invest", longTerm: true, label: "Mutual funds", color: "#2f6b4f", icon: "📊", rule: LONG_TERM },
+  { id: "bonds", group: "invest", label: "Bonds", color: "#4a6fa5", icon: "🏛️", rule: "The money you put in counts in full. Give the interest away." },
+  { id: "nps", group: "retire", longTerm: true, label: "NPS", color: "#165456", icon: "🧓", rule: "What you chose to pay in counts each year. " + LONG_TERM },
+  { id: "ppf", group: "retire", label: "PPF", color: "#1a5f78", icon: "🐷", rule: "You choose to pay in, so it counts every year." },
+  { id: "pf", group: "retire", label: "PF", color: "#3d7a9a", icon: "💼", rule: "The part your employer must take counts once you receive it. Enter only what you chose to add." },
+  { id: "cash-home", group: "money", label: "Cash at home", color: "#3f7d5c", icon: "👛", rule: "Notes and coins you keep, in any currency." },
+  { id: "deposits", group: "money", label: "Fixed deposits (FD, CD)", color: "#2f7d6b", icon: "🔒", rule: "The money you put in counts, not the interest. Give the interest away." },
+  { id: "wallets", group: "money", label: "Payment apps and gift cards", color: "#4a7d8c", icon: "📱", rule: "Balances in PayPal, Venmo, Paytm and the like." },
+  { id: "gold-jewelry", group: "metal", label: "Gold jewelry", color: "#b8923f", icon: "💍", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn. Weigh the gold, not the stones." },
+  { id: "silver-jewelry", group: "metal", label: "Silver jewelry", color: "#7A8FC4", icon: "📿", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn." },
+  { id: "crypto", group: "invest", label: "Crypto", color: "#5b63a8", icon: "🔗", rule: "The market value on your zakat date. Scholars differ on whether crypto may be owned." },
+  { id: "sukuk", group: "invest", label: "Sukuk", color: "#4a6f8f", icon: "📜", rule: "The market value, unless the issuer tells you a smaller part counts." },
+  { id: "reits", group: "invest", longTerm: true, label: "Property funds (REIT)", color: "#6b7d4a", icon: "🏢", rule: LONG_TERM },
+  { id: "stock-awards", group: "invest", longTerm: true, label: "Work shares (RSU, options)", color: "#7a5fa0", icon: "🎟️", rule: "Only shares that are yours and that you may sell. Unvested ones do not count yet." },
+  { id: "401k", group: "retire", longTerm: true, label: "401(k) or 403(b)", color: "#24606b", icon: "🏦", rule: "The vested balance. Kept until you retire: enter it all and count the long-term part. Cashing out soon: enter it after tax and penalties and count all of it." },
+  { id: "ira", group: "retire", longTerm: true, label: "IRA or Roth IRA", color: "#2f6f83", icon: "🌱", rule: "The same as a 401(k)." },
+  { id: "pension", group: "retire", longTerm: true, label: "Pension fund in your name", color: "#4c6f7d", icon: "🏖️", rule: "A pot with a balance in your name counts. A promised salary or state pension does not, until it is paid." },
+  { id: "inventory", group: "business", label: "Goods to sell", color: "#b8743f", icon: "📦", rule: "What they would sell for today. Tools, shelves, vehicles and buildings you use do not count." },
+  { id: "business-cash", group: "business", label: "Business cash", color: "#3f7d5c", icon: "🏪", rule: "Your part of what the business holds in cash and accounts." },
+  { id: "receivables", group: "business", label: "Customers owe you", color: "#a0692f", icon: "🧾", rule: "Unpaid bills you expect to be paid." },
+  { id: "property-sale", group: "property", label: "Property bought to resell", color: "#8c5f4a", icon: "🏗️", rule: "Counts at market value if you bought it to sell. Your home, and property you rent out or keep, do not count." },
+  { id: "rent-saved", group: "property", label: "Rent you still hold", color: "#7d6b4a", icon: "🔑", rule: "Rent that is still with you on your zakat date, if it is not already in your savings." },
+  { id: "loans-given", group: "owed", label: "Money you lent", color: "#4a7d6b", icon: "🤝", rule: "Loans you expect back. Leave out what you doubt will return." },
+  { id: "deposits-back", group: "owed", label: "Deposits you get back", color: "#5f7d8c", icon: "🏠", rule: "Scholars differ on rent and other deposits. Enter them if yours count them." },
+  { id: "animals-sale", group: "business", label: "Animals kept to sell", color: "#8c7a4a", icon: "🐑", rule: "Their market value. Grazing herds follow their own table: ask a scholar." },
+  { id: "crops-rain", group: "land", rate: 0.1, label: "Crops watered by rain", color: "#5f9a46", icon: "🌾", rule: "10% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
+  { id: "crops-watered", group: "land", rate: 0.05, label: "Crops you water", color: "#4a8c5f", icon: "🚿", rule: "5% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
+  { id: "treasure", group: "land", rate: 0.2, label: "Buried treasure found", color: "#c4a35a", icon: "🏺", rule: "20% of what was found, once." },
+  { id: "debt-bills", group: "debt", owed: true, label: "Bills due now", color: "#a8503f", icon: "🧾", rule: "Rent, bills and tax already due. Not next month's." },
+  { id: "debt-cards", group: "debt", owed: true, label: "Credit cards", color: "#a8453a", icon: "💳", rule: "What you owe today, without interest." },
+  { id: "debt-loans", group: "debt", owed: true, label: "Loan payments this year", color: "#9a4a5f", icon: "🏦", rule: "Home, car or study loans: only what is due in the next 12 months, without interest. Some councils do not take these off." },
+  { id: "debt-people", group: "debt", owed: true, label: "Owed to people", color: "#8c4a5f", icon: "🙋", rule: "Money you borrowed and will pay back within the year." },
+];
+
+/** Categories earlier years can fill in. Clearing one of these has to be remembered. */
+const FILLED = new Set(["gold", "silver", "cash", "stocks", "mutual-funds", "bonds", "nps", "ppf", "pf", "investments"]);
+export const zakatFillsItself = (id) => FILLED.has(id);
+
+export const zakatCategory = (id) => ZAKAT_CATEGORIES.find((c) => c.id === id) || null;
+
+/** The household's choices. With none made, everything counts and there is no least amount. */
+export function normalizeZakatRules(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const price = (v) => (Number(v) > 0 && Number(v) < 1e7 ? Number(v) : 0);
+  const percent = Number(raw.longTerm);
+  const due = normalizeZakatDue(raw.due);
+  return {
+    nisab: raw.nisab === "gold" || raw.nisab === "silver" ? raw.nisab : "",
+    /** Which weights the nisab uses: "hanafi" (87.48 g, 612.36 g) or "rounded" (85 g, 595 g). */
+    standard: raw.standard === "rounded" ? "rounded" : "hanafi",
+    /** US dollars for a gram of the pure metal, on the day it was looked up. */
+    pricePerGram: price(raw.pricePerGram),
+    pricedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.pricedOn) ? raw.pricedOn : "",
+    solar: raw.solar === true,
+    longTerm: raw.longTerm != null && percent > 0 && percent <= 100 ? percent : 100,
+    ...(due ? { due } : {}),
+  };
+}
+
+/** A row's own share, or null when it follows the household's choice. */
+export function zakatCounts(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+
+/** Shown only when prior-year invest lines have no recognizable breakdown. */
+export const ZAKAT_LUMP_INVEST = {
+  id: "investments",
+  label: "Investments",
+  color: "#4F7CA8",
+  icon: "💼",
+};
+
+/** Invest → zakat auto-fill. Gold/silver are manual-only (metal calculator). */
+const INVEST_TO_ZAKAT = {
+  stocks: "stocks",
+  "mutual-funds": "mutual-funds",
+  etf: "mutual-funds",
+  bonds: "bonds",
+  nps: "nps",
+  ppf: "ppf",
+  pf: "pf",
+};
+
+/** Skipped entirely from invest auto-fill (not mapped, not residual). */
+const INVEST_SKIP_FOR_ZAKAT = new Set(["gold", "silver"]);
+
+export function defaultZakatCategories() {
+  return ZAKAT_CATEGORIES.map((c) => ({ ...c }));
+}
+
+export function mapInvestCategoryToZakat(categoryId = "") {
+  const id = String(categoryId || "")
+    .toLowerCase()
+    .trim();
+  return INVEST_TO_ZAKAT[id] || null;
+}
+
+export function previousYearId(yearId) {
+  const n = Number(String(yearId || "").slice(0, 4));
+  if (!Number.isFinite(n)) return null;
+  return String(n - 1);
+}
+
+/**
+ * Sum net savings ex-invest (USD) for every year strictly before `currentYearId`.
+ * Missing / non-numeric year ids are skipped; the active year itself is excluded.
+ */
+export function priorYearsNetExInvestUsd(yearsMap, currentYearId) {
+  const current = Number(String(currentYearId || "").slice(0, 4));
+  if (!Number.isFinite(current)) return 0;
+  let total = 0;
+  for (const [id, year] of Object.entries(yearsMap || {})) {
+    const y = Number(String(id).slice(0, 4));
+    if (!Number.isFinite(y) || y >= current || !year) continue;
+    total += num(yearMetrics(year).net);
+  }
+  return Number(total.toFixed(2));
+}
+
+/**
+ * Resolve which prior year ids feed Zakat cash + invest auto-fill.
+ * - `savedIds == null` → all available (default)
+ * - `savedIds === []` → none
+ * - otherwise → intersection with available (order preserved)
+ */
+export function resolveZakatPriorYearIds(savedIds, availableIds = []) {
+  const available = (Array.isArray(availableIds) ? availableIds : [])
+    .map((id) => String(id))
+    .filter(Boolean);
+  if (savedIds == null) return available.slice();
+  const want = new Set(
+    (Array.isArray(savedIds) ? savedIds : []).map((id) => String(id))
+  );
+  return available.filter((id) => want.has(id));
+}
+
+/** Last N ids from an oldest→newest available list. */
+export function lastNPriorYearIds(availableIds = [], n = 2) {
+  const available = (Array.isArray(availableIds) ? availableIds : []).map(String);
+  const count = Math.max(0, Number(n) || 0);
+  if (!count) return [];
+  return available.slice(Math.max(0, available.length - count));
+}
+
+/**
+ * “Last to last”: all prior years except the immediate previous one.
+ * e.g. active 2026 → [2024]; active 2027 → [2024, 2025] (excludes 2026).
+ */
+export function lastToLastPriorYearIds(availableIds = []) {
+  const available = (Array.isArray(availableIds) ? availableIds : []).map(String);
+  if (available.length < 2) return [];
+  return available.slice(0, -1);
+}
+
+export function zakatDue(totalUsd, rate = ZAKAT_RATE) {
+  const base = Number(totalUsd || 0);
+  if (!(base > 0)) return 0;
+  return Number((base * rate).toFixed(2));
+}
+
+function num(v) {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : 0;
+}
+
+/** `fx` is how much of `currency` one dollar buys. */
+export function amountToUsd(amount, currency = "USD", fx = 1) {
+  const a = num(amount);
+  const rate = num(fx) || 1;
+  if (String(currency).toUpperCase() !== "USD") {
+    return Number((a / rate).toFixed(2));
+  }
+  return Number(a.toFixed(2));
+}
+
+export function usdToDisplay(amountUsd, displayCurrency = "USD", fx = 1) {
+  const a = num(amountUsd);
+  const rate = num(fx) || 1;
+  if (String(displayCurrency).toUpperCase() !== "USD") {
+    return Number((a * rate).toFixed(2));
+  }
+  return Number(a.toFixed(2));
+}
+
+/**
+ * Combine the invest lines of every country into zakat category buckets (USD).
+ */
+export function previousYearInvestBreakdown(previousYear) {
+  if (!previousYear) {
+    return { byCat: {}, mapped: 0, residual: 0, total: 0, exact: { byCat: {}, total: 0 }, fx: 1 };
+  }
+  const m = yearMetrics(previousYear);
+  const fx = m.fx || 1;
+  const byCat = Object.create(null);
+  /** The same before rounding to cents, so rupees come back as the rupees they were. */
+  const exact = { byCat: Object.create(null), total: 0 };
+  let mapped = 0;
+  let residual = 0;
+
+  const addItem = (item, asUsd) => {
+    const amount = num(asUsd);
+    if (!amount) return;
+    const rawCat = String(item.category || "")
+      .toLowerCase()
+      .trim();
+    // Gold/silver are entered on the Zakat metal calculator — never auto from invest.
+    if (INVEST_SKIP_FOR_ZAKAT.has(rawCat)) return;
+    const zakatCat = mapInvestCategoryToZakat(item.category);
+    exact.total += amount;
+    if (zakatCat) exact.byCat[zakatCat] = (exact.byCat[zakatCat] || 0) + amount;
+    if (zakatCat) {
+      byCat[zakatCat] = Number(((byCat[zakatCat] || 0) + amount).toFixed(2));
+      mapped = Number((mapped + amount).toFixed(2));
+    } else {
+      residual = Number((residual + amount).toFixed(2));
+    }
+  };
+
+  for (const item of previousYear.indiaInvestItems || []) {
+    addItem(item, num(item.amount) / fx);
+  }
+  for (const item of previousYear.usaInvestItems || []) {
+    addItem(item, item.amount);
+  }
+  for (const country of moreIn(previousYear)) {
+    for (const item of listFor(previousYear, country, "invest")) addItem(item, num(item.amount) / rateFor(previousYear, country));
+  }
+
+  return {
+    byCat,
+    mapped,
+    residual,
+    total: Number((mapped + residual).toFixed(2)),
+    exact,
+    fx,
+  };
+}
+
+/** Sum invest breakdowns across every prior year (USD buckets). */
+export function priorYearsInvestBreakdown(priorYears = []) {
+  const list = Array.isArray(priorYears) ? priorYears.filter(Boolean) : [];
+  if (!list.length) {
+    return { byCat: {}, mapped: 0, residual: 0, total: 0, fx: 1 };
+  }
+  const byCat = Object.create(null);
+  let mapped = 0;
+  let residual = 0;
+  let fx = 1;
+  for (const year of list) {
+    const part = previousYearInvestBreakdown(year);
+    fx = part.fx || fx;
+    for (const [cat, amount] of Object.entries(part.byCat || {})) {
+      byCat[cat] = Number(((byCat[cat] || 0) + num(amount)).toFixed(2));
+    }
+    mapped = Number((mapped + num(part.mapped)).toFixed(2));
+    residual = Number((residual + num(part.residual)).toFixed(2));
+  }
+  return {
+    byCat,
+    mapped,
+    residual,
+    total: Number((mapped + residual).toFixed(2)),
+    fx,
+  };
+}
+
+const countryLabel = (code) => (isHome(code) ? homeName(code) : "");
+
+/**
+ * One household zakat sheet (not split by country).
+ * The nisab check is in USD. `amount`, `due` and the totals are in `displayCurrency`, money from an
+ * earlier year at that year's own rate.
+ *
+ * Cash and investments auto-fill from sums across `priorYears` (all years
+ * before the active one). When `priorYears` is omitted, falls back to a single
+ * `previousYear` for backward compatibility.
+ */
+export function resolveZakatSheet({
+  year,
+  previousYear = null,
+  priorYears = null,
+  overrides = null,
+  customCategories = [],
+  displayCurrency = "USD",
+  displayFx = null,
+} = {}) {
+  const known = (code) => (MONEY.has(String(code || "").toUpperCase()) ? String(code).toUpperCase() : "USD");
+  const display = known(displayCurrency);
+  const priorList = Array.isArray(priorYears)
+    ? priorYears.filter(Boolean)
+    : previousYear
+      ? [previousYear]
+      : [];
+  const prevMetrics = previousYear ? yearMetrics(previousYear) : null;
+  const fx =
+    num(displayFx) ||
+    num(year?.summary?.fxRate) ||
+    num(prevMetrics?.fx) ||
+    (priorList[0] ? num(yearMetrics(priorList[0]).fx) : 0) ||
+    1;
+
+  /** Dollars and rupees use this year's saved rate, or the last one there is. */
+  const rateOf = (code) => (code === "USD" || code === "INR" ? fx : rateIn(year || previousYear, code));
+  const shownFx = rateOf(display);
+  const show = (amountUsd) => usdToDisplay(amountUsd, display, shownFx);
+  const homes = [...new Set([...HOMES, ...priorList.flatMap(moreIn)])];
+  const placeNames = homes.map(homeName);
+  const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
+  const from = homes.length > 2 ? "investments in every country" : `investments in ${together}`;
+  const fromLoose = from;
+  const homeFor = (ov) => (isHome(ov.country) ? ov.country : "");
+
+  const prevNetExInvestUsd = Number(
+    priorList.reduce((s, y) => s + num(yearMetrics(y).net), 0).toFixed(2)
+  );
+  const prevSavingsUsd = Number(
+    priorList.reduce((s, y) => s + num(yearMetrics(y).savings), 0).toFixed(2)
+  );
+  const invest = priorYearsInvestBreakdown(priorList);
+  // Money from an earlier year is shown at that year's own rate, so it is the same amount as in Family.
+  const own = priorList.map((y) => {
+    const m = yearMetrics(y), rate = display === "INR" ? num(m.fx) || fx : display === "USD" ? 1 : rateIn(y, display);
+    const saved = num(m.incomePool) - num(m.spendPool), mapped = previousYearInvestBreakdown(y).exact;
+    return { net: saved - num(m.investPool), savings: saved, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd) => usd * rate };
+  });
+  const shownSum = (pick) => Number(own.reduce((s, y) => s + y.show(num(pick(y))), 0).toFixed(2));
+  const hasBreakdown = invest.mapped > 0;
+
+  const overrideList = overrides || year?.zakatAssets || [];
+  /** All manual rows (same category may appear once per country / id). */
+  const manualRows = [];
+  for (const o of overrideList) {
+    if (!o?.manual || !o.category) continue;
+    manualRows.push(o);
+  }
+  const manualsForCategory = (catId) =>
+    manualRows.filter((o) => String(o.category) === String(catId));
+  const hasManualCategory = (catId) => manualsForCategory(catId).length > 0;
+
+  const categories = [
+    ...defaultZakatCategories(),
+    ...(Array.isArray(customCategories) ? customCategories : []),
+  ];
+  const seen = new Set();
+  const uniqueCats = [];
+  for (const c of categories) {
+    if (!c?.id || seen.has(c.id)) continue;
+    seen.add(c.id);
+    uniqueCats.push(c);
+  }
+
+  const rules = normalizeZakatRules(year?.zakatRules);
+  const rows = [];
+  const pushRow = (row) => {
+    const amountUsd = num(row.amountUsd);
+    const about = zakatCategory(row.category);
+    const counts = about?.owed || about?.rate ? 100 : (row.counts ?? (about?.longTerm && rules ? rules.longTerm : 100));
+    rows.push({
+      ...row,
+      group: about?.group || "invest",
+      rule: about?.rule || "",
+      owed: Boolean(about?.owed),
+      rate: about?.rate || 0,
+      counts,
+      ownCounts: row.counts ?? null,
+      counted: Number((((row.shown ?? show(amountUsd)) * counts) / 100).toFixed(2)),
+      countedUsd: Number(((amountUsd * counts) / 100).toFixed(2)),
+      amountUsd,
+      amount: row.shown ?? show(amountUsd),
+    });
+  };
+
+  const pushManualRow = (ov, cat) => {
+    const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
+    const cty = homeFor(ov);
+    pushRow({
+      category: cat.id,
+      label: cat.label,
+      color: cat.color,
+      icon: cat.icon || "✨",
+      amountUsd,
+      notes:
+        String(ov.notes || "").trim() ||
+        `Manual · ${countryLabel(cty) || "asset"} · ${String(ov.currency || "USD").toUpperCase()}`,
+      manual: true,
+      auto: false,
+      country: cty,
+      currency: known(ov.currency),
+      ...afterTax(cat.id, ov),
+      id: ov.id || null,
+    });
+  };
+  /** A retirement pot cashed out today: what is left after tax and the penalty counts in full. */
+  function afterTax(id, ov) {
+    const tax = AFTER_TAX.has(id) ? zakatTax(ov.taxPct) : null;
+    const penalty = AFTER_TAX.has(id) ? zakatPenalty(ov.penaltyPct) : null;
+    if (tax === null && penalty === null) return { counts: zakatCounts(ov.counts) };
+    return { counts: Math.max(0, Math.round((100 - (tax || 0) - (penalty || 0)) * 100) / 100), taxPct: tax, penaltyPct: penalty };
+  }
+
+  for (const cat of uniqueCats) {
+    const manuals = manualsForCategory(cat.id);
+    if (manuals.length) {
+      for (const ov of manuals) pushManualRow(ov, cat);
+      continue;
+    }
+
+    let amountUsd = 0;
+    let shown;
+    let notes = "Edit to set value";
+    if (cat.id === "cash") {
+      amountUsd = prevNetExInvestUsd;
+      shown = display === "USD" ? undefined : shownSum((y) => y.net);
+      const priorCount = priorList.length;
+      notes = amountUsd
+        ? priorCount > 1
+          ? `Filled in · left over after investing, across ${plural(priorCount, "earlier year")}`
+          : `Filled in · left over after investing in ${previousYear?.label || priorList[0]?.label || "the earlier year"}`
+        : priorCount
+          ? "Filled in · nothing was left over after investing in earlier years"
+          : "No earlier year yet";
+    } else if (hasBreakdown && invest.byCat[cat.id]) {
+      amountUsd = invest.byCat[cat.id];
+      shown = display === "USD" ? undefined : shownSum((y) => y.invest.byCat[cat.id]);
+      notes =
+        priorList.length > 1
+          ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}`
+          : `Filled in · ${from}`;
+    }
+
+    pushRow({
+      category: cat.id,
+      label: cat.label,
+      color: cat.color,
+      icon: cat.icon || "✨",
+      amountUsd,
+      shown,
+      notes,
+      manual: false,
+      auto: amountUsd > 0,
+      country: "",
+      currency: "USD",
+      id: null,
+    });
+  }
+
+  // Lump invest when no category breakdown but money exists.
+  if (!hasBreakdown && invest.total > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+    pushRow({
+      category: ZAKAT_LUMP_INVEST.id,
+      label: ZAKAT_LUMP_INVEST.label,
+      color: ZAKAT_LUMP_INVEST.color,
+      icon: ZAKAT_LUMP_INVEST.icon,
+      amountUsd: invest.total,
+      shown: display === "USD" ? undefined : shownSum((y) => y.invest.total),
+      notes:
+        priorList.length > 1
+          ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}, not split by type`
+          : `Filled in · ${from}, not split by type`,
+      manual: false,
+      auto: true,
+      country: "",
+      currency: "USD",
+      id: null,
+    });
+  } else if (hasBreakdown && invest.residual > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+    pushRow({
+      category: ZAKAT_LUMP_INVEST.id,
+      label: "Other investments",
+      color: ZAKAT_LUMP_INVEST.color,
+      icon: ZAKAT_LUMP_INVEST.icon,
+      amountUsd: invest.residual,
+      shown: display === "USD" ? undefined : shownSum((y) => y.residual),
+      notes:
+        priorList.length > 1
+          ? `Filled in · ${fromLoose} without a category, across ${plural(priorList.length, "earlier year")}`
+          : `Filled in · ${from} without a category`,
+      manual: false,
+      auto: true,
+      country: "",
+      currency: "USD",
+      id: null,
+    });
+  } else if (hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+    for (const ov of manualsForCategory(ZAKAT_LUMP_INVEST.id)) {
+      pushManualRow(ov, ZAKAT_LUMP_INVEST);
+    }
+  }
+
+  // Extra manual categories not in the default/custom list (keep every row).
+  for (const ov of manualRows) {
+    const catId = String(ov.category);
+    if (seen.has(catId) || catId === ZAKAT_LUMP_INVEST.id) continue;
+    const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
+    const cty = homeFor(ov);
+    pushRow({
+      category: catId,
+      label: String(ov.label || catId),
+      color: "#4F7CA8",
+      icon: "✨",
+      amountUsd,
+      notes: String(ov.notes || "").trim() || "Manual",
+      manual: true,
+      auto: false,
+      country: cty,
+      currency: known(ov.currency),
+      id: ov.id || null,
+    });
+  }
+
+  const add = (list, value) => Number(sum(list.map((r) => ({ amount: value(r) }))).toFixed(2));
+  const wealth = rows.filter((r) => !r.owed && !r.rate);
+  const ownUsd = add(wealth, (r) => r.countedUsd);
+  const debtsUsd = add(rows.filter((r) => r.owed), (r) => r.amountUsd);
+  const totalUsd = debtsUsd ? Number(Math.max(0, ownUsd - debtsUsd).toFixed(2)) : ownUsd;
+  // Harvests and finds are paid on what was gathered, whatever else someone owns.
+  const landDueUsd = add(rows.filter((r) => r.rate), (r) => Number((r.amountUsd * r.rate).toFixed(2)));
+  const nisabUsd = rules?.nisab ? Number((nisabGrams(rules)[rules.nisab] * rules.pricePerGram).toFixed(2)) : 0;
+  const belowNisab = nisabUsd > 0 && totalUsd < nisabUsd;
+  const rate = rules?.solar ? ZAKAT_RATE_SOLAR : ZAKAT_RATE;
+  const dueUsd = Number(((belowNisab ? 0 : zakatDue(totalUsd, rate)) + landDueUsd).toFixed(2));
+  // The same sums in the money shown, each amount at the rate of the year it comes from.
+  const ownShown = add(wealth, (r) => r.counted);
+  const debtsShown = add(rows.filter((r) => r.owed), (r) => r.amount);
+  const totalShown = Number(Math.max(0, ownShown - debtsShown).toFixed(2));
+  const landShown = add(rows.filter((r) => r.rate), (r) => Number((r.amount * r.rate).toFixed(2)));
+  const dueShown = display === "USD" ? dueUsd : dueUsd === 0 ? 0 : Number(((belowNisab ? 0 : zakatDue(totalShown, rate)) + landShown).toFixed(2));
+  // Zakat already given this year: lines in the Zakat category, typed or sent from Daily.
+  // Shown from the unrounded sum: rupees typed come back as the same rupees.
+  const paidExact = year ? num(yearMetrics(year).zakatUsd) : 0;
+  const paidUsd = Number(paidExact.toFixed(2));
+  const leftUsd = Number(Math.max(0, dueUsd - paidUsd).toFixed(2));
+  return {
+    paidUsd,
+    leftUsd,
+    paid: show(paidExact),
+    left: leftUsd === 0 ? 0 : Number(Math.max(0, dueShown - show(paidExact)).toFixed(2)),
+    nisabGrams: rules?.nisab ? nisabGrams(rules)[rules.nisab] : 0,
+    displayCurrency: display,
+    fx: shownFx,
+    rows,
+    rules,
+    rate,
+    ownUsd,
+    debtsUsd,
+    landDueUsd,
+    nisabUsd,
+    belowNisab,
+    own: ownShown,
+    debts: debtsShown,
+    nisab: show(nisabUsd),
+    totalUsd,
+    dueUsd,
+    total: totalShown,
+    due: dueShown,
+    prevNetExInvestUsd,
+    prevSavingsUsd,
+    prevNetExInvest: shownSum((y) => y.net),
+    prevSavings: shownSum((y) => y.savings),
+    investTotalUsd: invest.total,
+    investTotal: shownSum((y) => y.invest.total),
+  };
+}

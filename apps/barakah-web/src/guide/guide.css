@@ -1,0 +1,111 @@
+/* The guides: a list of rows, and a window with a small phone that plays each step. */
+.g-page { display: grid; gap: 1rem; }
+.g-search { display: flex; align-items: center; gap: 0.6rem; padding: 0 1rem; min-height: 3rem; border-radius: 999px; background: var(--card); color: var(--muted); box-shadow: 0 1px 2px rgba(18, 37, 42, 0.06); }
+.g-search:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
+.g-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--ink); font: inherit; font-size: 1rem; box-shadow: none; outline: none; }
+.g-groups { columns: 20rem; column-gap: 1rem; }
+.g-groups > section { margin-bottom: 1rem; break-inside: avoid; }
+.g-groups ul, .g-good { list-style: none; margin: 0; padding: 0; }
+.g-groups .d-row { text-transform: none; letter-spacing: 0; }
+
+/* Wide enough for the real page to be read. */
+.daily-sheet.is-wide.g-window { width: min(100% - 1.5rem, 76rem); }
+.g-window .g-player { display: grid; gap: 0.9rem 1.75rem; padding: 1.25rem; overflow-y: auto; width: 100%; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); align-items: start; }
+.g-player > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.75rem; }
+.g-player h2 { flex: 1; margin: 0; font: 600 1.4rem/1.2 var(--display); color: var(--ink); outline: none; }
+.g-player h3 { margin: 1rem 0 0.4rem; }
+.g-about { grid-column: 1 / -1; margin: 0; font-size: 1.02rem; }
+/* Try it stays in reach however tall the picture is. */
+.g-player > footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; position: sticky; bottom: -1.25rem; margin-bottom: -1.25rem; padding: 0.6rem 0 1.25rem; background: var(--paper); }
+.g-player > footer button { min-width: 9rem; min-height: 2.75rem; border-radius: 999px; }
+.g-round { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--paper-deep); color: var(--ink); box-shadow: none; }
+.g-demo { display: grid; gap: 0.75rem; justify-items: center; align-content: start; }
+.g-play { min-width: 8rem; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--paper-deep); color: var(--ink); font-weight: 600; box-shadow: none; }
+.g-phone { width: 100%; max-width: 15rem; border-radius: 2rem; padding: 0.45rem; background: #12252a; }
+.g-screen { height: 19rem; overflow: hidden; border-radius: 1.6rem; padding: 0.7rem; background: #f3f1ec; color: #12252a; display: grid; gap: 0.7rem; align-content: center; font-size: 0.92rem; line-height: 1.25; }
+.g-screen small { font-size: 0.75rem; color: inherit; }
+.g-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.g-steps button { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3rem; padding: 0.5rem 0.7rem; text-align: left; border: 0; border-radius: 1rem; background: transparent; color: var(--ink); font: inherit; box-shadow: none; }
+.g-steps b { flex: none; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; background: var(--paper-deep); color: var(--ink); }
+.g-steps [aria-current] { background: var(--card); font-weight: 600; }
+.g-steps [aria-current] b { background: #145c5f; color: #fff; }
+.g-good { display: grid; gap: 0.35rem; }
+.g-good li { display: flex; align-items: center; gap: 0.6rem; }
+.g-good .d-icon { width: 1.1rem; height: 1.1rem; color: var(--ok, #2f8f7a); }
+
+/* The website's demo: a browser window with the site's own menu, wide like a computer screen. */
+.g-browser { width: 100%; border-radius: 0.9rem; overflow: hidden; background: #f3f1ec; color: #12252a; box-shadow: 0 0 0 1px rgba(18, 37, 42, 0.12), 0 12px 32px rgba(18, 37, 42, 0.18); }
+.g-chrome { display: flex; align-items: center; gap: 0.35rem; padding: 0.5rem 0.7rem; background: #dfe4e2; }
+.g-chrome i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #e0664c; }
+.g-chrome i:nth-child(2) { background: #dda033; } .g-chrome i:nth-child(3) { background: #2fb79a; }
+.g-chrome span { flex: 1; margin-left: 0.5rem; padding: 0.15rem 0.7rem; border-radius: 999px; background: #fff; font-size: 0.72rem; color: #52676c; text-align: center; }
+.g-nav { display: flex; align-items: center; gap: 0.15rem; padding: 0.35rem 0.6rem; background: #fff; font-size: 0.68rem; font-weight: 600; overflow: hidden; white-space: nowrap; border-bottom: 1px solid #e4e7e4; }
+.g-nav b { margin-right: 0.4rem; font: 600 0.8rem var(--display); }
+.g-nav span { padding: 0.2rem 0.35rem; border-radius: 999px; color: #52676c; }
+.g-nav span:nth-child(n+8) { display: none; }
+.g-nav span.is-on { background: #145c5f; color: #fff; }
+.g-browser .g-screen { height: 19rem; border-radius: 0; padding: 0.9rem max(1rem, (100% - 24rem) / 2); align-content: center; }
+/* A mouse pointer clicks where the iPhone demo shows a finger. */
+@media (hover: hover) and (pointer: fine) {
+.g-browser .is-tap:not(:has(.g-pick))::after, .g-browser .is-tap .g-pick .is-on::after {
+  width: 1rem; height: 1.4rem; right: 14%; bottom: -0.5rem; border: 0; border-radius: 0; background: #12252a;
+  clip-path: polygon(0 0, 0 78%, 24% 60%, 42% 100%, 56% 94%, 39% 56%, 72% 56%); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  animation: g-click 1.6s 0.9s 2 both;
+}
+}
+@keyframes g-click { 0% { opacity: 0; transform: translate(1.6rem, 1.4rem); } 45% { opacity: 1; transform: none; } 58% { transform: scale(0.82); } 70%, 100% { opacity: 1; transform: none; } }
+
+/* The blocks a picture is made of */
+.g-block { position: relative; animation: g-in 0.45s calc(var(--n) * 0.12s) both; }
+.g-top, .g-ask { display: grid; gap: 0.1rem; padding: 0.7rem 0.85rem; border-radius: 1rem; background: var(--page); color: #fff; }
+.g-top strong, .g-ask strong { font: 600 1.35rem/1.15 var(--display); color: inherit; }
+.g-ask { background: #fff; color: #12252a; border: 2px solid var(--page); }
+.g-row, .g-field, .g-bars, .g-ring { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.65rem; border-radius: 0.85rem; background: #fff; }
+.g-row > span:not(.d-badge) { flex: 1; min-width: 0; }
+.g-row .d-badge { width: 1.75rem; height: 1.75rem; }
+.g-row .d-badge .d-icon { width: 0.95rem; height: 0.95rem; }
+.g-row b { font-weight: 600; font-size: 0.8rem; }
+.g-field { display: grid; gap: 0.05rem; }
+.g-field span { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
+.g-field small { color: #52676c; }
+.g-pick { display: flex; padding: 3px; border-radius: 999px; background: #dfe4e2; }
+.g-pick span { flex: 1 1 auto; padding: 0.3rem 0.3rem; white-space: nowrap; text-align: center; border-radius: 999px; font-weight: 600; font-size: 0.76rem; }
+.g-pick .is-on { background: #fff; }
+.g-button { padding: 0.55rem; border-radius: 999px; text-align: center; font-weight: 600; color: #fff; background: color-mix(in srgb, var(--page) 82%, #000); }
+.g-said { width: fit-content; max-width: 88%; padding: 0.5rem 0.75rem; border-radius: 1rem 1rem 1rem 0.3rem; background: #fff; }
+.g-said.is-me { margin-left: auto; border-radius: 1rem 1rem 0.3rem 1rem; background: #145c5f; color: #fff; }
+.g-ring svg { width: 3.4rem; height: 3.4rem; fill: none; stroke: #e4e7e4; stroke-width: 4; transform: rotate(-90deg); }
+.g-ring circle + circle { stroke-linecap: round; animation: g-draw 0.9s 0.3s both; }
+.g-bars { height: 5rem; align-items: flex-end; }
+.g-bars i { flex: 1; min-height: 4px; border-radius: 0.3rem 0.3rem 0.1rem 0.1rem; background: var(--page); transform-origin: bottom; animation: g-grow 0.7s 0.2s both; }
+.g-switch { width: 2.4rem; height: 1.45rem; flex: none; border-radius: 999px; background: #c5cccb; position: relative; }
+.g-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.45rem - 4px); height: calc(1.45rem - 4px); border-radius: 50%; background: #fff; }
+.g-switch.is-on { background: #2fb79a; }
+.g-switch.is-on::after { left: auto; right: 2px; }
+.g-code { padding: 0.55rem; border-radius: 0.85rem; background: #fff; text-align: center; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.08em; }
+.g-done { display: flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.45rem; font-weight: 600; color: #1d6b59; }
+.g-done .d-icon { width: 1.1rem; height: 1.1rem; }
+/* Where the finger goes */
+.g-pick .is-on { position: relative; }
+.is-tap:not(:has(.g-pick))::after, .is-tap .g-pick .is-on::after { content: ""; position: absolute; right: 12%; bottom: -0.3rem; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: rgba(224, 102, 76, 0.38); border: 2px solid #e0664c; animation: g-tap 1.5s 1s 2 both; }
+@keyframes g-in { from { opacity: 0; transform: translateY(0.6rem); } }
+@keyframes g-draw { from { stroke-dasharray: 0 100; } }
+@keyframes g-grow { from { transform: scaleY(0); } }
+@keyframes g-tap { 0% { opacity: 0; transform: translate(0.8rem, 1.2rem) scale(1.3); } 40% { opacity: 1; transform: none; } 55% { transform: scale(0.72); } 70%, 100% { opacity: 1; transform: none; } }
+
+@media (max-width: 46rem) {
+  .g-window .g-player { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .g-nav span:not(.is-on) { display: none; }
+  .g-player > footer { position: sticky; bottom: -1rem; padding: 0.6rem 0; margin-bottom: -1rem; background: var(--paper); }
+  .g-player > footer button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-block, .g-ring circle + circle, .g-bars i, .is-tap::after, .is-tap .g-pick .is-on::after { animation: none !important; }
+}
+
+/* Real pictures of the app (public/screens): the iPhone in its own frame, the website in a browser window. */
+.r-phone { display: inline-block; padding: 0.7rem; border-radius: 3.2rem; background: #0b1214; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset, 0 24px 60px rgba(8, 30, 34, 0.28); line-height: 0; }
+.r-phone img, .r-phone video { display: block; width: 100%; height: auto; border-radius: 2.6rem; background: #eef3f2; }
+.r-browser { width: 100%; border-radius: 0.9rem; overflow: hidden; background: #eef3f2; box-shadow: 0 0 0 1px rgba(18, 37, 42, 0.14), 0 24px 60px rgba(8, 30, 34, 0.2); line-height: 0; }
+.r-browser .g-chrome { height: 2.2rem; box-sizing: border-box; line-height: 1.2; }
+.r-browser img, .r-browser video { display: block; width: 100%; height: auto; }

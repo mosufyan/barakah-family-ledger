@@ -1,0 +1,112 @@
+/* Before sign-in: six tiles on the home page, and "How it works", a coloured band for each part of Barakah. */
+
+/* Each part has one hue: a bright tint for its badge, a deep colour for its band, and a light accent to go on the deep one. */
+.lp .is-track { --tint: #1f9d8b; --deep: #0c4f54; --hot: #7fe3d2; }
+.lp .is-family { --tint: #5b62b5; --deep: #2b2f73; --hot: #c0c4ff; }
+.lp .is-give { --tint: #c98a2b; --deep: #5c3b12; --hot: #ffd07a; }
+.lp .is-ask { --tint: #9a5fb0; --deep: #4c2155; --hot: #f1b8f6; }
+.lp .is-share { --tint: #3f9a5a; --deep: #17492c; --hot: #9fe6ad; }
+.lp .is-protect { --tint: #d0604a; --deep: #5e2520; --hot: #ffb8a8; }
+
+/* The home page: tiles only, no clips. */
+.h-home { padding-block: 0.5rem 3.5rem; }
+.h-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.9rem; }
+.h-tile { display: grid; align-content: start; justify-items: start; gap: 0.3rem; min-height: var(--touch); padding: 1.15rem 1.1rem 1.25rem; border-radius: 1.4rem; background: color-mix(in srgb, var(--tint) 11%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 26%, transparent); color: var(--ink); text-decoration: none; }
+.h-tile .d-badge { margin-bottom: 0.55rem; }
+.h-tile strong { font: 600 1.35rem/1.15 var(--display); }
+.h-tile span:last-child { font-size: 0.95rem; line-height: 1.4; color: var(--muted); }
+.h-tile:hover { box-shadow: 0 0 0 2px var(--tint); }
+.h-more { margin: 2rem 0 0; text-align: center; }
+.h-main { display: inline-flex; align-items: center; justify-content: center; min-height: 3.5rem; padding: 0 2.5rem; border-radius: 999px; background: var(--w-main); color: var(--w-main-ink); font: 600 1.05rem var(--font); text-decoration: none; }
+.h-main:hover { background: var(--w-main-over); }
+@media (max-width: 1099px) { .h-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 639px) {
+  /* A phone: one tile a row, its badge beside the words. */
+  .h-tiles { grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+  .h-tile { grid-template-columns: auto minmax(0, 1fr); column-gap: 0.9rem; align-items: center; padding: 0.9rem 1rem; text-align: left; }
+  .h-tile .d-badge { grid-row: span 2; margin: 0; }
+  .h-main { width: 100%; max-width: 24rem; box-sizing: border-box; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .h-tile { transition: translate 0.2s ease, box-shadow 0.2s ease; }
+  .h-tile:hover { translate: 0 -2px; }
+}
+
+/* "How it works". Words stay a comfortable width on any screen; the bands still span the window. */
+.lp.lp-how { --max: 76rem; }
+.lp-how a.lp-brand { color: inherit; text-decoration: none; border-radius: 999px; min-height: var(--touch); }
+.h-top { padding-block: 1.25rem 2.75rem; }
+.h-title { margin: 0; color: var(--w-ink); font: 500 clamp(2.7rem, 2rem + 3.2vw, 4.6rem) / 1.05 var(--display); }
+.h-lede { margin: 0.6rem 0 0; max-width: 40rem; font-size: 1.12rem; line-height: 1.5; color: var(--w-soft); }
+.h-jump { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.6rem; }
+.h-jump a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--touch); padding: 0 1rem; border: 1px solid var(--w-edge); border-radius: 999px; background: var(--w-fill); color: var(--w-ink); font-weight: 600; font-size: 0.95rem; text-decoration: none; }
+.h-jump a:hover { background: var(--w-over); }
+.h-jump i { width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--tint); }
+
+.h-band { --w-focus: #fff; --soft: rgba(255, 255, 255, 0.88); --rule: rgba(255, 255, 255, 0.22); position: relative; z-index: 1; background: var(--deep); color: #fff; padding-block: clamp(3rem, 2rem + 4vw, 5.5rem); }
+.h-in { width: min(var(--max), calc(100% - 48px)); margin: 0 auto; padding-inline: clamp(20px, 5vw, 48px); box-sizing: border-box; }
+.h-band h2 { margin: 0; font: 600 clamp(2.5rem, 2rem + 2.4vw, 3.75rem) / 1.05 var(--display); color: #fff; }
+.h-line { margin: 0.5rem 0 1.75rem; max-width: 40rem; font-size: 1.15rem; color: var(--soft); }
+
+.h-chips { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+.h-chips button { min-height: var(--touch); padding: 0 1.1rem; border: 1.5px solid rgba(255, 255, 255, 0.5); border-radius: 999px; background: transparent; color: #fff; font: 600 0.95rem var(--font); box-shadow: none; cursor: pointer; }
+.h-chips button:hover { background: rgba(255, 255, 255, 0.12); }
+.h-chips button[aria-selected="true"] { border-color: var(--hot); background: var(--hot); color: #10181a; }
+
+/* Narrow: the name, the phone, then the steps. */
+.h-panel { --ph: min(600px, 72vh); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; margin-top: 2.25rem; border-radius: 0.5rem; }
+.h-words h3 { margin: 0 0 0.5rem; font: 600 clamp(1.6rem, 1.35rem + 1vw, 2.1rem) / 1.2 var(--display); color: #fff; }
+.h-words p { margin: 0; max-width: 34rem; font-size: 1.1rem; line-height: 1.5; color: var(--soft); }
+.h-steps { margin: 0; padding: 0; max-width: 36rem; list-style: none; counter-reset: step; font-size: 1.05rem; line-height: 1.45; }
+.h-steps li { counter-increment: step; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: baseline; padding: 0.95rem 0; border-top: 1px solid var(--rule); }
+.h-steps li::before { content: counter(step); font: 600 1.3rem/1 var(--display); color: var(--hot); }
+.h-show { display: grid; justify-items: center; gap: 0.9rem; min-width: 0; }
+.h-show .r-phone { box-sizing: border-box; width: min(280px, 100%); border-radius: 2.5rem; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 28px 60px rgba(0, 0, 0, 0.35); }
+.h-show .r-phone :is(img, video) { aspect-ratio: 402 / 874; border-radius: 1.95rem; object-fit: cover; background: #0b1214; }
+.h-play { margin: 0; }
+.h-play button { min-height: var(--touch); min-width: 6.5rem; padding: 0 1.3rem; border: 1px solid rgba(255, 255, 255, 0.42); border-radius: 999px; background: transparent; color: #fff; font: 600 0.92rem var(--font); box-shadow: none; cursor: pointer; }
+.h-play button:hover { background: rgba(255, 255, 255, 0.12); }
+
+@media (min-width: 900px) {
+  /* Wide: the words on the left, one iPhone on the right, no taller than most of the window. */
+  .h-panel { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); grid-template-rows: auto 1fr; column-gap: clamp(2rem, 6vw, 6rem); row-gap: 1.75rem; }
+  .h-words { grid-area: 1 / 1; padding-top: 0.5rem; }
+  .h-steps { grid-area: 2 / 1; align-self: start; }
+  .h-show { grid-area: 1 / 2 / 3 / 3; align-content: start; }
+  .h-show .r-phone { width: auto; height: var(--ph); border-radius: calc(var(--ph) * 0.085); }
+  .h-show .r-phone :is(img, video) { width: auto; height: 100%; border-radius: calc(var(--ph) * 0.066); }
+}
+
+/* After the bands, on the page's own background. */
+.h-plain { scroll-margin-top: 1rem; padding-block: 3.25rem 0.5rem; }
+.h-plain .h-lede { margin: 0.4rem 0 1.25rem; }
+.h-safe { margin: 0; padding: 0.5rem 1.5rem; }
+.h-safe > div { display: grid; grid-template-columns: minmax(9rem, 16rem) minmax(0, 1fr); gap: 0.25rem 1.5rem; padding: 0.9rem 0; }
+.h-safe > div + div { border-top: 1px solid var(--line); }
+.h-safe dt { font-weight: 600; color: var(--ink); }
+.h-safe dd { margin: 0; color: var(--muted); }
+.h-asked { display: grid; gap: 0.6rem; max-width: 52rem; margin-top: 1.25rem; }
+.h-asked details { padding: 0; }
+.h-asked summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; padding: 0.4rem 1.25rem; font-weight: 600; color: var(--ink); cursor: pointer; list-style: none; border-radius: inherit; }
+.h-asked summary::-webkit-details-marker { display: none; }
+.h-asked summary::after { content: ""; flex: none; width: 0.55rem; height: 0.55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-0.15rem) rotate(45deg); }
+.h-asked details[open] summary::after { transform: translateY(0.1rem) rotate(-135deg); }
+.h-asked p { margin: 0; padding: 0 1.25rem 1.1rem; max-width: 44rem; color: var(--muted); }
+.h-cta { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2.25rem 0 2.5rem; }
+.h-cta button { min-height: 3.5rem; padding: 0 2.25rem; border-radius: 999px; font: 600 1.05rem var(--font); box-shadow: none; }
+.h-cta .w-main { background: var(--w-main); border: 0; color: var(--w-main-ink); }
+.h-cta .w-main:hover { background: var(--w-main-over); }
+.h-cta .w-second { background: var(--w-fill); border: 1px solid var(--w-edge); color: var(--w-ink); }
+.h-cta .w-second:hover { background: var(--w-over); }
+
+@media (max-width: 860px) {
+  .h-safe > div { grid-template-columns: minmax(0, 1fr); }
+  .h-cta button { flex: 1 1 13rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .h-asked summary::after { transition: transform 0.2s ease; }
+  .h-chips button, .h-play button, .h-jump a { transition: background 0.15s ease, border-color 0.15s ease; }
+}
+@media (forced-colors: active) {
+  .h-chips button[aria-selected="true"] { border-width: 3px; }
+}

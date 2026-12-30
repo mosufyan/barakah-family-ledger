@@ -1,0 +1,37 @@
+// Made by scripts/list-clips.mjs from public/clips. Do not edit by hand.
+export const CLIP_LIST = {
+  "ios": [
+    "add-transaction",
+    "alerts",
+    "ask",
+    "assistant-daily",
+    "assistant-ledger",
+    "backup",
+    "budget",
+    "daily-export",
+    "daily-import",
+    "daily-overview",
+    "daily-repeat",
+    "daily-wallets",
+    "dashboard",
+    "devices",
+    "exchange-rate",
+    "find-entry",
+    "giving-goal",
+    "gold",
+    "home-screen-widget",
+    "invite",
+    "passkeys",
+    "receipts",
+    "recovery",
+    "reports",
+    "roles",
+    "secure-share",
+    "two-step",
+    "year-invest",
+    "years",
+    "zakat",
+    "zakat-assets",
+    "zakat-rules"
+  ]
+};

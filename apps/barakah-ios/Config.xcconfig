@@ -1,0 +1,12 @@
+// The app's identity. If Xcode says this id is taken, change this one line.
+APP_ID = com.mohammedsufyan.familyledger
+APP_GROUP = group.$(APP_ID)
+
+// Passkeys open through a page of the website, which needs no right from Apple. With a paid Apple Developer
+// account the app can ask for them itself: change NO to YES here, then build once with -allowProvisioningUpdates.
+PASSKEYS_ON_IPHONE = NO
+PASSKEY_DOMAIN = barakah.mohammedsufyan.com
+PASSKEYS = $(PASSKEYS_ON_IPHONE)
+APP_RIGHTS_NO = Barakah.entitlements
+APP_RIGHTS_YES = BarakahPasskeys.entitlements
+APP_RIGHTS = $(APP_RIGHTS_$(PASSKEYS))

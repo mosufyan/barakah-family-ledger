@@ -1,0 +1,148 @@
+/** What the Dashboard and Total show. The website and the iPhone app both use this, so their figures are always the same. */
+import { homeMetrics, moneyIn, showIn, usd, yearMetrics } from "./calc.js";
+import { categoryMeta, guessCategory } from "./categories.js";
+import { canFetchLiveFx } from "./fx.js";
+import { lineSymbol } from "./yearList.js";
+import { MONEY, currencyOf, flagOf } from "./countries.js";
+import { currenciesOf, homeName, homesOf, inHome, kindFor, listFor, rateIn } from "./homes.js";
+import { expenseRate, givingRate, insightNarrative, investRate, moneyAllocation, savingsRate, topByCategory, wealthMix, yearOverYear } from "./insights.js";
+
+export function dashboardFigures(state, yearId, currency) {
+  const year = state.years[yearId];
+  const m = yearMetrics(year);
+  const yoy = yearOverYear(state, yearId) || {};
+  const show = showIn(currency, year);
+  const say = moneyIn(currency);
+  // Family figures are yearly totals, often converted, so they are shown in whole units like Daily's totals.
+  const money = (amountUsd) => say(Math.round(show.value(amountUsd)));
+  const stat = (id, label, amountUsd, pct, upIsGood = true) => ({
+    id, label, value: money(Number(amountUsd) || 0), change: Number.isFinite(pct) ? pct : null, upIsGood,
+  });
+  const rate = (id, label, value, pct, upIsGood = true) => ({
+    id, label, value: Number.isFinite(value) ? `${value.toFixed(0)}%` : "—",
+    change: Number.isFinite(pct) ? pct : null, upIsGood,
+  });
+  // Where income went. Shares are of income, so overspending reads as more than 100%.
+  const flow = (income, left, spent, invested) => ({
+    earned: money(income),
+    parts: [["net", "Left", left], ["expenses", "Spent", spent], ["invest", "Invested", invested]]
+      .filter(([, , amount]) => amount > 0)
+      .map(([id, label, amount]) => ({ id, label, value: money(amount), share: amount / (income > 0 ? income : spent + invested) })),
+  });
+  const topSpending = (items, fx) => {
+    const totals = new Map();
+    for (const item of items) {
+      const raw = item.category || guessCategory(item.label || "") || "other";
+      // Names the ledger no longer knows all count as Other.
+      const meta = categoryMeta("expense", raw, "other", state.customCategories);
+      const row = totals.get(meta.id) || { id: meta.id, label: meta.label, icon: meta.icon || "", symbol: lineSymbol(null, meta.id), color: meta.color || "", amount: 0 };
+      row.amount += (Number(item.amount) || 0) / fx;
+      totals.set(meta.id, row);
+    }
+    return [...totals.values()]
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5)
+      .map((row) => ({ ...row, value: money(row.amount) }));
+  };
+  return {
+    insight: insightNarrative(state, yearId),
+    previousYear: yoy.prevYear || "",
+    fxRate: String(year.summary.fxRate),
+    totals: [
+      stat("net", "Net cash", m.net, yoy.netPct),
+      stat("income", "Income", m.incomePool, yoy.incomePct),
+      stat("expenses", "Expenses", m.spendPool, yoy.spentPct, false),
+      stat("savings", "Savings", m.savings, yoy.savingsPct),
+      stat("investments", "Investments", m.investPool, yoy.investPct),
+      stat("zakat", "Zakat", m.zakatUsd, yoy.zakatPct),
+      stat("giving", "All giving", m.givingUsd, yoy.givingPct),
+    ],
+    rates: [
+      rate("savings-rate", "Savings rate", savingsRate(year), yoy.savingsRatePct),
+      rate("expense-rate", "Expense rate", expenseRate(year), yoy.expenseRatePct, false),
+      rate("invest-rate", "Invest rate", investRate(year), yoy.investRatePct),
+      rate("giving-rate", "Giving rate", givingRate(year), yoy.givingRatePct),
+    ],
+    flow: flow(m.incomePool, m.net, m.spendPool, m.investPool),
+    /** Every country on its own, in the household's order. */
+    homes: homesOf(state).map((country) => {
+      const h = homeMetrics(m, country);
+      const by = yoy.homes?.[country] || {};
+      return {
+        id: country, name: homeName(country), inName: inHome(country), flag: flagOf(country), currency: currencyOf(country),
+        stats: [
+          stat("income", "Income", h.incomeUsd, by.income),
+          stat("expenses", "Expenses", h.expenseUsd, by.expense, false),
+          stat("savings", "Savings", h.savedUsd, by.savings),
+          stat("invest", "Investments", h.investUsd, by.invest),
+        ],
+        flow: flow(h.incomeUsd, h.savedUsd - h.investUsd, h.expenseUsd, h.investUsd),
+        categories: topSpending(listFor(year, country, "expense"), h.rate),
+      };
+    }),
+    /** The same cards as the website's Dashboard, so the iPhone shows them too. */
+    giving: [["zakat", "Zakat"], ["sadaqah", "Sadaqah"], ["mosque", "Mosque"], ["fitrah", "Fitrah"], ["donations", "Donations"]]
+      .map(([id, label]) => stat(id, label, m[`${id}Usd`], yoy[`${id}Pct`])),
+    allocation: moneyAllocation(year).map((x) => ({ id: x.id, label: x.label, color: x.color, amount: Number(show.value(x.amount).toFixed(2)), value: money(x.amount) })),
+    wealth: wealthMix(year).map((x) => ({ id: x.id, label: x.label, color: x.color, amount: Number(show.value(x.amount).toFixed(2)), value: money(x.amount) })),
+    /** Category by category: the biggest line of each, then the ones after it. */
+    biggestBy: Object.fromEntries(homesOf(state).map((country) => [country, topByCategory(year, country, {
+      fallback: (item) => { const cat = categoryMeta(kindFor(country, "expense"), item.category, "other", state.customCategories); return { name: cat.label, color: cat.color || "" }; },
+    }).map((cat) => ({ ...cat, total: show.whole(country, cat.total), lines: cat.lines.map((x) => ({ name: x.name, value: show.whole(country, x.amount) })) }))])),
+    history: Object.keys(state.years).sort().map((id) => {
+      const y = yearMetrics(state.years[id]);
+      const point = (income, expenses) => ({
+        income, expenses, incomeText: money(income), expensesText: money(expenses),
+      });
+      return {
+        year: id,
+        saved: Number(show.value(y.savings).toFixed(2)),
+        invested: Number(show.value(y.investPool).toFixed(2)),
+        left: Number(show.value(y.net).toFixed(2)),
+        all: point(y.incomePool, y.spendPool),
+        homes: Object.fromEntries(homesOf(state).map((country) => {
+          const h = homeMetrics(y, country);
+          return [country, point(h.incomeUsd, h.expenseUsd)];
+        })),
+      };
+    }),
+  };
+}
+
+export function totalFigures(state, yearId) {
+  const year = state.years[yearId];
+  const m = yearMetrics(year);
+  const home = (country) => {
+    const { txn, invest, investUsd, rate } = homeMetrics(m, country);
+    // Whole units, like the Dashboard and Daily's totals.
+    const inHomeMoney = moneyIn(currencyOf(country));
+    const money = (n) => inHomeMoney(Math.round(Number(n) || 0));
+    return {
+      id: country, name: homeName(country), flag: flagOf(country), currency: currencyOf(country),
+      kind: txn.kind,
+      income: money(txn.income),
+      expenses: money(txn.expenses),
+      result: money(txn.amount),
+      invested: money(invest),
+      resultUsd: usd(Math.round(currencyOf(country) === "USD" ? txn.amount : txn.amount / rate)),
+      investedUsd: usd(Math.round(investUsd)),
+    };
+  };
+  const last = state.lastFxFetch?.yearId === yearId ? state.lastFxFetch : null;
+  return {
+    rate: Number(year.summary.fxRate) || 0,
+    frozen: Boolean(year.fxFrozen),
+    live: canFetchLiveFx(yearId),
+    source: last?.source ? `${last.source}${last.asOf ? `, ${last.asOf}` : ""}` : "",
+    homes: homesOf(state).map(home),
+    /** The rates this year uses. Rupees are kept with the year itself, as they always were. */
+    rates: ratesOf(state, year),
+    savings: usd(Math.round(m.savings)),
+    net: usd(Math.round(m.net)),
+    invested: usd(Math.round(m.investPool)),
+  };
+}
+
+/** The currencies a year needs a rate for, and how much of each one dollar buys. */
+export const ratesOf = (state, year) =>
+  currenciesOf(state).filter((code) => code !== "USD").map((code) => ({ currency: code, name: MONEY.get(code).name, symbol: MONEY.get(code).symbol, rate: rateIn(year, code), typed: code === "INR" || Boolean(year.rates?.[code]) }));

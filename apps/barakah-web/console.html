@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0C3D42" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <!-- The console talks only to this server: no outside scripts, frames or connections. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'none'"
+    />
+    <title>App console · Barakah Family Ledger</title>
+    <script src="./theme-boot.js"></script>
+  </head>
+  <body class="c-body">
+    <div id="console" aria-live="polite">
+      <p class="c-boot">Opening the console…</p>
+    </div>
+    <script type="module" src="/src/console/main.js"></script>
+  </body>
+</html>

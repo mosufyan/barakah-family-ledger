@@ -1,0 +1,21 @@
+# The checks, the packages and the server image use exact versions. This asks for an update when newer ones are out.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /apps/barakah-web
+    schedule:
+      interval: monthly
+    groups:
+      packages:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /apps/barakah-web
+    schedule:
+      interval: monthly

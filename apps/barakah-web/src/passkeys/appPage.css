@@ -1,0 +1,14 @@
+/* The page the iPhone app opens for a passkey. It follows the phone's own text size and light or dark look. */
+:root { --page: #edf4f3; --card: #fff; --ink: #14272a; --soft: #4c6063; --brand: #0c3d42; --on-brand: #fff; }
+@media (prefers-color-scheme: dark) { :root { --page: #061517; --card: #122c30; --ink: #f1f7f6; --soft: #b4c5c5; --brand: #6bd5c5; --on-brand: #06201f; } }
+* { box-sizing: border-box; }
+.pa-body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); background: var(--page); color: var(--ink); font: 1.0625rem/1.45 -apple-system, system-ui, sans-serif; }
+@supports (font: -apple-system-body) { .pa-body { font: -apple-system-body; } }
+.pa-card { width: min(100%, 26rem); display: grid; justify-items: center; gap: 0.9rem; padding: 2rem 1.4rem; border-radius: 1.75rem; background: var(--card); text-align: center; overflow-wrap: anywhere; }
+.pa-card img { border-radius: 1.25rem; }
+.pa-card h1 { margin: 0; font: 600 min(1.6em, 15vw)/1.2 ui-serif, Georgia, serif; }
+.pa-card p { margin: 0; color: var(--soft); }
+.pa-card p:empty { display: none; }
+.pa-card button { width: 100%; min-height: 3.1rem; margin-top: 0.4rem; border: 0; border-radius: 99rem; background: var(--brand); color: var(--on-brand); font: inherit; font-weight: 600; }
+.pa-card button:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+@media (min-width: 3400px) { .pa-card { zoom: 1.6; } }

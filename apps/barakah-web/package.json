@@ -1,0 +1,48 @@
+{
+  "name": "barakah-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:local": "node --env-file=.env.dev ./node_modules/vite/bin/vite.js",
+    "build": "vite build && node scripts/migrate.mjs",
+    "preview": "vite preview",
+    "migrate": "node scripts/migrate.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "sh scripts/e2e-all.sh",
+    "test:e2e:one": "playwright test",
+    "test:e2e:browsers": "playwright test -c playwright.browsers.config.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@electric-sql/pglite": "^0.5.16",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/newsreader": "^5.3.0",
+    "@fontsource/sora": "^5.3.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "^0.8.0",
+    "@sentry/browser": "^11.27.0",
+    "@sentry/node": "^11.27.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "chart.js": "^4.6.1",
+    "mermaid": "^12.4.1",
+    "nodemailer": "^10.6.8",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "web-push": "^3.6.7"
+  }
+}

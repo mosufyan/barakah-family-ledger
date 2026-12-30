@@ -1,0 +1,44 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		F1000000000000000000000A /* Films.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Films.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1000000000000000000000B /* Scripts */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Scripts; sourceTree = "<group>"; };
+		F10000000000000000000001 = {isa = PBXGroup; children = (F1000000000000000000000B /* Scripts */, F10000000000000000000002 /* Products */, ); sourceTree = "<group>"; };
+		F10000000000000000000002 /* Products */ = {isa = PBXGroup; children = (F1000000000000000000000A /* Films.xctest */, ); name = Products; sourceTree = "<group>"; };
+		F10000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F10000000000000000000004 /* Films */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000000007;
+			buildPhases = (F10000000000000000000003 /* Sources */, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (F1000000000000000000000B /* Scripts */, );
+			name = Films;
+			productName = Films;
+			productReference = F1000000000000000000000A /* Films.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		F10000000000000000000005 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; };
+			buildConfigurationList = F10000000000000000000006;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = F10000000000000000000001;
+			productRefGroup = F10000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (F10000000000000000000004 /* Films */, );
+		};
+		F10000000000000000000006 = {isa = XCConfigurationList; buildConfigurations = (F10000000000000000000008 /* Debug */, ); defaultConfigurationName = Debug; };
+		F10000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (F10000000000000000000009 /* Debug */, ); defaultConfigurationName = Debug; };
+		F10000000000000000000008 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 26.0; SDKROOT = iphoneos; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+		F10000000000000000000009 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mohammedsufyan.familyledger.films; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+	};
+	rootObject = F10000000000000000000005 /* Project object */;
+}

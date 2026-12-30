@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Cuts one recording into the Guide's films, and notes where each step begins (used by films.sh)."""
+import json, re, subprocess, sys
+from pathlib import Path
+
+work, script = Path(sys.argv[1]), sys.argv[2]
+out = Path(__file__).resolve().parents[1] / "Barakah/Films"
+began = float((work / "start").read_text())
+steps_file = out / "guide-steps.json"
+# When each picture was taken. A busy Mac can lose some, and then a page that was opened never shows.
+shown = sorted(began + float(t) for t in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", work / "raw.mov"],
+                                                        capture_output=True, text=True, check=True).stdout.replace(",", "").split())
+lost = []
+for name, a, b, marks, touches in re.findall(r"FILM (\S+) ([\d.]+) ([\d.]+) M([\d.,]*) T([\d.,]*)", (work / f"{script}.log").read_text()):
+    lost += [f"{name} at {float(t) - float(a):.0f}s" for t in touches.split(",") if t and not any(float(t) - 0.8 < s < float(t) + 1.5 for s in shown)]
+    a, b = float(a), float(b)
+    film = out / f"guide-{name}.mp4"
+    # The simulator records only pictures that differ, so the film is cut after they are spread out in time. Cut before, it would skip a still page it begins on.
+    # Hardware is not used: x265 is far smaller at the same look, and every iPhone the app runs on plays it.
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", work / "raw.mov", "-vf", f"fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=30,trim=start={a - began:.2f}:duration={b - a:.2f},setpts=PTS-STARTPTS,scale=600:-2",
+                    "-an", "-c:v", "libx265", "-preset", "medium", "-crf", "28", "-tag:v", "hvc1", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", "-movflags", "+faststart", film], check=True)
+    length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], capture_output=True, text=True, check=True).stdout)
+    notes = json.loads(steps_file.read_text()) if steps_file.exists() else {}
+    notes[name] = [round(min(0.99, max(0, (float(x) - a) / length)), 3) for x in marks.split(",") if x]
+    steps_file.write_text(json.dumps(notes, indent=0, sort_keys=True) + "\n")
+    print(f"     {name}: {length:.1f}s, {film.stat().st_size // 1024} KB, steps at {notes[name]}")
+(work / "raw.mov").rename(work / f"{script}.mov")
+if lost:
+    print("     LOST PICTURES: " + ", ".join(lost))
+    sys.exit(3)

@@ -1,0 +1,218 @@
+name: barakah-web CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/barakah-web/**"
+      - ".github/workflows/barakah-web-ci.yml"
+      - ".gitleaks.toml"
+  pull_request:
+    paths:
+      - "apps/barakah-web/**"
+      - ".github/workflows/barakah-web-ci.yml"
+      - ".gitleaks.toml"
+
+concurrency:
+  group: barakah-web-ci-${{ github.ref }}
+  # A newer push replaces an older pull-request run; a deploy on main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/barakah-web
+
+jobs:
+  test:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        # Migrations no-op without DATABASE_URL; the build must still succeed in CI.
+        run: npm run build
+
+  e2e:
+    name: Browser tests (screens, sign-in, accessibility, security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [test]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # In-memory database, no secrets, and the browser blocks every other host:
+      # this never touches the live household.
+      - name: Playwright + axe
+        run: npm run test:e2e
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report
+          path: |
+            apps/barakah-web/playwright-report
+            apps/barakah-web/test-results
+          retention-days: 7
+
+  # The specs that matter most on Safari's engine and Firefox (playwright.browsers.config.js says which).
+  browsers:
+    name: ${{ matrix.browser == 'webkit' && 'Safari' || 'Firefox' }} tests (${{ matrix.size }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [test]
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+        size: [desktop, phone]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      # The same in-memory database as the browser tests above, and no secrets.
+      - name: Playwright + axe
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+        run: npm run test:e2e:browsers -- --project=${{ matrix.size }}
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-${{ matrix.browser }}-${{ matrix.size }}
+          path: |
+            apps/barakah-web/playwright-report
+            apps/barakah-web/test-results
+          retention-days: 7
+
+  security:
+    name: Security scans (dependencies, secrets, code)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/barakah-web/package-lock.json
+      - name: Install lockfile dependencies
+        run: npm ci
+      - name: Known vulnerabilities in dependencies
+        run: npm audit --audit-level=moderate
+      - name: Leaked secrets (gitleaks)
+        if: always()
+        working-directory: .
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          FILE="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -sSfL -o "$FILE" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $FILE" | sha256sum --check --strict
+          tar -xzf "$FILE" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --redact --config .gitleaks.toml
+      - name: Unsafe code patterns (semgrep)
+        if: always()
+        run: |
+          python3 -m pip install --quiet semgrep==1.186.0
+          semgrep scan --config p/javascript --config p/security-audit --error --metrics=off --exclude=node_modules --exclude=dist --exclude=e2e --exclude=tests .
+
+  # Merged to main and every check passed: build the image, deploy it to Cloud Run, check it.
+  # Google sign-in is keyless (Workload Identity Federation): only this repository's main
+  # branch can use the deploy account, which can deploy this one service and nothing else.
+  deploy:
+    name: Deploy to Cloud Run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ON_MERGE == 'true'
+    needs: [test, e2e, browsers, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: barakah-family-ledger
+      REGION: us-east4
+      REGISTRY: us-central1-docker.pkg.dev
+      SITE: https://barakah.mohammedsufyan.com
+      SERVICE: barakah
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Sign in to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Build and push the image
+        run: |
+          set -euo pipefail
+          IMAGE="${REGISTRY}/${PROJECT}/barakah/site:${GITHUB_SHA::7}"
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          docker build --platform=linux/amd64 --build-arg "RELEASE=${GITHUB_SHA::7}" -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          PREVIOUS="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.latestReadyRevisionName)')"
+          echo "PREVIOUS=$PREVIOUS" >> "$GITHUB_ENV"
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --quiet
+          # After a rollback, traffic is pinned to an older version; send it to the new one.
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-latest --quiet
+
+      - name: Health check, and roll back if it fails
+        run: |
+          set -euo pipefail
+          SERVING="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(spec.template.spec.containers[0].image)')"
+          ok=true
+          [ "$SERVING" = "$IMAGE" ] || { echo "::error::Cloud Run serves $SERVING, not $IMAGE"; ok=false; }
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 20 "$SITE/api/uptime" | grep -q '"ok":true' && curl -fsS --max-time 20 "$SITE/api/health" | grep -q '"db":"up"'; then ok_up=true; break; fi
+            ok_up=false; sleep 6
+          done
+          [ "$ok_up" = true ] || { echo "::error::The new version did not answer its health check"; ok=false; }
+          if [ "$ok" != true ]; then
+            if [ -n "${PREVIOUS:-}" ]; then
+              gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-revisions "$PREVIOUS=100" --quiet
+              echo "::error::Rolled back to $PREVIOUS"
+            fi
+            exit 1
+          fi
+          echo "Live: $IMAGE"

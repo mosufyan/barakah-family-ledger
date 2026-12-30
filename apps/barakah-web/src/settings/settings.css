@@ -1,0 +1,75 @@
+/* Settings and the Owner console. The coloured top, badges, tabs and cards come from daily.css. */
+.s-space { display: grid; gap: 1rem; }
+.s-space :is(h2, h3, p, ul, dl, dd) { margin: 0; }
+.s-hero .d-top { min-height: 2.75rem; }
+.s-title { outline: 0; }
+.s-hero .s-title { font-size: clamp(1.5rem, 1.2rem + 0.8vw, 2.1rem); font-weight: 500; }
+.s-hero .s-title-page, .s-hero .d-back { display: none; }
+.s-tabs button { min-height: 2.75rem; }
+.s-columns { display: grid; grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.s-menu, .s-page > .card { background: var(--card); border: 0; border-radius: 1.5rem; box-shadow: 0 1px 2px rgba(18, 37, 42, 0.05); }
+.s-menu { padding: 0.75rem; position: sticky; top: calc(var(--header-height, 14rem) + 1rem); max-height: calc(100vh - var(--header-height, 14rem) - 2rem); overflow: auto; }
+.s-menu h3 { padding: 0.9rem 0.6rem 0.35rem; font: 600 0.92rem var(--font); letter-spacing: 0; color: var(--muted); }
+.s-menu h3:first-child { padding-top: 0.35rem; }
+.s-space ul { list-style: none; padding: 0; display: grid; gap: 0.15rem; }
+.s-link { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3.5rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 1rem; background: transparent; color: var(--ink); text-align: left; box-shadow: none; font: inherit; }
+.s-link:hover { background: var(--surface); transform: none; }
+.s-link[aria-current] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.s-words { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.s-words strong { font-weight: 600; }
+.s-words small { color: var(--muted); font-size: 0.86rem; }
+.s-link > .d-icon { width: 1rem; height: 1rem; color: var(--soft); }
+.s-count { min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem; display: inline-grid; place-items: center; border-radius: 99px; background: #b3402a; color: #fff; font-size: 0.8rem; font-weight: 700; }
+.s-tabs .s-count { margin-left: 0.4rem; min-width: 1.3rem; height: 1.3rem; }
+.s-page { display: grid; gap: 1rem; min-width: 0; }
+.s-page-head { padding: 0.25rem 0.35rem 0; }
+.s-page-head h3 { font: 600 1.5rem var(--display); color: var(--ink); }
+.s-page-head p { color: var(--muted); }
+.s-page > .card { margin: 0; padding: 1.25rem; transform: none; }
+.s-page > .card::after { display: none; }
+.s-page > .card:hover { transform: none; box-shadow: 0 1px 2px rgba(18, 37, 42, 0.05); }
+.s-page > .card > .summary-block:first-child { margin-top: 0; }
+.s-page .people-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.s-page .d-segments { max-width: 26rem; }
+.s-facts { display: grid; gap: 0 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.s-facts div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.s-facts dt { color: var(--muted); }
+.s-facts dd { font-weight: 600; text-align: right; }
+.s-save { position: sticky; bottom: 0.75rem; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.75rem 5rem 0.75rem 1rem; background: var(--card); border-radius: 1.25rem; box-shadow: 0 6px 24px rgba(18, 37, 42, 0.16); }
+.s-save p { flex: 1; min-width: 9rem; }
+
+ul.s-services { gap: 0; margin-top: 0.6rem; }
+.s-service { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.7rem 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.s-bad { color: #b3402a; }
+[data-theme="dark"] .s-bad { color: #ff9d8a; }
+
+/* On a phone the menu is a page of its own, and choosing a row opens it. */
+@media (max-width: 860px) {
+  .s-columns { grid-template-columns: minmax(0, 1fr); }
+  .s-menu { position: static; max-height: none; }
+  .s-space:not(.is-open) :is(.s-page, .s-tabs), .s-space.is-open :is(.s-menu, .s-person, .s-title-space, .s-page-head) { display: none; }
+  .s-space.is-open .s-title-page { display: inline; }
+  .s-space.is-open .d-back { display: inline-flex; }
+  .s-space.is-open .d-top { grid-template-columns: 1fr; justify-items: start; }
+  .s-space.is-open .d-top h2 { grid-column: 1; text-align: left; }
+  .s-tabs { overflow-x: auto; }
+  .s-tabs button { flex: 1 0 auto; padding-inline: 0.75rem; }
+  .s-page { padding-bottom: 5rem; }
+}
+
+/* A card is as narrow here as on a phone, so its buttons go under the name. */
+.s-page .people-card { grid-template-columns: minmax(0, 1fr); }
+.s-page .people-card-toolbar { justify-content: flex-start; }
+.s-page .people-card-email { white-space: normal; overflow-wrap: anywhere; }
+.s-page .summary-block:first-of-type { border-top: 0; padding-top: 0; }
+/* Owner controls read in sentence case, like the rest of the app. */
+.assistant-site-controls .field label, .assistant-site-controls th, .assistant-site-controls .assistant-perm-table th { text-transform: none; letter-spacing: normal; font-size: 0.85rem; }
+.s-save[hidden] { display: none; }
+
+/* Owner and settings pages: labels in sentence case, like the iPhone. */
+.s-page .field label { text-transform: none; letter-spacing: normal; font-size: 0.85rem; }
+/* Five page tabs fit a phone; if a name is ever longer, the row scrolls instead of cutting it off. */
+.s-tabs { overflow-x: auto; scrollbar-width: none; }
+.s-tabs::-webkit-scrollbar { display: none; }
+.s-tabs button { flex: 1 0 auto; }
+@media (max-width: 430px) { .s-tabs button { font-size: 0.8rem; padding-inline: 0.45rem; } }

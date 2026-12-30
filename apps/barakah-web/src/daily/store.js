@@ -1,0 +1,226 @@
+/** One person's Daily on this page: read once, changed one step at a time, never kept in the browser's storage. */
+import { cloudDaily, cloudRates, cloudSaveDaily, cloudShareDaily } from "../cloud.js";
+import { countriesOf, dailySums, freshBook, hasDueBills, postBills, upgradeDaily } from "./book.js";
+import { monthHolding, movePeriod, today } from "./day.js";
+
+/*
+ * `whose` is null for one's own Daily, or { id, name, canEdit } while looking at someone
+ * else's that they share. Their private wallets never reach this page.
+ */
+const noSharing = () => ({ on: false, private: [], log: [] });
+const empty = () => ({ phase: "new", problem: "", book: freshBook(), sums: null, balances: new Map(), month: 0, stale: false, country: "", notice: "", whose: null, sharing: noSharing(), others: [], people: [], log: [] });
+/** Who someone is, by the id Daily keeps with each change. */
+export const nameOf = (id) => daily.people.find((p) => p.id === id)?.name ?? "Someone who left";
+export const daily = empty();
+let updatedAt = null;
+/** Goes up when someone signs out, so nothing on its way can land afterwards. */
+let session = 0;
+let saving = 0;
+let loading = null;
+let last = Promise.resolve();
+let rate = () => 85;
+/** The rates Family keeps for its finished years. */
+let years = () => ({});
+/** Every currency's rate, once the server has given them. The household's own rupee rate always wins. */
+let live = null;
+/** Each finished month's average rates, so a past month's totals stay what they were. */
+let months = {};
+let asked = 0;
+let changed = () => {};
+/** Called when saving Daily also changed the family ledger. */
+let filled = () => {};
+
+export function configureDaily(options) {
+  ({ rate, changed, years = () => ({}), filled = () => {} } = options);
+  if (daily.phase === "ready") recount();
+}
+
+export const dailyPeriod = () => {
+  const here = monthHolding(daily.sums.today, daily.book.budget.startDay);
+  return daily.month ? movePeriod(here, daily.month) : here;
+};
+
+/**
+ * Today's rates, rupees included; the yearly page's rupee rate only until they arrive.
+ * Past months ride along unseen, for totals of a month that has ended.
+ */
+export const ratesNow = () => Object.defineProperties({ INR: rate() || 85, ...live }, { months: { value: months, enumerable: false }, years: { value: years(), enumerable: false } });
+/** Dollars alone need nothing. For any other money, today's rates. */
+async function getRates() {
+  const { settings, wallets } = daily.book;
+  if (!settings.countries?.length && [settings.currency, ...wallets.map((w) => w.currency)].every((x) => x === "USD")) return;
+  if (Date.now() - asked < 6 * 3_600_000) return;
+  asked = Date.now();
+  const mine = session;
+  try {
+    const given = await cloudRates();
+    live = given.rates ?? live;
+    months = given.months && typeof given.months === "object" ? given.months : months;
+  } catch {
+    asked = Date.now() - 6 * 3_600_000 + 60_000;
+    return;
+  }
+  if (mine !== session || daily.phase !== "ready") return;
+  recount();
+  changed();
+}
+
+const COUNTRY_KEY = "family-ledger-daily-country";
+/** The country on the screen, or "" for all. Remembered on this device. */
+export function chooseCountry(code) {
+  daily.country = countriesOf(daily.book).includes(code) ? code : "";
+  try {
+    if (daily.country) localStorage.setItem(COUNTRY_KEY, daily.country);
+    else localStorage.removeItem(COUNTRY_KEY);
+  } catch {
+    // A browser that keeps nothing still shows the country until the page closes.
+  }
+  recount();
+}
+const lastCountry = () => {
+  try {
+    return localStorage.getItem(COUNTRY_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+
+/** Also after midnight, and when the household's exchange rate changes. */
+export function recount() {
+  daily.sums = dailySums(daily.book, ratesNow(), today(), daily.country);
+  daily.balances = daily.sums.balances();
+}
+
+/** Opens someone else's shared Daily, or one's own again with null. */
+export function visitDaily(person) {
+  session += 1;
+  updatedAt = null;
+  loading = null;
+  last = Promise.resolve();
+  const keep = { others: daily.others, people: daily.people, sharing: daily.sharing };
+  Object.assign(daily, empty(), keep, { phase: "loading", whose: person ? { id: person.id, name: person.name, canEdit: false } : null });
+  return refreshDaily();
+}
+
+/** Turns sharing of one's own Daily on or off, and says which wallets stay private. */
+export async function shareDaily(on, hidden) {
+  if (daily.whose) throw new Error("Open your own Daily to change sharing.");
+  const mine = session;
+  const answer = await cloudShareDaily(on, hidden);
+  if (mine !== session) return;
+  Object.assign(daily, { sharing: answer.sharing, others: answer.others, people: answer.people });
+  changed();
+  // Another device may have added something since this page last looked. Its version is only taken as ours together with its book:
+  // taking the time alone would let the next edit here write over what was added there.
+  await refreshDaily();
+}
+
+export function closeDaily() {
+  session += 1;
+  updatedAt = null;
+  loading = null;
+  Object.assign(daily, empty());
+  try {
+    localStorage.removeItem(COUNTRY_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+const lost = (error) => !error?.status;
+
+export function refreshDaily() {
+  if (saving) return Promise.resolve();
+  loading ||= load().finally(() => (loading = null));
+  return loading;
+}
+async function load() {
+  const mine = session;
+  if (daily.phase !== "ready") Object.assign(daily, { phase: "loading", problem: "" });
+  try {
+    const answer = await cloudDaily(daily.whose?.id);
+    if (mine !== session || saving) return;
+    Object.assign(daily, { others: answer.others ?? [], people: answer.people ?? [] });
+    if (daily.whose) Object.assign(daily, { whose: answer.of, log: answer.log ?? [] });
+    else Object.assign(daily, { sharing: answer.sharing ?? noSharing(), me: answer.me ?? daily.me });
+    if (answer.barakah) filled();
+    const same = daily.phase === "ready" && !daily.stale && updatedAt === (answer.updatedAt ?? null) && daily.sums?.today === today();
+    updatedAt = answer.updatedAt ?? null;
+    daily.book = upgradeDaily(answer.book ?? freshBook());
+    if (daily.phase !== "ready") daily.country = lastCountry();
+    recount();
+    Object.assign(daily, { phase: "ready", stale: false });
+    void getRates();
+    if (!daily.whose && hasDueBills(daily.book, daily.sums.today)) await changeDaily((book) => postBills(book, today())).catch(() => {});
+    else if (same) return;
+  } catch (error) {
+    if (mine !== session) return;
+    // They stopped sharing, or left: back to one's own, saying why.
+    if (daily.whose && error?.status === 404) {
+      void visitDaily(null).then(() => {
+        daily.notice = error.message;
+        changed();
+      });
+      return;
+    }
+    if (daily.phase === "ready") daily.stale = true;
+    else Object.assign(daily, { phase: "failed", problem: lost(error) ? "Check your connection and try again." : error.message });
+  }
+  changed();
+}
+
+/**
+ * Makes one change and saves it. If another device saved first, the change is made
+ * again on that newer book. Changes wait for each other.
+ * @param {(book: object) => void} edit may run more than once, so it must give the same result each time
+ */
+export function changeDaily(edit) {
+  const mine = session;
+  const work = last.then(() => {
+    if (mine !== session) throw new Error("You signed out, so this was not saved.");
+    return save(edit, mine);
+  });
+  last = work.catch(() => {});
+  return work;
+}
+async function save(edit, mine) {
+  if (daily.phase !== "ready") throw new Error("Daily is not open yet. Try again in a moment.");
+  if (daily.whose && !daily.whose.canEdit) throw new Error(`You can look at ${daily.whose.name}'s Daily, not change it.`);
+  const of = daily.whose?.id;
+  saving += 1;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const next = structuredClone(daily.book);
+      edit(next);
+      if (JSON.stringify(next) === JSON.stringify(daily.book)) return;
+      try {
+        const answer = await cloudSaveDaily(next, updatedAt, of);
+        if (mine !== session) return;
+        updatedAt = answer.updatedAt;
+        if (answer.barakah) filled();
+        daily.book = next;
+        daily.stale = false;
+        recount();
+        changed();
+        void getRates();
+        return;
+      } catch (error) {
+        if (mine !== session) throw error;
+        if (error?.status === 409 && error.data?.book && attempt < 3) {
+          daily.book = upgradeDaily(error.data.book);
+          updatedAt = error.data.updatedAt ?? null;
+          recount();
+          continue;
+        }
+        if (lost(error)) {
+          // If it did arrive, saving again changes nothing: the ids are the same.
+          daily.stale = true;
+          throw new Error("The server did not answer, so this may not be saved yet. Try again: it will not be added twice.", { cause: error });
+        }
+        throw error;
+      }
+    }
+  } finally {
+    saving -= 1;
+  }
+}

@@ -1,0 +1,476 @@
+/* Daily: a coloured top with the main figure, pill switches, round icons, white cards. All sizes in rem, so big screens grow the whole page. */
+.daily { position: relative; display: grid; gap: 1rem; --gap: 1rem; }
+.daily h2, .daily h3, .daily p, .daily-sheet h2, .daily-sheet h3, .daily-sheet p { margin: 0; }
+.daily :is(button, select, input), .daily-sheet :is(button, select, input) { font: inherit; }
+.daily button:hover, .daily-sheet button:hover { transform: none; }
+.d-icon { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The coloured top */
+/* Colours for figures drawn on a coloured top: bright enough to read on any of the page colours. */
+.d-hero { --on-mint: #86E8CF; --on-coral: #FFA08A; --on-gold: #FFD27A; --on-violet: #CDB8FF; --on-sky: #94D0FF;
+  background:
+    radial-gradient(48% 70% at 100% 0%, color-mix(in oklab, #F2A541 58%, transparent), transparent 70%),
+    radial-gradient(42% 60% at 78% 100%, color-mix(in oklab, #E0577E 42%, transparent), transparent 70%),
+    radial-gradient(50% 75% at 0% 90%, color-mix(in oklab, #6B5CF0 55%, transparent), transparent 72%),
+    radial-gradient(40% 55% at 8% 0%, color-mix(in oklab, #2FD3B0 38%, transparent), transparent 70%),
+    linear-gradient(155deg, color-mix(in oklab, var(--page, var(--brand-2)) 86%, #2B2470), var(--page, var(--brand-2)) 52%, color-mix(in oklab, var(--page, var(--brand-2)) 78%, #04161A));
+  color: #fff; border-radius: 1.75rem; padding: 0.75rem 1rem 1.5rem; display: grid; gap: 0.75rem; }
+.d-hero.is-story { background: linear-gradient(135deg, #5b3f8a, #8f3a56); }
+.d-hero.is-wallet { background: radial-gradient(55% 75% at 100% 0%, color-mix(in oklab, #F2A541 26%, transparent), transparent 72%), linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.5)), var(--page); }
+.d-hero button { background: transparent; border-color: transparent; color: inherit; box-shadow: none; }
+.d-hero :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.d-hero-body { display: grid; gap: 0.75rem; width: 100%; max-width: 60rem; margin: 0 auto; }
+.d-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.5rem; }
+.d-top h2 { grid-column: 2; font: 600 1.15rem var(--display); color: inherit; text-align: center; overflow-wrap: anywhere; }
+.d-top .sr-only { grid-column: auto; }
+.d-back { grid-column: 1; justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; padding-left: 0.25rem; }
+.d-action { text-align: right; }
+.d-top-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 0.5rem; }
+.d-money { min-width: 2.5rem; height: 2.5rem; padding: 0 0.6rem; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.18); color: inherit; font-weight: 700; font-size: 1.05rem; }
+.d-money.is-code { font-size: 0.8rem; }
+.d-money:hover { background: rgba(255, 255, 255, 0.28); }
+.d-body > .d-rates { margin: 1.25rem auto 0; max-width: 40rem; text-align: center; font-size: 0.85rem; color: var(--ink-soft, inherit); opacity: 0.85; }
+.d-hero .d-action, .d-hero .d-back { border-radius: 999px; font-weight: 600; font-size: 0.95rem; }
+.d-hero button:not(:disabled):hover { background: rgba(255, 255, 255, 0.14); border-color: transparent; }
+.d-segments { display: flex; background: rgba(0, 0, 0, 0.24); border-radius: 999px; padding: 3px; width: 100%; }
+.d-hero > .d-segments { max-width: 40rem; margin: 0 auto; }
+.d-country select { width: min(100%, 22rem); display: block; margin: 0 auto; border: 0; border-radius: 999px; background: rgba(0, 0, 0, 0.24); color: #fff; font-weight: 600; }
+.d-country option { color: #12252a; background: #fff; }
+.d-segments button { flex: 1 1 0; min-width: var(--touch); padding: 0.35rem 0.4rem; border: 0; border-radius: 999px; background: transparent; font-weight: 600; font-size: 0.92rem; color: inherit; white-space: nowrap; }
+.d-hero .d-segments :is([aria-pressed="true"], [aria-current]), .d-hero .d-segments :is([aria-pressed="true"], [aria-current]):hover { background: #fff; color: #12252a; }
+.d-panel .d-segments, .d-segments.is-plain { background: var(--paper-deep); color: var(--ink); }
+.d-panel .d-segments [aria-pressed="true"], .d-segments.is-plain :checked + span { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(18, 37, 42, 0.18); }
+.d-pager { display: grid; grid-template-columns: auto 1fr auto; align-items: center; max-width: 26rem; width: 100%; margin: 0 auto; }
+.d-pager button { min-width: 2.75rem; border-radius: 999px; }
+.d-pager button:disabled { opacity: 0.35; }
+.d-pager-name { text-align: center; font-weight: 600; font-size: 1.05rem; }
+.d-big { text-align: center; display: grid; gap: 0.1rem; }
+.d-big strong { font: 500 clamp(2.4rem, 1.9rem + 2.2vw, 3.6rem) / 1.1 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.d-big p, .d-hero-note { opacity: 0.9; text-align: center; font-size: 0.98rem; }
+.d-big p:empty { display: none; }
+
+/* The month as a line */
+.d-line { position: relative; height: clamp(9rem, 22vh, 15rem); margin-bottom: 1.5rem; touch-action: pan-y; cursor: crosshair; border-radius: 0.5rem; }
+.d-line svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.d-line path { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.d-spent { fill: none; stroke: url(#d-stroke); stroke-width: 3px; }
+.d-usual { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 2px; stroke-dasharray: 5 6; }
+.d-dot, .d-rule::after { position: absolute; left: var(--x); top: var(--y); width: 0.75rem; height: 0.75rem; margin: -0.375rem; border-radius: 50%; background: var(--on-gold); box-shadow: 0 0 0 4px color-mix(in oklab, var(--on-gold) 35%, transparent); }
+.d-rule { position: absolute; inset: 0; pointer-events: none; }
+.d-rule[hidden] { display: none; }
+.d-rule::before { content: ""; position: absolute; left: var(--x); top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.7); }
+.d-rule::after { content: ""; }
+.d-ticks { position: absolute; inset: 100% 0 auto; font-size: 0.8rem; padding-top: 0.3rem; }
+.d-ticks span { position: absolute; left: var(--x); transform: translateX(-50%); }
+.d-ticks span:first-child { transform: none; }
+.d-key { display: flex; justify-content: center; gap: 1.25rem; font-size: 0.85rem; }
+.d-key span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.d-key span::before { content: ""; width: 1rem; height: 0; border-top: 3px solid var(--on-gold); border-radius: 2px; }
+.d-key .is-usual::before { border-top: 2px dashed rgba(255, 255, 255, 0.75); }
+.d-key .is-now::before, .d-key .is-before::before { width: 0.75rem; height: 0.75rem; border: 0; background: var(--on-gold); border-radius: 3px; }
+.d-key .is-before::before { background: linear-gradient(180deg, var(--on-violet), #8E7BF0); }
+
+/* Figures in the top */
+.d-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 34rem; width: 100%; margin: 0 auto; align-items: end; text-align: center; }
+.d-bars div { display: grid; gap: 0.35rem; align-content: end; height: 11rem; grid-template-rows: auto 1fr auto; }
+.d-bars strong { font: 500 clamp(1rem, 4.4vw, 1.35rem) var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.d-bars i { align-self: end; height: max(6px, var(--share)); border-radius: 0.6rem; background: linear-gradient(180deg, var(--tint), color-mix(in oklab, var(--tint) 70%, transparent)); box-shadow: 0 6px 18px -8px var(--tint); }
+.d-strip, .d-worth { display: grid; gap: 1rem; text-align: center; grid-template-columns: repeat(3, 1fr); }
+/* Net worth is the headline on its own row; the kinds share one even row below it. */
+.d-worth { grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, 22%), 1fr)); align-items: start; row-gap: 1.25rem; padding: 0.5rem 0; }
+.d-worth > div { container-type: inline-size; align-content: start; }
+.d-worth > div:first-child { grid-column: 1 / -1; }
+.d-worth small { font-size: 0.75rem; opacity: 0.8; }
+.d-strip div, .d-worth div { display: grid; min-width: 0; }
+.d-strip span, .d-worth span { font-size: 0.9rem; opacity: 0.9; }
+.d-strip strong { font: 500 clamp(1.05rem, 4.6vw, 1.6rem) var(--display); overflow-wrap: anywhere; }
+/* Money never wraps: each amount sizes itself to fit its tile on one line. */
+.d-worth strong { font: 500 clamp(1rem, 16cqi, 2.1rem) var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.d-worth > div:first-child strong { font-size: clamp(2rem, 9cqi, 3.4rem); }
+.d-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 0.35rem; height: 10rem; }
+.d-months div { display: grid; grid-template-rows: 1fr auto; text-align: center; min-width: 0; min-height: 0; }
+.d-months span { display: flex; align-items: flex-end; justify-content: center; gap: 2px; min-height: 0; }
+.d-months i { flex: 0 1 1.1rem; height: var(--share); border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--on-gold), var(--on-coral)); }
+.d-months i.is-before { background: linear-gradient(180deg, var(--on-violet), #8E7BF0); opacity: 0.8; }
+/* The usual month, the highest and the lowest, each in its own colour. */
+.d-facts { display: flex; gap: 0.5rem; width: 100%; max-width: 34rem; margin: 0.25rem auto 0; }
+.d-facts div { flex: 1 1 0; min-width: 0; display: grid; gap: 0.2rem; justify-items: center; padding: 0.6rem 0.4rem; border-radius: 1rem; background: rgba(0, 0, 0, 0.2); border: 1px solid color-mix(in srgb, var(--tint) 45%, transparent); text-align: center; }
+.d-facts span { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
+.d-facts .d-icon { width: 1.25rem; height: 1.25rem; padding: 0.25rem; border-radius: 50%; background: var(--tint); color: #12252a; stroke-width: 3.5; }
+.d-facts strong { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Where the year went, as one band of the categories' own colours; the list below names them. */
+.d-strip { display: flex; gap: 2px; height: 1rem; border-radius: 999px; overflow: hidden; margin: 0.25rem 0 0.75rem; }
+.d-strip i { flex: var(--share) 1 0; min-width: 0; background: var(--tint); }
+.d-row-words .d-part { display: inline; margin-left: 0.35rem; font-weight: 600; white-space: nowrap; }
+.d-months span.is-signed { flex-direction: column; align-items: stretch; gap: 0; }
+.d-months .is-signed b { flex: 1 1 0; display: flex; justify-content: center; gap: 2px; min-height: 0; }
+.d-months .is-signed b:first-child { align-items: flex-end; border-bottom: 1px solid rgba(255, 255, 255, 0.45); }
+.d-months .is-signed b:last-child { align-items: flex-start; }
+.d-months .is-signed b:last-child i { border-radius: 0 0 4px 4px; transform-origin: top; background: linear-gradient(0deg, #ffc2b3, #ff8a6e); }
+.d-months .is-signed b:last-child i.is-before { background: linear-gradient(0deg, var(--on-violet), #8E7BF0); }
+.d-pills { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+.d-hero .d-pills button { flex: 1 1 8rem; max-width: 16rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; border-radius: 999px; background: rgba(0, 0, 0, 0.24); font-weight: 600; }
+.d-hero .d-pills button:disabled { opacity: 0.5; }
+.d-hello { text-align: center; display: grid; gap: 0.25rem; padding: 0.5rem 0; }
+.d-hello strong { font: 500 1.5rem var(--display); }
+.d-gauge { position: relative; width: min(100%, 24rem); margin: 0 auto; }
+.d-gauge svg { width: 100%; display: block; fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; }
+.d-gauge .is-fill { stroke: var(--tint); filter: drop-shadow(0 0 6px color-mix(in oklab, var(--tint) 55%, transparent)); }
+.d-gauge .d-big { position: absolute; inset: auto 14% 0; }
+.d-gauge .d-big strong { font-size: clamp(1.8rem, 8vw, 2.7rem); }
+.d-gauge .d-big p { font-size: 0.92rem; }
+
+/* Cards */
+/* min-width: a grid child is otherwise as wide as its widest row, which pushed the List past a phone's edge. */
+.d-body { columns: 21rem 3; column-gap: var(--gap); padding-bottom: 5rem; min-width: 0; }
+.d-body > * { break-inside: avoid; width: 100%; margin: 0 0 var(--gap); }
+.d-body > .is-full, .d-body > .d-nothing { column-span: all; break-inside: auto; }
+.d-panel { background: var(--card); color: var(--ink); border: 0; border-radius: 1.5rem; padding: 1.15rem; display: grid; gap: 0.85rem; min-width: 0; align-content: start; box-shadow: 0 1px 2px rgba(18, 37, 42, 0.05); }
+.d-panel h3, .d-day h3, .d-title, .daily-sheet h3 { font: 600 1.2rem var(--display); color: var(--ink); overflow-wrap: anywhere; }
+.d-panel header small, .d-panel small, .daily-sheet small { color: var(--muted); font-size: 0.86rem; }
+.d-between { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; min-width: 0; }
+.d-between > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.d-figure { font: 500 1.25rem var(--display); font-variant-numeric: tabular-nums; }
+.d-badge { width: 2.5rem; height: 2.5rem; flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 84%, #fff), var(--tint)); }
+.d-badge.is-small { width: 2.1rem; height: 2.1rem; }
+.d-badge.is-small .d-icon { width: 1.05rem; height: 1.05rem; }
+.d-badge.is-large { width: 2.75rem; height: 2.75rem; }
+.d-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3.25rem; padding: 0.4rem 0; text-align: left; border: 0; border-radius: 0.85rem; background: transparent; color: inherit; box-shadow: none; }
+.d-row.is-tall { min-height: 3.9rem; }
+.d-row.is-still { min-height: 2.75rem; }
+button.d-row:hover { background: var(--surface); box-shadow: 0 0 0 0.4rem var(--surface); }
+.d-row > .d-icon { width: 1rem; height: 1rem; color: var(--soft); }
+.d-row-words { flex: 1; min-width: 0; display: grid; gap: 0.15rem; overflow-wrap: anywhere; }
+.d-row-words small { display: block; }
+.d-row-end { display: grid; justify-items: end; text-align: right; }
+.d-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-amount.is-income { color: var(--ok); }
+.d-amount.is-expense { color: var(--minus); }
+.d-amount.is-transfer { color: var(--muted); }
+.d-rows { display: grid; }
+.d-rows > .d-row + .d-row, .d-rows > .d-inside + .d-row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 0; }
+.d-inside { padding-left: 1.4rem; }
+.d-pair { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.d-pair > span:first-child { color: var(--muted); }
+.d-pair small { display: block; }
+.d-pair.is-quiet strong { color: var(--muted); font-weight: 500; }
+.d-pair strong { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.d-pair.is-strong > * { color: var(--ink); font-weight: 700; }
+.is-bad, .d-pair.is-bad strong { color: var(--coral); }
+.d-part { display: grid; gap: 0.35rem; }
+.d-panel hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
+.d-meter { display: block; height: 0.4rem; width: 100%; border-radius: 9px; background: linear-gradient(var(--tint), var(--tint)) 0 / var(--share) 100% no-repeat, color-mix(in srgb, currentColor 10%, transparent); }
+.d-link { min-height: var(--touch); padding: 0 0.25rem; border: 0; background: transparent; color: var(--brand-text); font-weight: 600; box-shadow: none; justify-self: start; }
+.d-link:disabled { opacity: 0.35; }
+.d-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.d-buttons button { flex: 1 1 12rem; border-radius: 999px; }
+.d-new { grid-auto-flow: column; justify-content: center; align-items: center; min-height: 3.75rem; font-weight: 600; color: var(--brand-text); background: transparent; border: 1.5px dashed var(--line-strong); }
+.d-story-link { grid-template-columns: auto 1fr auto; align-items: center; text-align: left; }
+.d-story-link > .d-icon { width: 1rem; color: var(--soft); }
+.d-story-link strong { font: 600 1.2rem var(--display); }
+.d-nothing { display: grid; justify-items: center; gap: 0.4rem; text-align: center; padding: 2rem 1rem; color: var(--muted); }
+.d-nothing .d-icon { width: 2.25rem; height: 2.25rem; stroke-width: 1.5; }
+.d-nothing strong { color: var(--ink); font: 600 1.2rem var(--display); }
+.d-stale { border-radius: 999px; display: flex; gap: 0.5rem; align-items: center; justify-content: center; font-weight: 600; }
+.d-more { justify-self: center; margin: 1rem auto 0; display: block; border-radius: 999px; }
+.d-days { display: grid; gap: 1.1rem; }
+.d-title { margin-bottom: 0.75rem !important; }
+.d-day { display: grid; gap: 0.5rem; }
+.d-day header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 0.35rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.d-day .d-panel { padding: 0.35rem 1rem; gap: 0; }
+
+/* Calendar */
+.d-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; text-align: center; font-size: 0.72rem; font-weight: 600; }
+.d-grid > span { color: var(--muted); }
+.d-cell { min-height: 3.4rem; padding: 0.3rem 0.1rem; border: 1px solid transparent; border-radius: 0.75rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.05rem; font-size: 0.72rem !important; font-weight: 600; color: var(--ink); background: linear-gradient(color-mix(in srgb, var(--tint) var(--shade), transparent), color-mix(in srgb, var(--tint) var(--shade), transparent)), var(--surface); box-shadow: none; overflow: hidden; }
+.d-cell:nth-of-type(1) { grid-column-start: var(--from); }
+.d-cell b { font-size: 0.85rem; font-weight: 600; }
+.d-cell :is(.is-in, .is-out) { white-space: nowrap; letter-spacing: -0.02em; }
+.d-cell .is-in { color: var(--ok); }
+.d-cell .is-out { color: var(--minus); }
+.d-cell.is-strong, .d-cell.is-strong .is-in, .d-cell.is-strong .is-out { color: #fff; }
+.d-cell.is-ahead { background: transparent; border-color: var(--line); }
+.d-cell.is-today { border: 2px solid var(--accent); }
+.d-cell i { width: 0.35rem; height: 0.35rem; border-radius: 50%; background: var(--accent); }
+.d-track { position: relative; height: 1.1rem; margin: 0 0.5rem; }
+.d-track::before { content: ""; position: absolute; inset: 0.35rem -0.5rem; border-radius: 9px; background: var(--paper-deep); }
+.d-track i { position: absolute; left: var(--x); top: 0; width: 1.1rem; height: 1.1rem; margin-left: -0.55rem; border-radius: 50%; background: var(--tint); border: 2px solid var(--card); }
+.d-track-ends { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+
+/* Ring */
+.d-choose { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.d-choose .d-segments { flex: 1 1 15rem; max-width: 26rem; }
+.d-split { display: grid; gap: 1.5rem; align-items: center; }
+.d-ring { position: relative; width: min(100%, 17rem); margin: 0 auto; }
+.d-ring circle { transition: opacity 0.15s; }
+.d-ring .is-dim { opacity: 0.3; }
+.d-ring > div { position: absolute; inset: 20%; display: grid; align-content: center; justify-items: center; text-align: center; pointer-events: none; color: var(--muted); }
+.d-ring strong { font: 500 1.7rem var(--display); color: var(--ink); }
+.d-two { column-gap: 2.5rem; }
+
+/* Dials */
+.d-dials { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 1.1rem 0.6rem; }
+.d-dial { display: grid; justify-items: center; text-align: center; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
+.d-dial > span { position: relative; width: 4rem; height: 4rem; display: grid; place-items: center; }
+.d-dial svg:first-child { position: absolute; inset: 0; fill: none; stroke-width: 4; stroke-linecap: round; }
+.d-dial circle { stroke: color-mix(in srgb, currentColor 10%, transparent); }
+.d-dial circle + circle { stroke: var(--tint); }
+.d-dial strong { font-size: 0.88rem; font-weight: 600; }
+.d-dial.is-over circle + circle { stroke: var(--coral); }
+.d-dial.is-over small, .d-dial.is-over .d-icon { color: var(--coral); }
+/* Giving goal: a ring that fills towards the month's goal, green and ticked once reached. */
+.d-goal { display: flex; align-items: center; gap: 1rem; }
+.d-goal-ring { position: relative; flex: none; width: 3.6rem; height: 3.6rem; display: grid; place-items: center; color: #5f9a46; }
+.d-goal-ring svg:first-child { position: absolute; inset: 0; fill: none; stroke-width: 4; stroke-linecap: round; }
+.d-goal-ring circle { stroke: color-mix(in srgb, currentColor 14%, transparent); }
+.d-goal-ring circle + circle { stroke: currentColor; transition: stroke-dasharray 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.d-goal small { display: block; color: var(--muted, inherit); }
+.d-goal.is-done .d-goal-ring { color: #2f8a5b; }
+.d-goal-panel { background: linear-gradient(135deg, color-mix(in srgb, #5f9a46 9%, transparent), transparent 60%); }
+@media (prefers-reduced-motion: reduce) { .d-goal-ring circle + circle { transition: none; } }
+.d-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5rem; height: 12rem; text-align: center; font-size: 0.85rem; }
+.d-week div { display: grid; grid-template-rows: 1.2rem 1fr 1.4rem; min-height: 0; min-width: 0; }
+.d-week i { align-self: end; justify-self: center; width: min(70%, 2.6rem); height: max(2px, var(--share)); border-radius: 0.4rem 0.4rem 0 0; background: #8c6bb8; }
+
+.d-search { display: flex; align-items: center; gap: 0.6rem; min-height: 3rem; padding: 0 0.5rem 0 1rem; border-radius: 1.1rem; background: var(--card); color: var(--ink); }
+.d-search:focus-within { outline: 2px solid var(--accent); }
+.d-search input, .d-search select { border: 0; background: transparent; color: inherit; min-height: 2.75rem; box-shadow: none; outline: 0; }
+.d-search input { flex: 1; min-width: 0; font-size: 1rem; }
+.d-search select { flex: 0 0 auto; max-width: 9rem; }
+.d-hero .d-search { width: min(100%, 30rem); margin: 0 auto; }
+.d-add { position: fixed; right: calc(1.25rem + env(safe-area-inset-right)); bottom: calc(5.5rem + var(--nav, 0px) + env(safe-area-inset-bottom)); z-index: 30; width: 3.75rem; height: 3.75rem; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: var(--page); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(12, 28, 32, 0.32); }
+.d-add .d-icon { width: 1.6rem; height: 1.6rem; }
+.d-wait { display: grid; gap: 1rem; }
+.d-wait i { height: 16rem; border-radius: 1.75rem; background: var(--paper-deep); }
+.d-wait i + i { height: 8rem; }
+
+/* Forms */
+.daily-sheet { width: min(100% - 1.5rem, 34rem); max-height: calc(100dvh - 1.5rem); margin: auto; padding: 0; border: 0; border-radius: 1.75rem; background: var(--paper); color: var(--ink); box-shadow: 0 24px 64px rgba(12, 28, 32, 0.35); overflow: hidden; }
+.daily-sheet[open] { display: flex; }
+.daily-sheet.is-wide { width: min(100% - 1.5rem, 44rem); }
+.daily-sheet.is-small { width: min(100% - 2rem, 25rem); }
+.daily-sheet::backdrop { background: rgba(12, 28, 32, 0.55); }
+.d-form { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.d-form.is-busy { opacity: 0.7; pointer-events: none; }
+.d-form > header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; background: var(--paper); }
+.d-form > header h2 { font: 600 1.2rem var(--display); text-align: center; overflow-wrap: anywhere; }
+.d-form > header .primary { justify-self: end; border-radius: 999px; font-weight: 600; }
+.d-form > header .primary:disabled { opacity: 0.45; }
+.d-form-body { display: grid; gap: 0.75rem; padding: 0.25rem 1rem 1.5rem; }
+.d-problem { color: var(--coral); font-weight: 600; padding: 0 1rem; }
+.d-problem:empty { display: none; }
+.d-form-body .d-problem { padding: 0; }
+.d-field, .d-toggle, .d-pick, .d-limit, .d-order, .d-form-body > .d-pair { background: var(--card); border: 0; border-radius: 1rem; padding: 0.5rem 0.9rem; min-height: 3.25rem; color: inherit; }
+.d-field { display: grid; grid-template-columns: minmax(5.5rem, 1fr) 2fr; align-items: center; gap: 0.25rem 0.75rem; }
+.d-field > small { grid-column: 1 / -1; color: var(--muted); padding-bottom: 0.25rem; }
+.d-count { font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+.d-count:empty { display: none; }
+p.d-count { text-align: left; }
+.d-count.is-full { color: var(--minus); font-weight: 600; }
+.d-field :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; border: 0; background: transparent; color: inherit; font-size: 1rem; text-align: right; box-shadow: none; padding: 0.25rem; }
+.d-field select { text-align-last: right; }
+.d-field select option { color: #12252a; background: #fff; }
+.d-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
+.d-toggle > span { min-width: 0; overflow-wrap: anywhere; }
+.d-toggle small { display: block; }
+.d-toggle input { appearance: none; flex: none; width: 3.1rem; height: 1.9rem; margin: 0; border-radius: 999px; border: 2px solid var(--soft); background: transparent; position: relative; cursor: pointer; transition: background 0.15s; }
+.d-toggle input::after { content: ""; position: absolute; top: 50%; left: 0.2rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--soft); transform: translateY(-50%); transition: left 0.15s; }
+.d-toggle input:checked { background: var(--ok); border-color: var(--ok); }
+.d-toggle input:checked::after { left: calc(100% - 1.35rem); background: var(--card); }
+.d-segments.is-plain label { flex: 1; cursor: pointer; }
+.d-segments.is-plain input { position: absolute; opacity: 0; pointer-events: none; }
+/* "Add now" or "Schedule", under a later date. */
+.d-when .d-segments.is-plain input { width: auto; min-height: 0; }
+.d-segments.is-plain span { display: grid; place-items: center; min-height: 2.6rem; border-radius: 999px; font-weight: 600; }
+.d-segments.is-plain :focus-visible + span { outline: 3px solid var(--accent); }
+.d-money { display: flex; align-items: baseline; justify-content: flex-end; gap: 0.2rem; min-width: 0; }
+.d-money i { font-style: normal; color: var(--muted); }
+.d-money input { width: 100%; font-variant-numeric: tabular-nums; }
+.d-money output { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+.d-big-money { padding: 0.5rem 0; }
+.d-big-money .d-money { justify-content: center; font: 500 3.1rem var(--display); flex-wrap: wrap; }
+.d-big-money input { flex: 0 1 auto; width: auto; field-sizing: content; min-width: 1.2ch; max-width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: center; padding: 0; min-height: 4rem; box-shadow: none; }
+.d-big-money output { flex: 1 0 100%; text-align: center; font: 500 1rem var(--font); }
+@supports not (field-sizing: content) { .d-big-money input { width: 6ch; } }
+.d-pick { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; }
+.d-pick strong { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 500; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.d-date { display: flex; align-items: center; justify-content: flex-end; }
+.d-date button { border: 0; background: transparent; min-width: 2.5rem; padding: 0.25rem; box-shadow: none; }
+.d-date input { width: auto; }
+.d-remove { color: var(--coral); font-weight: 600; border: 0; border-radius: 1rem; background: var(--card); min-height: 3.25rem; margin-top: 0.5rem; }
+.d-limit, .d-order { display: flex; align-items: center; gap: 0.65rem; }
+.d-limit > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.d-limit .d-money { flex: 0 1 9rem; }
+.d-limit input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: inherit; text-align: right; min-height: 2.75rem; box-shadow: none; font-size: 1rem; }
+.d-order .d-toggle { flex: 1; padding: 0; min-height: var(--touch); }
+.d-order .d-link { min-width: var(--touch); }
+.d-form-body > button[data-go="add"] { display: inline-flex; gap: 0.5rem; align-items: center; justify-content: center; border-radius: 999px; }
+.d-swatches, .d-icons { border: 0; margin: 0; padding: 0.9rem; background: var(--card); border-radius: 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); gap: 0.4rem; }
+.d-swatches legend, .d-icons legend { float: left; width: 100%; grid-column: 1 / -1; font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
+.d-panel .d-swatches { padding: 0; }
+.d-panel .d-swatches legend { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.d-swatches label, .d-icons label { display: grid; place-items: center; height: 2.75rem; cursor: pointer; }
+.d-swatches input { appearance: none; width: 2.2rem; height: 2.2rem; margin: 0; border-radius: 50%; background: var(--tint); cursor: pointer; }
+.d-swatches input:checked { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--tint); }
+.d-icons label { width: 2.75rem; border-radius: 50%; background: var(--paper); justify-self: center; position: relative; }
+.d-icons input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.d-icons label:has(:checked) { background: var(--tint); color: #fff; }
+:is(.d-icons label, .d-swatches label):has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.d-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 0.5rem; margin: 0.5rem 0 1.1rem; }
+.d-chip { display: flex; align-items: center; gap: 0.65rem; border: 1px solid transparent; border-radius: 1.1rem; background: var(--card); text-align: left; padding: 0.5rem 0.7rem; overflow-wrap: anywhere; box-shadow: none; }
+.d-chip[aria-current] { border-color: var(--accent); }
+.d-starts { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.25rem 0 0.5rem; }
+.d-starts button { flex: 0 0 5.6rem; display: grid; justify-items: center; align-content: start; gap: 0.35rem; border: 0; background: transparent; font-size: 0.82rem; border-radius: 1rem; box-shadow: none; padding: 0.5rem 0.25rem; }
+.d-starts [aria-pressed="true"] { background: var(--card); }
+.d-file { position: relative; display: grid; place-items: center; min-height: 3.25rem; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-weight: 600; cursor: pointer; }
+.d-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.d-file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.d-send { display: grid; gap: 0.35rem; background: var(--card); border-radius: 1rem; padding-bottom: 0.5rem; }
+.d-send-list { display: grid; gap: 0.5rem; }
+.d-send-list h4 { margin: 0.75rem 0 0; font-weight: 600; }
+.d-send-where { font-weight: 600; }
+.d-problem-card { margin-top: 0.75rem; padding: 0.9rem; border-radius: 1rem; background: var(--paper-deep); }
+.d-problem-card p { margin: 0.25rem 0 0; }
+.d-send select { margin: 0 0.9rem 0.25rem; min-width: 0; min-height: 2.75rem; padding: 0.25rem 0.75rem; border: 0; border-radius: 0.75rem; background: var(--paper-deep); color: inherit; }
+.d-pair > select { min-height: 2.75rem; padding: 0.25rem 0.75rem; border: 0; border-radius: 0.75rem; background: var(--paper-deep); color: inherit; }
+.d-send select option, .d-pair > select option { color: #12252a; background: #fff; }
+.d-pair > button { white-space: nowrap; flex: 0 0 auto; }
+.d-send-list details { display: grid; gap: 0.5rem; }
+.d-send-list summary { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.d-send-list details > .d-toggle, .d-send-list details > .d-send + .d-send { margin-top: 0.5rem; }
+.d-send-list summary { gap: 0.6rem; list-style: none; }
+.d-send-list summary::-webkit-details-marker { display: none; }
+.d-send-list summary::after { content: ""; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 0.13rem 0.13rem 0; transform: rotate(-45deg); }
+.d-send-list details[open] > summary::after { transform: rotate(45deg); }
+.d-ask { padding: 1.5rem; display: grid; gap: 0.75rem; flex: 1; }
+.d-ask h2 { font: 600 1.3rem var(--display); overflow-wrap: anywhere; }
+.d-ask p { color: var(--muted); }
+.daily-sheet .danger { background: var(--coral); border-color: var(--coral); color: #fff; }
+/* Coral is lighter in the dark, where white on it is hard to read: the words go dark there. */
+html[data-theme="dark"] .daily-sheet .danger { color: #2a1206; }
+.d-settings { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; }
+.d-settings .d-field, .d-settings .d-toggle { padding: 0; }
+
+/* Phones: Daily's four pages sit along the bottom, where a thumb is. */
+@media (max-width: 639px) {
+  .daily { --gap: 0.85rem; }
+  .d-hero { padding: 0.6rem 0.75rem 1.25rem; border-radius: 1.5rem; }
+  .d-body { padding-bottom: 9rem; }
+  /* Seven days across a small phone: less space between them, so each is still 44 px to tap. */
+  .d-grid { gap: 2px; margin-inline: -0.4rem; }
+  .d-worth { grid-template-columns: 1fr 1fr; }
+  .d-field { grid-template-columns: minmax(4.75rem, auto) 1fr; }
+}
+/* Wide screens: the + floats above the page's corner, so the page ends above it. */
+@media (min-width: 861px) {
+  .daily:has(.d-add) .d-body { padding-bottom: 10rem; }
+}
+@media (min-width: 900px) {
+  .d-split { grid-template-columns: 20rem 1fr; gap: 2.5rem; }
+  .d-two { grid-template-columns: 1fr 1fr; }
+  .d-two > .d-row:nth-child(2) { border-top: 0; }
+  .d-hero { padding: 1rem 1.5rem 2rem; }
+}
+@media (min-width: 1500px) {
+  .d-two { grid-template-columns: repeat(3, 1fr); }
+  .d-two > .d-row:nth-child(3) { border-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .daily *, .daily-sheet * { transition: none !important; } }
+@media (forced-colors: active) { .d-meter, .d-badge, .d-bars i, .d-months i, .d-week i, .d-track i { forced-color-adjust: none; } }
+
+/* Export */
+.d-options { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.5rem; }
+.d-options.is-short { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.d-options legend { font: 600 1.1rem var(--display); margin-bottom: 0.5rem; }
+.d-option { position: relative; cursor: pointer; }
+.d-option input { position: absolute; opacity: 0; pointer-events: none; }
+.d-option > span { display: grid; align-content: center; gap: 0.15rem; min-height: 2.75rem; height: 100%; padding: 0.6rem 0.9rem; border-radius: 1.1rem; background: var(--paper-deep); border: 2px solid transparent; }
+.d-option small { color: var(--muted); }
+.d-option :checked + span { border-color: var(--accent); background: var(--card); }
+.d-option :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.d-look { max-height: 26rem; overflow: auto; border-radius: 1.25rem; background: #ecf2f1; }
+.d-look img { display: block; width: min(100%, 30rem); height: auto; margin: 0 auto; }
+.d-send-on, .d-options .d-two, .daily-sheet .d-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+.d-panel .d-two { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.d-send-on button { min-height: 2.9rem; border-radius: 999px; font-weight: 600; }
+
+/* Whose Daily, and who can see it */
+.d-whose-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin: 0 auto 0.6rem; }
+.d-whose select, .d-seen { min-height: 2.75rem; border: 0; border-radius: 999px; padding: 0 0.9rem; background: rgba(0, 0, 0, 0.24); color: inherit; font: 600 0.88rem var(--font); }
+.d-whose select option { color: var(--ink); background: var(--card); }
+.d-seen { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.d-seen .d-icon { width: 1.05rem; height: 1.05rem; }
+.d-visit { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 0 1rem; padding: 0.8rem 1rem; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--ink); }
+.d-visit .d-icon { flex: none; width: 1.2rem; height: 1.2rem; margin-top: 0.1rem; }
+.d-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.d-changes li { display: flex; justify-content: space-between; gap: 1rem; }
+.d-changes small, .d-by { color: var(--muted); }
+.d-by { margin: 0.5rem 0 0; font-size: 0.85rem; }
+.d-toggle .d-badge { vertical-align: middle; margin-right: 0.35rem; }
+
+/* A button someone may not use here is not shown, whatever its own style. */
+[data-d][hidden] { display: none !important; }
+.d-rates{margin:.6rem 0 0;font-size:.78rem;opacity:.82;line-height:1.35}
+
+/* Wallet, date and repeat are chosen from tiles, the way categories are. */
+.d-chip-words { display: flex; flex-direction: column; min-width: 0; }
+.d-chip-words small { color: var(--muted); font-size: 0.8rem; }
+.d-badge.is-words { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.01em; }
+.d-pick-hint { display: block; color: var(--muted); font-size: 0.82rem; margin: -0.25rem 0.9rem 0.2rem; }
+.d-calendar { background: var(--card); border-radius: 1.1rem; padding: 0.6rem 0.7rem 0.8rem; max-width: 24rem; margin-inline: auto; }
+.d-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
+.d-calendar-head button { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; border: 0; background: transparent; color: inherit; }
+.d-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.2rem; text-align: center; }
+.d-calendar-day { color: var(--muted); font-size: 0.78rem; padding: 0.2rem 0; }
+.d-calendar-grid button { width: 2.75rem; height: 2.75rem; justify-self: center; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; color: inherit; font-variant-numeric: tabular-nums; }
+.d-calendar-grid button.is-today { border-color: var(--accent); }
+.d-calendar-grid button[aria-current] { background: var(--accent); color: var(--on-accent, #fff); }
+.d-calendar-grid button:hover, .d-calendar-head button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.d-calendar-grid button[aria-current]:hover { background: var(--accent); }
+html[data-theme="dark"] .d-calendar-grid button[aria-current] { color: #0c2422; }
+
+/* Each total on the Wallets top wears its kind's colour. */
+.d-worth > div > span { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.d-worth > div > span::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--tint, #fff); box-shadow: 0 0 0 3px color-mix(in oklab, var(--tint, #fff) 30%, transparent); }
+.d-panel .d-two > .d-row { border-top: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 0; }
+
+/* Gentle motion on the dashboards: the month's line draws in,
+   bars rise from their base, and the budget gauge sweeps out to what is left. Each plays
+   once as the figure appears, and not at all for anyone who asks for less motion. */
+@keyframes d-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes d-rise { from { transform: scaleY(0.02); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes d-sweep { from { stroke-dashoffset: var(--sweep, 0); } to { stroke-dashoffset: 0; } }
+@keyframes d-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .d-line svg { animation: d-draw 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .d-dot { animation: d-fade-up 0.4s 0.8s ease-out both; }
+  .d-bars i, .d-months i { transform-origin: bottom; animation: d-rise 0.65s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+  .d-bars div:nth-child(2) i { animation-delay: 0.08s; }
+  .d-bars div:nth-child(3) i { animation-delay: 0.16s; }
+  .d-months div:nth-child(n) i { animation-delay: calc(var(--m, 0) * 30ms); }
+  .d-gauge .is-fill { animation: d-sweep 1s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .d-big strong { animation: d-fade-up 0.45s ease-out both; }
+  .d-worth > div { animation: d-fade-up 0.45s ease-out both; }
+  .d-worth > div:nth-child(2) { animation-delay: 0.05s; } .d-worth > div:nth-child(3) { animation-delay: 0.1s; }
+  .d-worth > div:nth-child(4) { animation-delay: 0.15s; } .d-worth > div:nth-child(5) { animation-delay: 0.2s; }
+  .d-meter i, .d-track i { transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .d-replay-off *, .d-replay-off *::before, .d-replay-off *::after { animation: none !important; }
+}
+
+/* Receipts on a transaction */
+.d-receipts { display: grid; gap: 0.55rem; margin-top: 0.5rem; padding-top: 0.9rem; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.d-receipts h3 { margin: 0; font-size: 1rem; }
+.d-receipt { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 0.6rem; min-width: 0; }
+.d-receipt .d-link { justify-self: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; text-align: start; }
+.d-receipt small { color: var(--muted, inherit); }
+.d-receipt-add { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; justify-self: start; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); cursor: pointer; font-weight: 600; }
+.d-receipt-add:focus-within { outline: 2px solid var(--focus, #2c7a7b); outline-offset: 2px; }
+.d-receipt-add input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.d-receipt-add.is-busy { opacity: 0.6; cursor: progress; }
+.d-receipt-view { display: grid; gap: 1rem; padding: 1.2rem; flex: 1; min-width: 0; }
+.d-receipt-view header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.d-receipt-view h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.d-receipt-view img { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.d-receipt-view a.primary { justify-self: start; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.2rem; border-radius: 999px; text-decoration: none; font-weight: 600; background: var(--brand); color: var(--on-brand); box-shadow: 0 6px 14px rgba(11, 58, 61, 0.18); }
+.d-receipt-view a.primary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.d-receipt-pdf { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-weight: 600; }
