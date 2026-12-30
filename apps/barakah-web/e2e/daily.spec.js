@@ -161,7 +161,8 @@ signedIn("Daily exports as a PDF, pictures, Excel and CSV", async ({ page }) => 
     await open(kind);
     await form.locator(".d-option", { hasText: "This year" }).click();
     const [file] = await Promise.all([page.waitForEvent("download"), form.locator('[type="submit"]').click()]);
-    expect(file.suggestedFilename()).toMatch(new RegExp(`^Barakah Daily 20.*[.]${end}$`));
+    // Safari's engine on Linux, where GitHub runs this, reports the spaces as underscores.
+    expect(file.suggestedFilename().replaceAll("_", " ")).toMatch(new RegExp(`^Barakah Daily 20.*[.]${end}$`));
     expect((await readFile(await file.path())).subarray(0, 4).toString("hex"), kind).toBe(bytes);
     await expect(form).toHaveCount(0);
   }
