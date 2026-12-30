@@ -224,7 +224,11 @@ it("keeps everything about sharing encrypted", async () => {
   await share("sara", true, ["gift"]);
   const [row] = await sql(`select * from daily_books where member_id = $1`, [people.sara.id]);
   expect(row.shared).toBe(true);
-  expect(JSON.stringify(row.payload)).not.toMatch(/gift|private|milk|bank/i);
+  // Read as the bytes they are: their letters in base64 can spell a short word by chance.
+  const sealed = row.payload;
+  expect(Object.keys(sealed).sort()).toEqual(["data", "keys", "pq"]);
+  const parts = [sealed.data, ...sealed.keys.flatMap((key) => Object.values(key))].map(String);
+  for (const part of parts) expect(Buffer.from(part, "base64").toString("latin1")).not.toMatch(/gift|private|milk|bank/i);
 });
 
 describe("imports and sharing", () => {
