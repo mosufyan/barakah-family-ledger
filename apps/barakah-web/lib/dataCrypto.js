@@ -80,6 +80,8 @@ export function emailIndexes(email) {
   if (!address) return [];
   return serverSecrets().map((secret) => {
     if (!indexKeys.has(secret)) indexKeys.set(secret, derive(Buffer.from(secret, "utf8"), "email-index-v1", 32));
+    // An email, never a password: passwords are hashed in lib/auth.js.
+    // codeql[js/insufficient-password-hash]
     return createHmac("sha256", indexKeys.get(secret)).update(address, "utf8").digest("hex");
   });
 }
@@ -95,6 +97,8 @@ export function quietHash(value) {
   if (!raw) return "";
   const [secret] = serverSecrets();
   if (!limitKeys.has(secret)) limitKeys.set(secret, derive(Buffer.from(secret, "utf8"), "limit-key-v1", 32));
+  // Emails, addresses and ids, never a password.
+  // codeql[js/insufficient-password-hash]
   return createHmac("sha256", limitKeys.get(secret)).update(raw, "utf8").digest("hex").slice(0, 32);
 }
 

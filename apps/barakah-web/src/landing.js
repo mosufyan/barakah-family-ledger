@@ -1,16 +1,9 @@
 import { APP_BRAND_SHORT, brandMarkHtml } from "./brand.js";
 import { howHtml, tilesHtml } from "./landingFeatures.js";
 import { icon } from "./daily/icons.js";
+import { escapeHtml as esc } from "./escapeHtml.js";
 import { heartOrbitHtml } from "./loveOrbit.js";
 import { themeToggleHtml } from "./theme.js";
-
-function esc(str = "") {
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 /** Google/Apple signup is deferred; email + password only for now. */
 function oauthButtons() {

@@ -4,5 +4,7 @@ queries:
 paths-ignore:
   # Made by scripts/build-ios-core.mjs from src/ and lib/, which are read themselves.
   - apps/barakah-ios/Barakah/Resources
+  # Fills a made-up household on this Mac to record the guides. Never published.
+  - apps/barakah-ios/Films
   - apps/barakah-web/tests
   - apps/barakah-web/e2e

@@ -1,11 +1,8 @@
-/** Escape text for HTML text nodes and for double-quoted attributes. */
+const SAFE = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+/** Escape text for HTML text nodes and for quoted attributes. */
 export function escapeHtml(str = "") {
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  return String(str).replace(/[&<>"']/g, (c) => SAFE[c]);
 }
 
 /** Attribute values, including option values built from ledger year keys. */

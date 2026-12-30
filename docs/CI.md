@@ -124,7 +124,7 @@ If a CI run fails, download `playwright-report` (or `playwright-report-webkit-ph
 | Leaked secrets (gitleaks, `.gitleaks.toml`) | Keys or passwords committed by mistake, in every commit |
 | Unsafe code (Semgrep) | Unsafe patterns in the website and the server |
 | Unsafe Python (Bandit) | The same for the scripts in Python |
-| Code Guard (CodeQL) | Unsafe paths that data can take through the code, such as typed text reaching a page unescaped |
+| Code Guard (CodeQL) | Unsafe paths that data can take through the code, such as typed text reaching a page unescaped; a pull request is checked in full, as `main` is |
 | Server image (Docker build, Trivy, headers) | Holes in the image's system files. Then it starts the image and asks for the security headers, for private data (refused) and for hidden files (absent) with `scripts/smoke.mjs` |
 
 Each action is fixed to one exact commit, each tool to one version, and downloads are checked against their published checksums. Dependabot (`.github/dependabot.yml`) asks once a month to move the actions and packages to newer versions, and once a week for the server image.

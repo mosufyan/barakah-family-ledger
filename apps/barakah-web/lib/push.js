@@ -2,7 +2,7 @@
  * Web push: signing keys, device subscriptions and delivery.
  * Alerts show on lock screens, so callers never put amounts or message text in them.
  */
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { newId } from "./auth.js";
 import { currentHousehold, sql } from "./db.js";
 import { openedAppText, sealedAppText } from "./vault.js";
