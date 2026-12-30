@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { quietHash } from "./dataCrypto.js";
 import { sql } from "./db.js";
 import { getCookie, setCookie } from "./http.js";
+import { behindCloudflare } from "./cloudflare.js";
 import { isHosted, onCloudRun } from "./hosting.js";
 import { getObsContext, logEvent } from "./observability.js";
 
@@ -27,7 +28,8 @@ export function clientIp(request) {
   const hosted = isHosted();
   if (hosted && onCloudRun()) {
     // Google's front end appends the caller's address as the last X-Forwarded-For entry;
-    // anything before it was sent by the caller and is never trusted.
+    // anything before it was sent by the caller and is never trusted. Behind Cloudflare that
+    // entry is Cloudflare's, shared by many people, so its own word for the visitor is used.
     const last = cloudRunCaller(request);
     if (last) return sameNetwork(last);
     const anon = String(getCookie(request, RATE_LIMIT_ID_COOKIE) || "").trim();
@@ -244,11 +246,6 @@ export async function padMinDuration(startedAtMs, minMs = 400) {
 
 
 /**
- * The caller's address on Cloud Run: the last X-Forwarded-For entry, which Google's front end
- * adds. Returns "" when it is missing or not an IP address.
- * @param {Request} request
- */
-/**
  * One home or phone on IPv6 holds a whole /64, so its addresses count as one caller: otherwise a
  * single caller could take a new address for every try and never reach a limit.
  * @param {string} ip
@@ -263,11 +260,17 @@ export function sameNetwork(ip) {
   return `${groups.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
+/**
+ * The caller's address on Cloud Run: the last X-Forwarded-For entry, which Google's front end
+ * adds. When that is Cloudflare, which stands in front of the site, the person behind it.
+ * Returns "" when it is missing or not an IP address.
+ * @param {Request} request
+ */
 export function cloudRunCaller(request) {
   const hops = String(request.headers.get("x-forwarded-for") || "")
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
   const last = hops.at(-1) || "";
-  return /^[0-9a-fA-F.:]{3,45}$/.test(last) ? last : "";
+  return /^[0-9a-fA-F.:]{3,45}$/.test(last) ? behindCloudflare(last, request) : "";
 }

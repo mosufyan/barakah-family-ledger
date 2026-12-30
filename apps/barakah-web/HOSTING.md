@@ -4,7 +4,7 @@
 
 - **Website and API:** Google Cloud Run, project `barakah-family-ledger`, service `barakah`, region
   `us-east4` (Virginia, beside the Neon database in `aws-us-east-1`, so each query is a short trip), at **https://barakah.mohammedsufyan.com** (DNS on Cloudflare, `CNAME barakah →
-  ghs.googlehosted.com`, DNS only). `server.js` and the `Dockerfile` run it. Cloud Run sets
+  ghs.googlehosted.com`, through Cloudflare's proxy). `server.js` and the `Dockerfile` run it. Cloud Run sets
   `K_SERVICE`, which turns on the live site's security rules (`lib/hosting.js`).
 - **Database:** Neon Postgres, reached with full certificate checks.
 - **Secrets:** Google Secret Manager. `barakah-env` holds every setting below as one secret
@@ -193,7 +193,7 @@ What is not protected is said plainly in the [README](../../README.md#security).
 - Auth, invite, admin mutations, and authenticated **GET** ledger/members are rate-limited (durable Postgres buckets).
 - Access-request challenge minting is capped per visitor and globally (each mint inserts a DB row).
 - Access-request notify emails omit visitor free-text (prompt-injection hardening for AI mail readers); review details only in-app.
-- On Cloud Run, rate limits use the address Google adds (the last `X-Forwarded-For` hop), never one the visitor sends. Without one, visitors get an HttpOnly `fl_rl_id` cookie so rate limits are not one shared app-wide bucket.
+- On Cloud Run, rate limits use the address Google adds (the last `X-Forwarded-For` hop), never one the visitor sends. When that hop is one of Cloudflare's own addresses (`lib/cloudflare.js`), the visitor's address from `CF-Connecting-IP` is used, so people who share a Cloudflare address are counted apart. Without one, visitors get an HttpOnly `fl_rl_id` cookie so rate limits are not one shared app-wide bucket.
 - Access requests are capped per visitor and per email — not by a global “8/hour for everyone” row count.
 - Public access-request / forgot-password success paths pad timing and send mail asynchronously so membership is not leaked by response latency.
 - Local/dev TOTP encryption without `TOTP_ENCRYPTION_KEY` uses a process-random key (never a fixed public string); hosted still requires the secret.
