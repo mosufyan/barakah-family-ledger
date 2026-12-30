@@ -2,6 +2,7 @@ import { wrapApi } from "../lib/apiRoute.js";
 import { json } from "../lib/http.js";
 import { maybeRunHandovers } from "../lib/handover.js";
 import { noteUptimeProbe } from "../lib/opsStatus.js";
+import { VERSION } from "../lib/version.js";
 
 /** Anyone may ask, so the database is written to at most this often. */
 const MARK_EVERY_MS = 10_000;
@@ -15,7 +16,7 @@ async function getUptime() {
     await noteUptimeProbe();
     await maybeRunHandovers();
   }
-  return json({ ok: true, service: "barakah", ts: new Date().toISOString() });
+  return json({ ok: true, service: "barakah", version: VERSION, ts: new Date().toISOString() });
 }
 
 export const GET = wrapApi(getUptime, { route: "/api/uptime" });

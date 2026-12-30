@@ -1,5 +1,6 @@
 /** The made-up App owner for the in-memory test server. Never real data. */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { test } from "@playwright/test";
 import { codeFor } from "../tests/helpers/totp.js";
 
 export const APP_PASSWORD = "e2e-only-console-password";
@@ -58,7 +59,10 @@ export async function freshCode() {
 
 /** Signs in to the console on this page. */
 export async function signInToConsole(page) {
+  const began = Date.now();
   const { email, code } = await freshCode();
+  // Waiting for an unused code is the authenticator's time, not the site's: the test gets it back.
+  test.info().setTimeout(test.info().timeout + Date.now() - began);
   await page.goto("/console.html");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Console password").fill(APP_PASSWORD);

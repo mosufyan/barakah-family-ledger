@@ -99,6 +99,7 @@ for (const theme of ["light", "dark"]) {
     const device = await pretendDevice(page);
     await withPassword(page);
     await openPlace(page, "settings/security/passkeys");
+    await removeAll(page); // One that a failed try left behind.
     await expect(page.getByText("No passkeys yet")).toBeVisible();
     await accessible(page, ".s-page");
 
@@ -253,7 +254,12 @@ for (const [width, height] of SCREENS) {
     await fits(page, button);
     // Its words stay on one line, and on a television the form is large enough to read from the sofa.
     const box = await button.boundingBox();
-    const text = await button.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1));
+    // The zoom is read from the styles: Safari's engine on Linux applies it but has no currentCSSZoom.
+    const text = await button.evaluate((el) => {
+      let zoom = 1;
+      for (let at = el; at; at = at.parentElement) zoom *= parseFloat(getComputedStyle(at).zoom) || 1;
+      return parseFloat(getComputedStyle(el).fontSize) * zoom;
+    });
     expect(box.height).toBeLessThan(text * 4);
     expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), "words stay inside the button").toBeLessThanOrEqual(0);
     const card = await page.locator(".lp-auth-card").boundingBox();

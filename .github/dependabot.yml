@@ -17,5 +17,10 @@ updates:
         patterns: ["*"]
   - package-ecosystem: docker
     directory: /apps/barakah-web
+    ignore:
+      # Node 22 is what the checks run on. A newer major version is a decision, not an update.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     schedule:
-      interval: monthly
+      # Weekly: the scan in CI refuses an image with known holes, so its fixes should arrive soon.
+      interval: weekly

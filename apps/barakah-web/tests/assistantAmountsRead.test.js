@@ -95,7 +95,7 @@ describe("amounts that reached the model", () => {
   it.each(["the grand total", "a grand piano", "two grand pianos", "the special k diet", "several of us", "a few days", "my 401k"])("leaves alone: %s", (said) => expect(prepareOutboundLlmPayload({ userMessage: said }).userMessage).toBe(said));
 });
 
-it("a long hostile request is read in a moment", () => {
+it.skipIf(process.env.COVERAGE)("a long hostile request is read in a moment", () => {
   const now = () => (process.threadCpuUsage ? process.threadCpuUsage().user / 1000 : performance.now());
   for (const piece of ["1 to ", "1-", "5,", "1 and a half ", "half a ", "20 dollars ", "seven ", "7 eleven ", "couple of ", "1/2 ", "2x", "5 k "]) {
     const text = `add ${piece.repeat(4000)}`.slice(0, 4000);

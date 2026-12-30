@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GET as health } from "../api/health.js";
 import { GET as uptime } from "../api/uptime.js";
+import { VERSION } from "../lib/version.js";
 import { POST as challenge } from "../api/access-request/challenge.js";
 
 describe("health and uptime", () => {
@@ -11,6 +12,8 @@ describe("health and uptime", () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.service).toBe("barakah");
+    // The check after publishing reads this to be sure the new version is the one answering.
+    expect(body.version).toBe(VERSION);
   });
 
   it("health pings the database without public counters", async () => {
