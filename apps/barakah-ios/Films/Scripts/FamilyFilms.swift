@@ -59,7 +59,7 @@ final class FamilyFilms: FilmTests {
             tap("More"); pause(0.6)
             find("Activity"); tap("Activity")
             step(); down(0.3); up(0.3)
-            step(); tap("Money"); pause(1.6); tap("All")
+            step(); tap("Security, "); pause(1.6); tap("All, ")
             step(); tap("Me"); pause(0.8); tap("Others"); pause(0.8)
         }
     }

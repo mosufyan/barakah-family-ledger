@@ -10,6 +10,7 @@ import { MEANS, takeDay, takeSpan } from "./dailyWords.js";
 import { holds, MONTH_NAMES, naming } from "./insights.js";
 import { amountsSaid } from "./amountSaid.js";
 import { walletsIn } from "./walletSaid.js";
+import { readAskedMore } from "./askedMore.js";
 import { readOwnAsk } from "./ownAsks.js";
 import { tokens } from "./writeParse.js";
 
@@ -40,6 +41,8 @@ export function readPlainAsk(asked, { book, sums, rates, today, money }) {
   const counted = book.entries.filter((e) => sums.hasCounted(e)), titled = (e) => clean(e.note || categoryOf(book, e.category)?.name || "Other");
   const span = takeSpan(text, book, today), during = (e) => e.date >= span.span.start && e.date <= span.span.end;
 
+  const allRead = readAskedMore(asked, { book, sums, today, money, categories: categoriesSaid });
+  if (allRead) return allRead;
   const more = readOwnAsk(asked, { book, sums, rates, today, money, categories: categoriesSaid });
   if (more) return more;
 
@@ -270,6 +273,25 @@ export function readPlainAsk(asked, { book, sums, rates, today, money }) {
   return null;
 }
 
+const LOOKS_BACK = /\b(?:did|was|were|spen[dt]|spending|earned|earn|had|went|costs?|got|gave|paid|bought|compare|total)\b/i;
+const PLANS = /\b(?:should|will|need|going to|afford|can|could|want|would|next|plan\w*|add|log|record|remind|set)\b/i;
+const SEASONS = { winter: 12, spring: 3, summer: 6, autumn: 9, fall: 9 };
+/** "Last winter" and "in autumn" as their days, which the answer then shows. Each is the last one that began, and "last" the last one that is over. */
+export function inSeason(said, today) {
+  // Only when looking back: "save for summer" and "add 50 for summer" are about what is still to come, or a name for it.
+  if (!LOOKS_BACK.test(said) || PLANS.test(said) || /\d/.test(said.replace(/\b20\d\d\b/g, ""))) return said;
+  return said.replace(/\b(?:(?:in|during|over) )?(?:(the|this|last|past) )?(winter|spring|summer|autumn|(?<=\b(?:in|during|over|this|last) (?:the )?)fall)(?: (?:of )?(20\d\d))?(?=\W*$)/i, (all, which, name, year) => {
+    if (!/^(?:in|during|over|this|last|past)\b/i.test(all)) return all;
+    const from = SEASONS[name.toLowerCase()], begins = (y) => `${y}-${String(from).padStart(2, "0")}-01`, ends = (y) => lastOf(back(`${y}-${String(from).padStart(2, "0")}`, -2));
+    let y = Number(year) || Number(today.slice(0, 4));
+    if (!year && begins(y) > today) y -= 1;
+    if (!year && /\b(?:last|past)\b/i.test(all) && ends(y) >= today) y -= 1;
+    if (begins(y) > today) return all;
+    const written = (iso) => `${Number(iso.slice(8))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+    return `from ${written(begins(y))} to ${written(ends(y) > today ? today : ends(y))}`;
+  });
+}
+
 /** The same question, in words the usual steps know. Said for anyone, with or without a Daily. */
 export function sayPlainly(asked, today = "") {
   const year = "(?: (?:this|last) year| (?:in )?20\\d\\d)?";
@@ -278,6 +300,13 @@ export function sayPlainly(asked, today = "") {
   const lately = (m) => `${m} ${Number(today.slice(0, 4)) - (MONTHS.indexOf(m.toLowerCase()) + 1 > Number(today.slice(5, 7)) ? 1 : 0)}`;
   const text = today ? said.replace(new RegExp(`^(\\W*did (?:i|we) .*\\b(?:more|less)\\b.* in )(${MONTHS.join("|")}) than (?:in )?(${MONTHS.join("|")})(?=\\W*$)`, "i"), (_all, first, a, b) => `${first}${lately(a)} than in ${lately(b)}`) : said;
   const swaps = [
+    // Everyday words for spending, and a limit kept "every month" is how many months went over it.
+    [/^(\W*(?:how much|what) (?:money )?(?:did|have|do) (?:i|we)) (?:blow|blown|splash(?:ed)?(?: out)?|cough(?:ed)? up|fork(?:ed)? out|drop(?:ped)?|burn(?:ed|t)?(?: through)?) (?:on|for|at) /i, "$1 spend on "],
+    [/^\W*(?:did|have) (i|we) (?:stay(?:ed)?|ke(?:ep|pt)|stuck?|stick|be|been) (?:under|within|to|inside|below) (?:my |our |the )?(.+?) (?:limit|budget) (?:every|each) (?:single )?month\W*$/i, "how many months did $1 go over my $2 limit?"],
+    [/^(\W*how much did) (?:everyone|everybody|all of us)(?: (?:together|in the (?:family|household|house)))? (?=spend|earn|save|invest)/i, "$1 our family "],
+    [/^(\W*(?:how much|what) (?:money )?(?:did|have) (?:i|we)) (?:burn(?:ed|t)?|go(?:ne)?|r[au]n|got) through (?=(?:in|last|this|during)\b)/i, "$1 spend "],
+    // "Compare my October and November": two months of their own, each the last one that began.
+    [new RegExp(`^\\W*compare (my|our) (${MONTHS.join("|")}) (?:and|with|to|against|vs\\.?) (?:my |our )?(${MONTHS.join("|")})\\W*$`, "i"), (_all, whose, a, b) => `compare ${whose} spending in ${lately(a)} and ${lately(b)}`],
     // "Since we came back from holiday in July" is since July.
     [new RegExp(`\\bsince (?:i|we|the|my|our) [^\\d?]{3,60}? in (${MONTHS.join("|")})\\b`, "i"), "since $1"],
     [/^\W*what (?:sorts? of |kinds? of |else |all )?(?:things? |stuff )?(?:can|could|do) you (?:actually |really )?(?:do|help)(?: (?:for|with) (?:me|us))?\W*$/i, "what can you help me with?"],

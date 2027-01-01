@@ -236,6 +236,8 @@ function makeBook() {
   }
   // The last days look lived in.
   add("expense", "2026-12-27", 86.4, "card", "groceries", "Fresh Basket");
+  // Early in a later month the films look at the month before, which this one moves into.
+  if (ON) add("expense", "2026-11-27", 86.4, "card", "groceries", "Fresh Basket");
   add("expense", "2026-12-27", 5.5, "cashus", "coffee", "Chai");
   add("expense", "2026-12-28", 42, "card", "fuel", "Fuel");
   add("expense", "2026-12-26", 150, "checking", "charity", "Winter relief");
@@ -310,7 +312,7 @@ const give = async (find, name) => {
 await give((e) => e.note === "Zakat for the year", "zakat-receipt");
 const sponsored = await give((e) => e.note === "Orphan sponsorship", "sponsorship-receipt");
 // Early in a month the films look at the one before, so that one has it too.
-if (Number(TODAY.slice(8)) < 15) await give((e) => e.note === "Orphan sponsorship" && e.date < `${sponsored.date.slice(0, 7)}-01`, "sponsorship-receipt");
+if (Number((ON ? NOW : TODAY).slice(8)) < 15) await give((e) => e.note === "Orphan sponsorship" && e.date < `${sponsored.date.slice(0, 7)}-01`, "sponsorship-receipt");
 await give((e) => e.note === "Qurbani", "qurbani-receipt");
 
 // Two more people.

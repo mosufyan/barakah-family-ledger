@@ -64,7 +64,7 @@ record() {
   # This one passes the welcome page, whose icons never stop (see motion).
   # Passkeys left by an earlier take are for a family that is gone, and iPhone would offer them.
   case $1 in testPasskeys) motion true; xcrun simctl keychain "$udid" reset ;; testAskPerson | testTwoStep | testStartHousehold) motion true ;; esac
-  class=$(grep -lE "func $1\(" Films/Scripts/*.swift | head -1 | xargs basename | sed 's/\.swift//')
+  class=$(grep -lE "func $1\(" Films/Scripts/*Films.swift | head -1 | xargs basename | sed 's/\.swift//')
   xcrun simctl io "$udid" recordVideo --codec h264 --force "$work/raw.mov" 2>"$work/rec.log" & rec=$!
   for _ in $(seq 100); do grep -q "Recording started" "$work/rec.log" && break; sleep 0.1; done
   python3 -c 'import time; print(time.time())' >"$work/start"; cp "$work/start" "$work/$1.start"

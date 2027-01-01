@@ -1071,7 +1071,7 @@ export function answerFromLedger(message, given = {}) {
 }
 const COMMON = ["groceries restaurants restaurant eating dining food petrol gas fuel internet wifi phone electricity rent mortgage health doctor medicine subscriptions coffee clothes school education travel kids children stocks gold salary dividends emi loan debt fixed currency exchange"];
 
-function answerWhole(message, { ledger: raw, members = [], member = null, canWrite = true, caps = ALL_CAPS, today, country = "" } = {}) {
+function answerWhole(message, { ledger: raw, members = [], member = null, canWrite = true, caps = ALL_CAPS, today, country = "", oneYear = "" } = {}) {
   const said = plainQuestion(inEnglish(String(message || "").slice(0, 1000)), today || new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date()));
   const text = said.toLowerCase();
   if (!text) return null;
@@ -1092,7 +1092,8 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
   if (/\b(?:what|which|how many) years\b/.test(text) && available.length) {
     return { answer: `Family has ${list(available.map((y) => `**${y}**`))}.` };
   }
-  const years = yearsAsked(said, raw, today);
+  // "Gone up" always means two years. Asked again for the only one there is, it must not look for the pair once more.
+  const years = oneYear ? [oneYear] : yearsAsked(said, raw, today);
   if (years.some((y) => !available.includes(y)) && years.length < 2) return null;
   const ledger = normalizeState(raw);
   const customs = ledger.customCategories;
@@ -1266,7 +1267,7 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
       if (!home || !present.length) return null;
       // Only one of the years is here: that year for the same country, and which one is missing.
       const alone = said.replace(/\b(?:20\d{2}|(?:this|last|previous|current|prior) year)\b(?:'s)?/gi, " ").replace(/\b(?:compar\w*|vs\.?|versus|against|to|with|and|than|from|between|by year)\b/gi, " ").replace(/\s+/g, " ").trim();
-      const single = answerFromLedger(`${alone} in ${inHome(home)} in ${present[0]}`, { ledger: raw, members, member, canWrite, caps, today, country });
+      const single = answerFromLedger(`${alone} in ${inHome(home)} in ${present[0]}`, { ledger: raw, members, member, canWrite, caps, today, country, oneYear: present[0] });
       return single && { ...single, answer: `${single.answer}\n\n_No figures for ${list(missing)}._` };
     }
     if (/\bcategor/.test(text)) {

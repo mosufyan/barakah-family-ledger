@@ -10,11 +10,13 @@ export const CLIP_LIST = {
     "budget",
     "daily-export",
     "daily-import",
+    "daily-invest",
     "daily-overview",
     "daily-repeat",
     "daily-wallets",
     "dashboard",
     "devices",
+    "exchange-rate",
     "find-entry",
     "giving-goal",
     "gold",
@@ -27,9 +29,11 @@ export const CLIP_LIST = {
     "roles",
     "secure-share",
     "two-step",
+    "year-invest",
     "years",
     "zakat",
     "zakat-assets",
+    "zakat-freeze",
     "zakat-rules"
   ]
 };

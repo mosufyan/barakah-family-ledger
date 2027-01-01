@@ -223,7 +223,10 @@ const HEAD_ICONS = [
   [/usd\s*→\s*inr|\bfx\b|exchange/i, "💱"],
   [/categor|spend|expens/i, "🧾"],
   [/access|member/i, "👥"],
-  [/saving/i, "💰"],
+  [/went up|grew/i, "📈"],
+  [/\bowe\b|\bdebt/i, "💳"],
+  [/sav(?:e|ing)/i, "💰"],
+  [/\bsteps?\b/i, "✅"],
   [/invest/i, "📈"],
   [/income/i, "💵"],
   [/budget|goal/i, "🎯"],
@@ -312,6 +315,14 @@ function formatTextBlocks(text, escapeHtml) {
       flushList();
       flushParagraph(para);
       para = [];
+      continue;
+    }
+    const heading = trimmed.match(/^#{1,6}\s+(.+)$/);
+    if (heading) {
+      flushList();
+      flushParagraph(para);
+      para = [];
+      parts.push(formatHeadLine(heading[1], escapeHtml));
       continue;
     }
     const bullet = trimmed.match(/^(?:[-*•]|\d+\.)\s+(.+)$/);
