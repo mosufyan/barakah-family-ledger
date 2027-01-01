@@ -1,4 +1,4 @@
-import { createInvite, normalizeEmail, requireMember } from "../../lib/auth.js";
+import { createInvite, whenFull, normalizeEmail, requireMember } from "../../lib/auth.js";
 import { household, sql } from "../../lib/db.js";
 import {
   emailConfigured,
@@ -16,10 +16,11 @@ import { emailHasAccount, withDetails } from "../../lib/personal.js";
 import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
 import { wrapApi } from "../../lib/apiRoute.js";
+import { GIVEN_ROLES, givenRole } from "../../src/roles.js";
 
 /**
  * Approve or deny an access request. Owner session required — no email magic tokens.
- * Body: { id, action: "approve"|"deny", role?: "viewer"|"editor" }
+ * Body: { id, action: "approve"|"deny", role?: "contributor"|"editor"|"viewer" }
  */
 async function postHandler(request) {
   let rlCookie = "";
@@ -43,7 +44,8 @@ async function postHandler(request) {
     if (!body) return applyCookies(error(400, "Something went wrong sending that. Try again."), rlCookie);
     const id = String(body.id || "").trim();
     const action = String(body.action || "").trim();
-    const role = body.role === "editor" ? "editor" : "viewer";
+    const role = body.role === undefined ? GIVEN_ROLES[0] : givenRole(body.role);
+    if (!role) return applyCookies(error(400, "Choose Contributor, Editor or Viewer"), rlCookie);
     if (!id) return applyCookies(error(400, "Something went wrong sending that. Try again."), rlCookie);
     if (action !== "approve" && action !== "deny") {
       return applyCookies(error(400, "Choose approve or deny"), rlCookie);
@@ -87,7 +89,8 @@ async function postHandler(request) {
       role,
       name,
       invitedBy: auth.member.id,
-    });
+    }).catch(whenFull);
+    if (invite.full) return error(409, invite.full);
 
     const origin = publicAppOrigin(request);
     const link = `${origin}/#invite=${encodeURIComponent(invite.token)}`;

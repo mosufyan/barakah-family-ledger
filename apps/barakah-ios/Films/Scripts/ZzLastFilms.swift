@@ -6,7 +6,7 @@ final class ZzLastFilms: FilmTests {
         go("more")
         film("years") {
             find("Years and categories"); tap("Years and categories")
-            step(); tap("Add 2027"); pause(1)
+            step(); tap("Add \(Calendar(identifier: .gregorian).component(.year, from: .now) + 1)"); pause(1)
             step(); bar("Family"); tap("Year before"); pause(1)
         }
     }
@@ -52,7 +52,7 @@ final class ZzLastFilms: FilmTests {
     func testDailyImport() {
         go("daily/tools")
         film("daily-import") {
-            find("Import"); tap("Import"); find("What the file needs"); tap("What the file needs"); pause(1.6)
+            find("Import"); tap("Import"); find("Every column, and what it means"); tap("Every column, and what it means"); pause(1.6)
             step(); up(0.4); tap("Choose a file"); pause(1.6)
             let file = app.cells.matching(NSPredicate(format: "label CONTAINS 'budget-app'")).firstMatch
             if !file.waitForExistence(timeout: 4) { for place in ["Browse", "On My iPhone"] { let one = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).allElementsBoundByIndex.last { $0.isHittable }; one?.tap(); pause(1.2) } }
@@ -68,7 +68,7 @@ final class ZzLastFilms: FilmTests {
         become("yusuf@example.test", "made-up-family-only-2")
         go("assistant")
         film("ask-person") {
-            tap("Talk to the owner")
+            tap("Ask the household owner")
             step(); let words = need(app.alerts.textFields.firstMatch); words.tap(); type("Can you add the school fees?"); pause(0.6); app.alerts.buttons["Send"].tap(); touched(); pause(1.6)
             step(); pause(2.6)
         }

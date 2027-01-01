@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// One household: its facts, its people, and what the App owner may do. Never its money, unless its
-/// owner allows the yearly totals for a while.
+/// One household: its facts, its people, and what the Barakah admin may do. Never its money, unless its
+/// owner, or a person for their own Daily, allows it.
 struct ConsoleHouseholdPage: View {
     struct Person: Decodable, Identifiable { let id, name, role, status: String; let authenticator: Bool }
     struct Year: Decodable, Identifiable { let year: String; let income, expenses, investments, left: Double; var id: String { year } }
-    struct Money: Decodable { let until: String; let years: [Year] }
+    struct Money: Decodable { let until: String?; let years: [Year] }
 
     /// Something that changes the household, said in full before it happens.
     private struct Ask {
@@ -20,6 +20,7 @@ struct ConsoleHouseholdPage: View {
     @State private var home: ConsoleHousehold
     @State private var people: [Person]?
     @State private var money: Money?
+    @State private var access: ConsoleAccess?
     @State private var apart = false
     @State private var trouble: Error?
     @State private var asking: Ask?
@@ -36,6 +37,7 @@ struct ConsoleHouseholdPage: View {
                 Group {
                     facts
                     totals
+                    if let access { ConsoleAccessSection(home: home, people: people, access: access) { await load() } }
                     Section("People") { ForEach(people) { row($0) } }
                     Section {
                         NavigationLink { ConsoleAllowancePage(home: home) } label: {
@@ -101,8 +103,8 @@ struct ConsoleHouseholdPage: View {
                 Label { Text("Locked").foregroundStyle(Color.soft) } icon: { Image(systemName: "lock.fill").foregroundStyle(ConsoleLook.gold) }
             }
         } header: { Text("Money").foregroundStyle(Color.soft) } footer: { Quiet {
-            Text(money.map { "The owner allowed this until \(consoleTime($0.until)). Yearly totals only. Every look is logged and shown to the household." }
-                ?? "Only the household's owner can let you see their yearly totals, for an hour, a day or a week.")
+            Text(money.map { "The owner allowed this until \($0.until.map(consoleTime) ?? "they turn it off"). Yearly totals. Every look is logged and shown to the household." }
+                ?? "Only the household's owner can let you see it. You can ask under Access.")
         } }
     }
 
@@ -130,8 +132,8 @@ struct ConsoleHouseholdPage: View {
     private func row(_ person: Person) -> some View {
         let paused = person.status == "paused"
         return HStack(spacing: 12) {
-            Badge(icon: person.role == "owner" ? "crown.fill" : person.role == "editor" ? "pencil" : "eye.fill",
-                  color: person.role == "owner" ? "#A97418" : person.role == "editor" ? "#4A7FB5" : "#2F8F83", size: 34)
+            Badge(icon: GoodToKnow.role(person.role).symbol,
+                  color: GoodToKnow.role(person.role).color, size: 34)
             VStack(alignment: .leading, spacing: 3) {
                 Text(person.name).fontWeight(.semibold)
                 Text("\(person.role.capitalized), \(person.authenticator ? "authenticator on" : "no authenticator")").font(.caption).foregroundStyle(Color.soft)
@@ -183,8 +185,11 @@ struct ConsoleHouseholdPage: View {
         do {
             async let all: ConsoleHousehold.All = session.get("households")
             async let one: Read = session.get("household", query: ["id": home.id])
+            async let open: ConsoleAccess = session.get("access", query: ["household": home.id])
             let (list, read) = try await (all, one)
-            if let now = list.households.first(where: { $0.id == home.id }) { home = now }
+            // A website older than this app has no access page; the rest of this one still opens.
+            access = try? await open
+            if let fresh = list.households.first(where: { $0.id == home.id }) { home = fresh }
             // Asked for only while it is allowed: every look is logged. The server checks again each time.
             money = home.grant == nil ? nil : try? await session.get("money", query: ["household": home.id])
             (people, apart, trouble) = (read.people, !read.own.isEmpty, nil)

@@ -47,6 +47,14 @@ struct DailyBook: Codable, Equatable {
         var id: Self { self }
         /// The stored word stays "investing", so every saved wallet and file still opens.
         var name: String { self == .investing ? "Investments" : rawValue.capitalized }
+
+        /// What a wallet's form shows for its balance. A debt shows what is still to pay; a wallet that becomes one owes what it showed.
+        func shown(_ balance: Double, was: Kind) -> Double { self != .debt ? balance : was == .debt ? 0 - balance : abs(balance) }
+        /// The balance a form's amount stands for, or nil when that is what the wallet has already.
+        func wanted(_ amount: Double, now: Double?) -> Double? {
+            let wanted = self == .debt ? 0 - amount : amount
+            return wanted == now ? nil : wanted
+        }
     }
 
     struct Wallet: Codable, Equatable, Identifiable, Hashable {
@@ -144,6 +152,10 @@ struct DailyBook: Codable, Equatable {
         var added = 0
         var wallets: [String] = []
         var categories: [String] = []
+        var groups: [String]?
+        /// The day each wallet's start is for, and what this import moved it by, so taking it out puts it back.
+        var openings: [Opening]?
+        struct Opening: Codable, Equatable, Hashable { var wallet: String, by: Double, day: Day }
     }
 
     struct Bill: Codable, Equatable, Identifiable, Hashable {
@@ -468,13 +480,17 @@ struct DailyBook: Codable, Equatable {
     }
 
     /// Takes a wallet away with its entries. Money that moved to or from another
-    /// wallet stays counted there, so no other balance changes.
-    mutating func remove(wallet id: String) {
+    /// wallet stays counted there, in that wallet's own currency, so no other balance changes.
+    /// A transfer still waiting for its day never happened, so it counts nowhere.
+    mutating func remove(wallet id: String, today: Day, rates: Rates) {
         guard wallet(id) != nil else { return }
-        for entry in entries where entry.type == .transfer {
-            if entry.to == id, let place = wallets.firstIndex(where: { $0.id == entry.wallet }) { wallets[place].opening -= entry.amount }
-            if entry.wallet == id, let place = wallets.firstIndex(where: { $0.id == entry.to }) { wallets[place].opening += entry.toAmount ?? entry.amount }
+        let sums = DailySums(self, rates: rates, today: today)
+        var moved: [String: Double] = [:]
+        for entry in entries where entry.type == .transfer && sums.hasCounted(entry) {
+            if entry.to == id { moved[entry.wallet, default: 0] -= entry.amount }
+            if entry.wallet == id, let to = entry.to { moved[to, default: 0] += sums.arrived(entry) }
         }
+        for place in wallets.indices { if let amount = moved[wallets[place].id] { wallets[place].opening = wallets[place].currency.coins(wallets[place].opening + amount) } }
         entries.removeAll { $0.wallet == id || $0.to == id }
         bills.removeAll { $0.wallet == id || $0.to == id }
         wallets.removeAll { $0.id == id }
@@ -632,6 +648,10 @@ struct DailySums {
 
     // MARK: Lists
 
+    /// Whether an entry is in the totals yet: its day has come, or it was added now. Every total here asks this.
+    func hasCounted(_ entry: DailyBook.Entry) -> Bool { entry.counts(by: today) }
+
+    /// Everything dated in a period, with what still waits for its day, for lists.
     func entries(in period: Period) -> [DailyBook.Entry] {
         kept.answer(Asked(what: "entries", period: period)) { book.entries.filter { period.contains($0.date) } }
     }
@@ -643,6 +663,7 @@ struct DailySums {
 
     func totals(_ entries: [DailyBook.Entry]) -> Totals {
         entries.reduce(into: Totals()) { sum, entry in
+            guard hasCounted(entry) else { return }
             if entry.type == .income { sum.income += worth(entry) }
             if entry.type == .expense { sum.expenses += worth(entry) }
         }
@@ -670,7 +691,7 @@ struct DailySums {
     /// Where money went, biggest first: groups with their categories inside.
     func slices(_ entries: [DailyBook.Entry], _ flow: DailyBook.Flow) -> [Slice] {
         var sums: [String: Double] = [:]
-        for entry in entries {
+        for entry in entries where hasCounted(entry) {
             switch flow {
             case .expense: if entry.type == .expense { sums[entry.category, default: 0] += worth(entry) }
             case .income: if entry.type == .income { sums[entry.category, default: 0] += worth(entry) }
@@ -682,18 +703,20 @@ struct DailySums {
         if flow == .savings { return [] }
         let byGroup = Dictionary(grouping: sums) { categories[$0.key]?.group ?? "" }
         return byGroup.map { id, items in
-            let group = groups[id], color = group?.color ?? "#6B7FA8"
+            let group = groups[id], color = DailyIcons.lively(group?.color)
             let parts = items.map { Slice(id: $0.key, name: categories[$0.key]?.name ?? "Other", icon: categories[$0.key]?.icon ?? "tag.fill", color: color, amount: $0.value) }.sorted(by: Self.bigger)
             return Slice(id: id, name: group?.name ?? "Other", icon: parts.first?.icon ?? "tag.fill", color: color, amount: items.reduce(0) { $0 + $1.value }, parts: parts)
         }.filter { $0.amount > 0.004 }.sorted(by: Self.bigger)
     }
     private static func bigger(_ a: Slice, _ b: Slice) -> Bool { (b.amount, a.name) < (a.amount, b.name) }
 
-    /// What had been spent by the end of each day.
+    /// What had been spent by the end of each day. Money added now for a later day is spent today.
     func running(_ period: Period) -> [Double] {
         kept.answer(Asked(what: "running", period: period)) {
             var days = [Double](repeating: 0, count: period.length)
-            for entry in entries(in: period) where entry.type == .expense { days[period.start.days(to: entry.date)] += worth(entry) }
+            for entry in entries(in: period) where entry.type == .expense && hasCounted(entry) {
+                days[period.start.days(to: entry.date > today && today >= period.start ? today : entry.date)] += worth(entry)
+            }
             var sum = 0.0
             return days.map { sum += $0; return sum }
         }
@@ -880,7 +903,7 @@ struct DailySums {
 
     /// Each country's plan in its own money, then together.
     private func together(_ period: Period) -> Progress {
-        let rules = book.budget, list = entries(in: period).filter { $0.off != true }
+        let rules = book.budget, list = entries(in: period).filter { $0.off != true && hasCounted($0) }
         var sections: [Progress.Section] = [], extra: [String: Double] = [:]
         for code in countries {
             let own = DailySums(whole, rates: rates, today: today, country: code), now = own.progress(period)
@@ -907,7 +930,7 @@ struct DailySums {
     private func counted(_ period: Period) -> Progress {
         if country == nil, countries.count > 1 { return together(period) }
         let rules = book.budget
-        let list = entries(in: period).filter { $0.off != true }
+        let list = entries(in: period).filter { $0.off != true && hasCounted($0) }
         var spent: [String: Double] = [:]
         for entry in list where entry.type == .expense { spent[entry.category, default: 0] += worth(entry) }
         let planned = Set(rules.sections.flatMap(\.lines).map(\.category))
@@ -978,7 +1001,10 @@ extension DailyBook {
             ("subscriptions", "Subscriptions", "play.rectangle.fill"), ("cinema", "Cinema", "popcorn.fill"), ("sports", "Sports", "figure.run"),
             ("travel", "Holidays", "beach.umbrella.fill"), ("hobby", "Hobbies", "paintpalette.fill"),
         ])
-        add("giving", "Giving", "#5F9A46", [("zakat", "Zakat", "moon.stars.fill"), ("charity", "Charity", "heart.fill")])
+        add("giving", "Giving", "#5F9A46", [
+            ("zakat", "Zakat", "moon.stars.fill"), ("sadaqah", "Sadaqah", "hands.sparkles.fill"), ("mosque", "Mosque", "moon.stars.fill"),
+            ("fitrah", "Fitrah", "hands.sparkles.fill"), ("qurbani", "Qurbani", "moon.stars.fill"), ("charity", "Charity", "heart.fill"),
+        ])
         add("misc", "Everything else", "#6B7FA8", [("other", "Other", "tag.fill"), ("fees", "Bank fees", "percent")])
         add("income", "Income", "#2FB79A", type: .income, [
             ("income", "Income", "arrow.down.circle.fill"), ("salary", "Salary", "briefcase.fill"), ("bonus", "Bonus", "star.fill"), ("cashback", "Cashback", "creditcard.fill"),
@@ -1003,6 +1029,16 @@ enum DailyIcons {
         "book.fill", "graduationcap.fill", "briefcase.fill", "laptopcomputer", "gamecontroller.fill", "popcorn.fill", "music.note", "camera.fill", "paintpalette.fill", "play.rectangle.fill",
         "gift.fill", "heart.fill", "moon.stars.fill", "hands.sparkles.fill", "star.fill", "tag.fill", "arrow.left.arrow.right", "arrow.down.circle.fill", "arrow.uturn.backward", "lock.fill", "doc.text.fill", "phone.fill", "envelope.fill",
     ]
+    /// Greys saved by earlier versions, drawn in slate blue so a chart never has a grey slice.
+    static func lively(_ color: String?) -> String {
+        guard let color, !["#7A868C", "#5B6B6C", "#8A959B", "#8A949A", "#808080"].contains(color.uppercased()) else { return "#6B7FA8" }
+        return color
+    }
+    /// A colour no group has yet, never slate, so two groups can be told apart in the ring.
+    static func fresh(_ book: DailyBook) -> String {
+        let list = colors.filter { $0 != "#6B7FA8" }
+        return list.first { color in !book.groups.contains { $0.color.uppercased() == color } } ?? list[book.groups.count % list.count]
+    }
     static let colors = ["#3D7A9A", "#4F8FBF", "#2FB79A", "#5F9A46", "#DDA033", "#C27A2C", "#E0664C", "#C75F93", "#8C6BB8", "#5B63A8", "#6B7FA8", "#8A6A4F"]
     /// Dark enough for white words on top.
     static let pages = ["#145C5F", "#2C5C78", "#3B4A8A", "#6B3F7A", "#8F3A56", "#9A3F22", "#8A5A12", "#2F6B3F", "#2B3A4A"]

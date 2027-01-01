@@ -47,7 +47,7 @@ const sampleState = {
 
 describe("pdf export studio", () => {
   it("normalizes sections and keeps at least cover", () => {
-    expect(normalizePdfSections({ cover: false, snapshot: false, charts: false, ledger: false, comparison: false }).cover).toBe(
+    expect(normalizePdfSections({ cover: false, snapshot: false, rates: false, countries: false, charts: false, ledger: false, comparison: false }).cover).toBe(
       true
     );
     expect(normalizePdfSections({ charts: false }).charts).toBe(false);

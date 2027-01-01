@@ -21,6 +21,85 @@ async function join(ownerRequest, role) {
   return member;
 }
 
+const wallet = (name) => ({ id: `w${randomUUID().slice(0, 8)}`, name, kind: "spending", icon: "creditcard.fill", color: "#3D7A9A", currency: "USD", inNetWorth: true, archived: false, opening: 20 });
+
+signedIn("someone shares their own Daily with one person, and stops", async ({ page, browser }, info) => {
+  const [editor, viewer, other] = [await join(page.request, "editor"), await join(page.request, "viewer"), await join(page.request, "viewer")];
+  const context = await browser.newContext({ ...info.project.use, storageState: await editor.storageState(), reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    const opened = wallet("Shopping card");
+    const put = await editor.put("/api/daily", { data: { book: { ...freshBook(), wallets: [opened, wallet("Quiet savings")] }, expectedUpdatedAt: null } });
+    expect(put.ok(), await put.text()).toBe(true);
+    const { me } = await (await editor.get("/api/daily")).json();
+    const { me: them, people } = await (await viewer.get("/api/daily")).json();
+    const { name } = people.find((p) => p.id === them);
+    const look = (who) => who.get(`/api/daily?of=${me}`);
+
+    const screen = await context.newPage();
+    await openApp(screen);
+    await openTab(screen, "daily/tools");
+    await screen.getByRole("button", { name: /^Sharing/ }).click();
+    const form = screen.getByRole("dialog", { name: "Sharing" });
+    await expect(form.getByRole("radio", { name: /Only me/ })).toBeChecked();
+    await form.getByText("People I choose").click();
+    await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    // The owner comes first.
+    await expect(form.getByRole("list", { name: "Add people" }).getByRole("listitem").first()).toContainText("Household owner");
+    const search = form.getByRole("searchbox", { name: "Search people" });
+    if (await search.isVisible()) await search.fill(name);
+    await form.getByRole("button", { name: `Add ${name}` }).click();
+    await expect(form.getByRole("button", { name: `Stop sharing with ${name}` })).toBeFocused();
+    await expect(form.getByRole("list", { name: "Can see it" })).toContainText("A Viewer never changes");
+    await form.getByRole("switch", { name: /Quiet savings/ }).check();
+    for (const colorScheme of ["light", "dark"]) {
+      await screen.evaluate((theme) => (document.documentElement.dataset.theme = theme), colorScheme);
+      await info.attach(`sharing-${colorScheme}`, { body: await screen.screenshot(), contentType: "image/png" });
+    }
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    await expect(screen.getByRole("button", { name: /^Sharing/ })).toContainText(`${name} can see it`);
+
+    const seen = await look(viewer);
+    expect(seen.ok()).toBe(true);
+    expect(await seen.text()).not.toContain("Quiet savings");
+    expect((await look(other)).status()).toBe(404);
+    expect((await look(page.request)).status()).toBe(404);
+
+    // Stop holds at once, without Save.
+    await screen.getByRole("button", { name: /^Sharing/ }).click();
+    await form.getByRole("button", { name: `Stop sharing with ${name}` }).click();
+    await expect(form.locator(".d-share-said")).toContainText(`${name} can't see your Daily any more.`);
+    expect((await look(viewer)).status()).toBe(404);
+    await expect(form.getByRole("radio", { name: /Only me/ })).toBeChecked();
+
+    // Everyone, to view and edit.
+    await form.getByText("The whole household, and people who join later").click();
+    await form.getByText("Can view and edit").click();
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    expect((await (await look(page.request)).json()).of.canEdit).toBe(true);
+    expect((await (await look(viewer)).json()).of.canEdit).toBe(false);
+  } finally {
+    await editor.post("/api/daily", { data: { on: false, private: [] } });
+    await context.close();
+    await Promise.all([editor.dispose(), viewer.dispose(), other.dispose()]);
+  }
+});
+
+signedIn("a Viewer is told their own Daily is only for them", async ({ page, browser }, info) => {
+  const viewer = await join(page.request, "viewer");
+  const context = await browser.newContext({ ...info.project.use, storageState: await viewer.storageState(), serviceWorkers: "block" });
+  try {
+    const screen = await context.newPage();
+    await openApp(screen);
+    await openTab(screen, "daily");
+    await expect(screen.getByText("This Daily is just for you. It isn't counted in Family.")).toBeVisible();
+  } finally {
+    await context.close();
+    await viewer.dispose();
+  }
+});
+
 // Sharing belongs to the one test household, so only one run changes it.
 signedIn("a shared Daily shows others only what they may see and change", async ({ page, browser }, info) => {
   signedIn.skip(info.project.name !== "desktop", "sharing is household-wide");

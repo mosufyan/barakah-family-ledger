@@ -1,13 +1,13 @@
 /**
- * The console's known devices: a device that has fully signed in to the App console before keeps a
+ * The console's known devices: a device that has fully signed in to the Admin console before keeps a
  * random token in a cookie. All callers together share one limit on console sign-ins, which a
- * stranger can use up; a known device is not held back by it, so the App owner can still sign in.
+ * stranger can use up; a known device is not held back by it, so the Barakah admin can still sign in.
  * It skips nothing else: the limit for each address, the lock after wrong codes, the password and
  * the code stay. It has a small count of its own, so a stolen cookie is not a way to guess on and on.
  *
  * The same idea as lib/knownDevice.js for members, but apart from it: neither counts for the other.
  * The server keeps only the token's hash, for 90 days, and each sign-in swaps the token for a new
- * one. A new authenticator for the console, or a new App owner, ends every one of them.
+ * one. A new authenticator for the console, or a new Barakah admin, ends every one of them.
  */
 import { randomBytes } from "node:crypto";
 import { hashToken, newId } from "./auth.js";

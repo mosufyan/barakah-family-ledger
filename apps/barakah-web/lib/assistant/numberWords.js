@@ -618,6 +618,43 @@ export function bareNumbersSaid(text) {
   });
   return said;
 }
+/** Words that show Hindi or Urdu in English letters, where "bees" and "das" may be numbers. */
+const ROMAN_TALK = /(?<![\p{L}])(?:ka|ki|ke|kya|hai|hain|mein|kitn[aei]|kharch\w{0,2}|mer[aei]|hum|humne|maine|ko|aur|rupa?y\w{0,2}|liye|zyada|kaafi|kafi|theek|bas|sirf|kar|agar)(?![\p{L}])/iu;
+/** Not slips of a number, though one letter away. Places in a list and vague words say no amount. */
+const NO_SLIP = foldedSet("none seen print quarters fourth ninth tenth seventh eighth hundreds thousands millions billions sevens fours fives nines tens eights");
+/** Number words run together, or with what follows: "fiftyfive", "fiftydollars", "fiftyish". */
+const NUMBER_PART = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|fou?rty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|crore|grand)";
+const RUN_TOGETHER = new RegExp(`^${NUMBER_PART}(?:${NUMBER_PART}{1,6}(?:ish)?|ish|dollars?|bucks|rupees?|quid|pounds?|euros?|rs)$`);
+/**
+ * Every number left in letters, for whoever has to hide them all: where each run of number words starts and ends, the
+ * first and last word, the words beside it, and `value`, null when it could be more than one number.
+ * `slips` are words that look like a misspelled number.
+ */
+export function numbersInLetters(text) {
+  const pieces = piecesOf(text), roman = ROMAN_TALK.test(text), runs = [], slips = [];
+  const word = (piece) => (piece?.number && piece.number.kind !== "digits" && (roman || !piece.number.weak) ? piece.number : null);
+  const beside = (i) => pieces[i] && pieces[i - 1] && GAP.test(text.slice(pieces[i - 1].end, pieces[i].start));
+  const linking = ["and", "point", "article"];
+  for (let i = 0; i < pieces.length; i += 1) {
+    const { key } = pieces[i];
+    if (!word(pieces[i])) {
+      if (/^[a-z]+$/.test(key) && !pieces[i].number && !NO_SLIP.has(key) && (almostNumber(key, true) || RUN_TOGETHER.test(key))) slips.push({ start: pieces[i].start, end: pieces[i].end });
+      continue;
+    }
+    if (linking.includes(pieces[i].number.kind)) continue;
+    let to = i + 1;
+    while (beside(to) && word(pieces[to])) to += 1;
+    while (linking.includes(pieces[to - 1].number.kind)) to -= 1;
+    const from = pieces[i - 1]?.number?.kind === "article" && beside(i) ? i - 1 : i, run = pieces.slice(i, to);
+    runs.push({
+      start: pieces[from].start, end: run.at(-1).end, count: run.length, first: run[0].number, last: run.at(-1).number, key, before: pieces[from - 1]?.key || "", next: beside(to) ? pieces[to].key : "", article: from < i,
+      value: valueOf(run, true), tens: run.map((one) => one.number.value), scaled: run.some((one) => isScale(one.number)), notGrand: beside(to) && NOT_GRAND.has(pieces[to].key), given: GIVE_AFTER.has(pieces[from - 1]?.key),
+    });
+    i = to - 1;
+  }
+  return { runs, slips };
+}
+
 const RUPEES = /^(?:rup|रुप|रूप|रु|रू|روپ|రూ|ரூ|ರೂ)/u;
 /** Stands in a text for an amount that was not clear. */
 export const UNCLEAR = "00";

@@ -40,10 +40,13 @@ struct Problem: LocalizedError { let words: String; init(_ words: String) { self
 @MainActor final class LedgerStore {
     let core = LedgerCore()
     var saving = false, stale = false, updatedAt = "", ratesSeen = "", years: [String] = [], activeYear = "", year = "2026", revision = 0, saves = 0
+    var currentYear: String { years.filter { $0 <= "2026" }.max() ?? activeYear }
     func updateWidgets() {}
     func refresh() async { if let data = try? Server.call("api/ledger") { _ = try? take(data) } }
 S
   { echo "import Foundation"; sed -n '/^enum SafeJSON/,/^}/p' Barakah/Server.swift; } >"$work/SafeJSON.swift"
+  # LedgerCore reads the roles too. Only the words are needed here, not the pages that show them.
+  { echo "import Foundation"; sed -n '/^struct GoodToKnow: Decodable/,/^}/p' Barakah/RoleViews.swift | sed '/@MainActor static/d'; } >"$work/GoodToKnow.swift"
   # The real thing, not a copy: from taking a ledger to making a change ready to send.
   awk '/Takes a newer copy of the ledger/ {on=1} /func signOut\(\) async/ {on=0} on' Barakah/LedgerStore.swift
   echo "}"
@@ -111,7 +114,7 @@ S
 }
 S
 } > "$work/Saves.swift"
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
 "$work/saves"
 
 # Daily, the whole of its own code: turning sharing on after another device added something.
@@ -125,18 +128,40 @@ import Foundation
     func refresh() async {}
     func updateWidgets() {}
 }
+struct Problem: LocalizedError { let words: String; init(_ words: String) { self.words = words }; var errorDescription: String? { words } }
 enum Reminders { struct Kept { var bills: Bool? }; static func saved() -> Kept { Kept() } }
 
 @MainActor enum Server {
     struct Failure: LocalizedError { let status: Int; let message: String; let body: Data; var errorDescription: String? { message } }
     static var book = DailyBook.fresh(), version = 1, down = false
+    /// The website as it was before sharing person by person: no `people` or `everyone` in its answers, and neither is read.
+    static var old = false
+    /// Turned back to the older website between this phone's look and its request.
+    static var turnsOld = false
+    static var on = true, everyone = "null", listed = "[]", posts: [[String: Any]] = [], calls = 0, wait = 0.0
     static func answer() throws -> Data {
-        Data("{\"book\":\(String(decoding: try JSONEncoder().encode(book), as: UTF8.self)),\"updatedAt\":\"v\(version)\",\"sharing\":{\"on\":true,\"private\":[],\"log\":[]},\"others\":[],\"people\":[],\"me\":\"me\"}".utf8)
+        let sharing = "\"on\":\(on),\"private\":[],\"log\":[]" + (old ? "" : ",\"everyone\":\(everyone),\"people\":\(listed)")
+        return try answer(sharing)
+    }
+    static func answer(_ sharing: String) throws -> Data {
+        Data("{\"book\":\(String(decoding: try JSONEncoder().encode(book), as: UTF8.self)),\"updatedAt\":\"v\(version)\",\"sharing\":{\(sharing)},\"others\":[],\"people\":[],\"me\":\"me\"}".utf8)
     }
     static func call(_ path: String, method: String = "GET", json: String = "", query: [String: String] = [:]) async throws -> Data {
         guard path == "api/daily" else { throw URLError(.cannotFindHost) }
-        if method == "POST" { version += 1; return try answer() }
+        calls += 1
+        if method == "POST" {
+            if turnsOld { (old, turnsOld) = (true, false) }
+            let sent = try JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any]
+            posts.append(sent)
+            if old {
+                guard let turned = sent["on"] as? Bool else { throw Failure(status: 400, message: "Something went wrong sending that. Try again.", body: Data()) }
+                on = turned
+            }
+            version += 1; return try answer()
+        }
         if down { throw URLError(.notConnectedToInternet) }
+        if query["of"] != nil { return Data("{\"book\":\(String(decoding: try JSONEncoder().encode(DailyBook.fresh()), as: UTF8.self)),\"updatedAt\":\"o1\",\"of\":{\"id\":\"omar\",\"name\":\"Omar\",\"canEdit\":true},\"log\":[],\"people\":[],\"others\":[]}".utf8) }
+        if method == "PUT", wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         guard method == "PUT" else { return try answer() }
         struct Sent: Decodable { let book: DailyBook; let expectedUpdatedAt: String? }
         let sent = try JSONDecoder().decode(Sent.self, from: Data(json.utf8))
@@ -163,9 +188,101 @@ enum Reminders { struct Kept { var bills: Bool? }; static func saved() -> Kept {
             try await store.change { $0.wallets.append(here) }
             if Server.book.wallets.map(\.name).sorted() != ["First", "Phone", "Website"] { failed += 1; print("✗ sharing Daily \(down ? "with the newer book not loaded " : "")lost a change: \(Server.book.wallets.map(\.name))") }
         }
-        print("Daily sharing: \(2 - failed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1)
+        var passed = 2 - failed
+        func check(_ ok: Bool, _ words: String) { if ok { passed += 1 } else { failed += 1; print("✗ \(words)") } }
+        func start(old: Bool, on: Bool = true) async -> DailyStore {
+            (Server.old, Server.turnsOld, Server.on, Server.everyone, Server.listed, Server.posts) = (old, false, on, "null", "[]", [])
+            Server.book = .fresh(); Server.book.wallets = [try! wallet("First")]; Server.version += 1
+            let store = DailyStore(); await store.refresh(); return store
+        }
+        /// The words it stops with, and that nothing at all went out.
+        func refused(_ store: DailyStore, on: Bool, _ who: DailyStore.Who, _ words: String) async {
+            let before = Server.calls
+            do { try await store.share(on: on, hidden: [], who: who); check(false, "\(words): not refused") }
+            catch { check(error.localizedDescription == DailyStore.needsNewest, "\(words): \(error.localizedDescription)") }
+            check(Server.calls == before && Server.posts.isEmpty, "\(words): something was sent")
+        }
+
+        // The website that is live before this one.
+        var store = await start(old: true)
+        check(store.sharing.isOld && store.sharing.everyone == .init(edit: true) && store.seenBy == "Everyone", "an older website that shares means everyone")
+        await refused(store, on: true, .init(people: [.init(id: "omar")]), "one person to view")
+        await refused(store, on: true, .init(people: [.init(id: "omar", edit: true)]), "one person to edit")
+        await refused(store, on: true, .init(everyone: .init(edit: false)), "everyone to view")
+        await refused(store, on: true, .init(everyone: nil, people: []), "on for nobody named")
+        try await store.share(on: true, hidden: [], who: .init(everyone: .init(edit: true)))
+        check(Server.posts.count == 1 && Server.on, "everyone, view and edit is sent")
+        try await store.share(on: false, hidden: [], who: .init())
+        check(Server.posts.last?["on"] as? Bool == false && !store.sharing.on && store.seenBy == "Only you", "turning it off is sent")
+        for on in [true, false] {
+            store = await start(old: true)
+            Server.on = on // changed on another device since
+            try await store.share(on: true, hidden: ["First"])
+            check(Server.posts.last?["on"] as? Bool == on && Server.on == on, "a private wallet leaves sharing \(on ? "on" : "off")")
+        }
+        store = await start(old: true, on: false)
+        check(store.seenBy == "Only you", "off is off on an older website")
+        await refused(store, on: true, .init(people: [.init(id: "omar")]), "one person, from off")
+
+        // Nothing loaded yet: nothing is sent.
+        let early = DailyStore(), calls = Server.calls
+        do { try await early.share(on: false, hidden: [], who: .init()); check(false, "sharing before loading is refused") } catch { check(Server.calls == calls, "nothing goes out before loading") }
+
+        // The newest website.
+        store = await start(old: false)
+        Server.listed = #"[{"id":"omar","edit":false}]"#
+        try await store.share(on: true, hidden: [], who: .init(people: [.init(id: "omar")]))
+        check(!store.sharing.isOld && (Server.posts.last?["people"] as? [Any])?.count == 1, "one person is sent to the newest website")
+        try await store.share(on: true, hidden: ["First"])
+        check(Server.posts.last?["on"] == nil, "a private wallet leaves sharing alone there")
+        // Put back to the older one in between: closed again.
+        store = await start(old: false, on: false); Server.turnsOld = true
+        do { try await store.share(on: true, hidden: [], who: .init(people: [.init(id: "omar")])); check(false, "an older answer is told") } catch {}
+        check(!Server.on && Server.posts.last?["on"] as? Bool == false, "and nobody is left with access")
+
+        // Two quick changes, then someone else's Daily at once.
+        store = await start(old: false); Server.wait = 0.2
+        for name in ["Tea", "Milk"] { let one = try wallet(name); try store.changeNow { $0.put(one) } }
+        await store.visit(.init(id: "omar", name: "Omar"))
+        check(Server.book.wallets.map(\.name).sorted() == ["First", "Milk", "Tea"], "both quick changes are saved before a switch: \(Server.book.wallets.map(\.name))")
+        check(store.whose?.id == "omar" && store.unsaved == nil, "and the other Daily opens")
+        // No answer: it says so, never drops the change without a word.
+        Server.wait = 0; await store.goHome(); DailyStore.patience = 0.2; Server.wait = 1
+        let slow = try wallet("Slow"); try store.changeNow { $0.put(slow) }
+        await store.goHome()
+        await store.visit(.init(id: "omar", name: "Omar"))
+        check(store.unsaved?.contains("may not be saved") == true, "a change that could not be saved is told")
+
+        // Someone else's Daily that cannot open leaves a way back to one's own ("My Daily" on that page).
+        Server.wait = 0; DailyStore.patience = 10; store = await start(old: false); Server.down = true
+        await store.visit(.init(id: "omar", name: "Omar"))
+        if case .failed = store.phase { check(!store.isOwn, "it stays on theirs, so the page can offer My Daily") } else { check(false, "a Daily that cannot open says so") }
+        Server.down = false; await store.visit(nil)
+        check(store.isOwn && store.phase == .ready && store.book.wallets.map(\.name) == ["First"], "My Daily opens one's own again")
+
+        // The household, the admin's access and roles, as the older website answers.
+        let home = try JSONDecoder().decode(Household.self, from: Data(#"{"name":"Home","paused":"","grant":{"until":"2999-01-01T00:00:00.000Z"}}"#.utf8))
+        check(!home.isNewest && home.shownHelp?.family?.on == true && home.shownHelp?.family?.can == "totals" && home.shownHelp?.asks.isEmpty == true, "the admin's access shows from the older grant")
+        let read = try JSONDecoder().decode(Household.GrantRead.self, from: Data(#"{"ok":true,"grant":null}"#.utf8))
+        check(read.help == nil && read.shown.family == nil, "no grant reads as closed")
+        let both = try JSONDecoder().decode(Household.GrantRead.self, from: Data(#"{"ok":true,"grant":{"until":"2999-01-01T00:00:00.000Z"},"help":{"family":null,"daily":{"can":"view","until":null},"asks":[]}}"#.utf8))
+        check(both.shown.family == nil && both.shown.daily?.on == true, "the newest website's own words win")
+        let core = LedgerCore(); _ = try core.load("{}")
+        let roles = core.goodToKnow()
+        check(roles.offered(newest: false).map(\.id).sorted() == ["editor", "viewer"], "Contributor is not offered on an older website")
+        check(roles.offered(newest: true).map(\.id) == roles.given, "every role is offered on the newest")
+        let invited = try JSONDecoder().decode(Said.self, from: Data(#"{"ok":true,"emailed":true,"invite":{"id":"1","email":"a@example.com","role":"viewer","name":"","expiresAt":"2999-01-01"}}"#.utf8))
+        check(invited.otherRole(than: "contributor")?.contains("a Viewer, not a Contributor") == true && invited.otherRole(than: "viewer") == nil, "another role than asked for is said")
+        let changed = try JSONDecoder().decode(Said.self, from: Data(#"{"ok":true,"action":"set-role","member":{"id":"1","email":"a@example.com","role":"editor"},"message":"Done"}"#.utf8))
+        check(changed.otherRole(than: "editor") == nil && changed.otherRole(than: "contributor") != nil, "and for a person already here")
+        print("Daily sharing: \(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1)
     }
 }
 S
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/SafeJSON.swift" Barakah/Daily/DailyStore.swift Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
+# The real answers' shapes, cut from the app.
+{ sed -n '/^    struct Household: Decodable/,/^    }/p' Barakah/LedgerStore.swift; sed -n '/^    struct Said: Decodable/,/^    }/p;/^    struct JoinLink: Identifiable/p' Barakah/PeopleView.swift; } | { echo "import Foundation"; cat; } >"$work/Shapes.swift"
+{ echo "import Foundation"; sed -n '/^struct GoodToKnow: Decodable/,/^}/p' Barakah/RoleViews.swift | sed '/@MainActor static/d'; } >"$work/GoodToKnow.swift"
+# A command has no notifications to plan.
+sed 's/^        reminding.async {/        if false {/' Barakah/Daily/DailyStore.swift >"$work/DailyStore.swift"
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/Shapes.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift "$work/SafeJSON.swift" "$work/DailyStore.swift" Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
 "$work/daily"

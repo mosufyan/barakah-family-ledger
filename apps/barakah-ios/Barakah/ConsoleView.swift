@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// One sign-in to the App console. It lasts 15 minutes, lives in memory only, and every call the
+/// One sign-in to the Admin console. It lasts 15 minutes, lives in memory only, and every call the
 /// console makes goes through here, so an ended sign-in closes every page at once.
 @MainActor
 final class ConsoleSession: ObservableObject {
@@ -111,7 +111,7 @@ final class ConsoleSession: ObservableObject {
     }
 }
 
-/// The App owner's console: every household's facts, never its money unless its owner allows it for
+/// The Barakah admin's console: every household's facts, never its money unless its owner allows it for
 /// a while. The sign-in ends as soon as the app leaves the screen.
 struct ConsoleView: View {
     @StateObject private var session = ConsoleSession()
@@ -174,7 +174,7 @@ struct ConsoleView: View {
         if lock.enabled { return reveal() }
         asking = true
         Task {
-            if await !lock.approve("Open the App console") { session.signOut("The console signed you out.") }
+            if await !lock.approve("Open the Admin console") { session.signOut("The console signed you out.") }
             asking = false
             reveal()
         }
@@ -230,7 +230,7 @@ private struct ConsoleGate: View {
             .listRowBackground(Color("CardFill"))
         }
         .scrollDismissesKeyboard(.interactively)
-        .page("App console")
+        .page("Admin console")
         .bar(AppOwnerLook.night)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
         .reports(run)
@@ -262,6 +262,8 @@ struct ConsoleHousehold: Decodable, Identifiable, Hashable {
     let storageBytes, signInsLast7, failedSignInsLast14: Int
     let recoveryKey: Bool
     let grant: Until?
+    /// Everything this household lets the Barakah admin see or change now.
+    var access: [ConsoleAccess.Grant]?
     let handover: Due?
     var paused: Bool { status == "paused" }
 
@@ -321,7 +323,7 @@ private struct ConsoleHome: View {
                 .listRowBackground(Color("CardFill"))
             }
         }
-        .page("App console")
+        .page("Admin console")
         .bar(AppOwnerLook.night)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
         .consoleLoading(ready: totals != nil, trouble) { await load() }
@@ -343,7 +345,7 @@ private struct ConsoleHome: View {
                     .font(.footnote).foregroundStyle(Color.soft)
                 HStack(spacing: 6) {
                     ConsolePill(words: home.paused ? "Paused" : "Active", tone: home.paused ? .stop : .good)
-                    if home.grant != nil { ConsolePill(words: "Help on", tone: .note) }
+                    if home.grant != nil || home.access?.isEmpty == false { ConsolePill(words: "Help on", tone: .note) }
                     if home.handover != nil { ConsolePill(words: "Handover", tone: .note) }
                 }
             }

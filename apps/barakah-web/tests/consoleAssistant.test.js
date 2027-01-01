@@ -39,7 +39,7 @@ beforeAll(async () => {
   app = (await createAppSession()).cookie.split(";")[0];
 }, 120_000);
 
-describe("the App owner's assistant", () => {
+describe("the Barakah admin's assistant", () => {
   it("knows the money of a household only while it has a grant", async () => {
     const text = await consoleContext();
     expect(text).toContain("Made-up Rivera");

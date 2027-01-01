@@ -158,6 +158,88 @@ describe("a private wallet", () => {
   });
 });
 
+describe("what a private wallet leaves behind", () => {
+  const RING = /\bring\b|diamond|wedding|"AE"/i;
+  /** A private wallet in a country, category and group of its own. */
+  const secretBook = () => {
+    const b = book();
+    b.wallets = [wallet("bank", "Bank", { country: "US" }), wallet("rfund", "Ring for Sara", { currency: "AED", country: "AE" })];
+    b.groups.push({ id: "wed", name: "Wedding", color: "#3D7A9A", type: "expense" });
+    b.categories.push({ id: "engage", name: "Engagement ring", group: "wed", icon: "star.fill" }, { id: "flight", name: "Flights", group: "all", icon: "airplane" }, { id: "spare", name: "Not used yet", group: "all", icon: "tag.fill" });
+    b.entries = [entry("milk"), entry("dep", { wallet: "rfund", category: "engage", note: "Diamond deposit", amount: 4000 }), entry("fly", { wallet: "rfund", category: "flight" })];
+    b.bills = [];
+    b.budget.sections = [
+      { id: "s1", name: "Plan", fixed: false, country: "US", lines: [{ category: "food", amount: 5 }, { category: "engage", amount: 4000 }] },
+      { id: "s2", name: "There", fixed: false, country: "AE", lines: [{ category: "engage", amount: 4000 }] },
+    ];
+    b.settings = { ...b.settings, countries: ["US", "AE"], wallet: "bank" };
+    return b;
+  };
+  const start = async () => {
+    await save("sara", secretBook(), (await load("sara")).updatedAt);
+    await share("sara", true, ["rfund"]);
+  };
+
+  it("is not in the household's list of changes after the wallet is deleted and sharing is saved again", async () => {
+    await start();
+    const mine = await load("sara");
+    await save("sara", edit(mine, (b) => (b.entries.find((x) => x.id === "dep").amount = 4100)), mine.updatedAt);
+    await save("sara", edit(await load("sara"), (b) => {
+      b.wallets = b.wallets.filter((w) => w.id !== "rfund");
+      b.entries = b.entries.filter((x) => x.wallet !== "rfund");
+    }), (await load("sara")).updatedAt);
+    // The iPhone sends only wallets that are still there.
+    await share("sara", true, []);
+    const seen = await load("omar", "sara");
+    expect(JSON.stringify(seen.log)).not.toMatch(RING);
+    expect(seen.log.length).toBeGreaterThan(0);
+    await share("sara", false, []);
+    await share("sara", true, []);
+    expect(JSON.stringify((await load("noor", "sara")).log)).not.toMatch(RING);
+    // Its own person still sees all of it.
+    expect(JSON.stringify((await load("sara")).sharing.log)).toMatch(/Ring for Sara/);
+  });
+
+  it("shows a wallet that its person makes public again while it is there", async () => {
+    await start();
+    await share("sara", true, []);
+    expect((await load("omar", "sara")).book.wallets).toHaveLength(2);
+    expect((await load("sara")).sharing.private).toEqual([]);
+  });
+
+  it("does not show a country, category, group or limit that only it uses", async () => {
+    await start();
+    const { book: seen } = await load("omar", "sara");
+    expect(JSON.stringify(seen)).not.toMatch(RING);
+    expect(seen.settings.countries).toEqual(["US"]);
+    expect(seen.budget.sections).toEqual([{ id: "s1", name: "Plan", fixed: false, country: "US", lines: [{ category: "food", amount: 5 }] }]);
+    // Everyday categories say nothing about anyone, and one not used at all is no secret.
+    expect(seen.categories.map((c) => c.id).filter((id) => id !== "transfer")).toEqual(["food", "flight", "spare"]);
+  });
+
+  it("keeps a category that others can see used, and everything of its person's own", async () => {
+    await start();
+    await save("sara", edit(await load("sara"), (b) => b.entries.push(entry("cake", { category: "engage" }))), (await load("sara")).updatedAt);
+    const seen = await load("omar", "sara");
+    expect(seen.book.categories.map((c) => c.id)).toContain("engage");
+    const saved = await save("omar", edit(seen, (b) => b.entries.push(entry("tea"))), seen.updatedAt, "sara");
+    expect(saved.status).toBe(200);
+    const mine = (await load("sara")).book;
+    expect(mine.categories.map((c) => c.id)).toEqual(expect.arrayContaining(["food", "engage", "flight", "spare"]));
+    expect(mine.budget.sections).toHaveLength(2);
+    expect(mine.settings.countries).toEqual(["US", "AE"]);
+  });
+
+  it("cannot be found by guessing a hidden category", async () => {
+    await start();
+    const seen = await load("omar", "sara");
+    const tried = async (category) => save("omar", edit(seen, (b) => b.entries.push(entry("x", { category }))), seen.updatedAt, "sara");
+    const [real, made] = [await tried("engage"), await tried("no-such")];
+    expect([real.status, real.error]).toEqual([made.status, made.error]);
+    expect(real.status).toBe(400);
+  });
+});
+
 describe("what each role may do", () => {
   it("lets a viewer only look", async () => {
     await share("sara", true);

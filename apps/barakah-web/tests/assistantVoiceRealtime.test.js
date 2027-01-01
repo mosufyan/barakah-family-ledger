@@ -69,7 +69,7 @@ describe("voiceRealtime lib", () => {
     expect(buildLedgerVoiceTools({ canWrite: false }).map((t) => t.name)).toEqual([
       "ledger_read",
     ]);
-    expect(buildLedgerVoiceInstructions("", { canWrite: false })).toMatch(/read-only/i);
+    expect(buildLedgerVoiceInstructions("", { canWrite: false })).toMatch(/look at Family but not change it/);
   });
 
   it("gateAssistantVoiceS2s requires enableVoiceS2s and Grok key", () => {

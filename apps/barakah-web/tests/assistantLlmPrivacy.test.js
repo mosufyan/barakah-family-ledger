@@ -1,14 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   cloakLedgerFactsForLlm,
   prepareOutboundLlmPayload,
   redactPiiForExternalLlm,
 } from "../lib/assistant/llmPrivacy.js";
-import { answerAssistantQuestion } from "../lib/assistant/ask.js";
-import {
-  DEFAULT_ASSISTANT_POLICY,
-  sanitizeAssistantPolicy,
-} from "../lib/assistant/policy.js";
 
 describe("llmPrivacy", () => {
   it("redacts emails, phones, and urls", () => {
@@ -120,82 +115,6 @@ describe("llmPrivacy", () => {
     const out = prepareOutboundLlmPayload({ userMessage: "Summarize 2026", grounded: "Year **2026**" });
     expect(out.userMessage).toContain("2026");
     expect(out.grounded).toContain("2026");
-  });
-});
-
-describe("answerAssistantQuestion privacy", () => {
-  const ledger = {
-    activeYear: "2026",
-    years: {
-      "2026": {
-        id: "2026",
-        items: [],
-        income: [],
-        usaItems: [],
-        usaIncome: [{ amount: 4000, category: "salary", label: "US" }],
-        indiaInvestItems: [],
-        usaInvestItems: [],
-        summary: { fxRate: 88 },
-      },
-    },
-  };
-
-  it("does not call Grok for social chitchat", async () => {
-    const grok = vi.fn().mockResolvedValue("should not run");
-    const { answer, usedLlm } = await answerAssistantQuestion({
-      message: "hi there",
-      ledger,
-      members: [],
-      policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }),
-      grok,
-      grokApiKey: "test-key",
-    });
-    expect(grok).not.toHaveBeenCalled();
-    expect(usedLlm).toBe(false);
-    expect(answer).toMatch(/happy to help/i);
-  });
-
-  it("sends cloaked grounded context to Grok and restores amounts", async () => {
-    const grok = vi.fn(async ({ grounded }) => {
-      expect(grounded).toMatch(/⟦L\d+⟧/);
-      expect(grounded).not.toMatch(/\$4,000|4000/);
-      return grounded.replace("snapshot", "overview");
-    });
-    const { answer, usedLlm } = await answerAssistantQuestion({
-      message: "Summarize this year",
-      ledger,
-      members: [],
-      policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }),
-      grok,
-      grokApiKey: "test-key",
-    });
-    expect(usedLlm).toBe(true);
-    expect(grok).toHaveBeenCalled();
-    expect(answer).toMatch(/overview/i);
-    expect(answer).toMatch(/\$|Income/i);
-    expect(answer).not.toMatch(/⟦L\d+⟧/);
-  });
-
-  it("does not send member names to Grok and restores them in the answer", async () => {
-    const grok = vi.fn(async ({ grounded, userMessage }) => {
-      expect(`${grounded}\n${userMessage}`).not.toMatch(/Ayesha|Yusuf/);
-      return grounded;
-    });
-    const { answer, usedLlm } = await answerAssistantQuestion({
-      message: "Who has access? Is Ayesha an editor?",
-      ledger,
-      members: [
-        { id: "m1", name: "Yusuf", role: "owner" },
-        { id: "m2", name: "Ayesha", role: "editor" },
-      ],
-      policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }),
-      grok,
-      grokApiKey: "test-key",
-    });
-    expect(grok).toHaveBeenCalled();
-    expect(usedLlm).toBe(true);
-    expect(answer).toContain("Yusuf");
-    expect(answer).toContain("Ayesha");
   });
 });
 

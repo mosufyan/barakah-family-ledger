@@ -75,7 +75,7 @@ struct EverythingForm: View {
                         }
                         .pickerStyle(.inline)
                         .labelsHidden()
-                    } header: { Text("Kind of file").foregroundStyle(Color.soft) } footer: { Quiet { Text("Every year and your own Daily, in one file.") } }
+                    } header: { Text("Kind of file").foregroundStyle(Color.soft) } footer: { Quiet { Text("Every year and your own Daily, in one file. Receipt photos are not in it: they stay with your account.") } }
                     if kind != .excel {
                         Section {
                             SecureField("Password for this file", text: $password).textContentType(.newPassword)
@@ -187,7 +187,7 @@ struct ExcelImportForm: View {
                             } header: { Text("Your Daily").foregroundStyle(Color.soft) } footer: { Quiet {
                                 switch way {
                                 case .keep: Text("\(plural(daily.entries.count, "transaction")) in the file.")
-                                case .add: Text("Ones already here are skipped. You can remove this import later in Daily.")
+                                case .add: Text("Ones already here are skipped, and wallets already here stay as they are. You can remove this import later in Daily.")
                                 case .replace: Text("What is in your Daily now is lost.")
                                 }
                             } }
@@ -263,13 +263,16 @@ struct ExcelImportForm: View {
                     let have = Set(mine.entries.map(\.id))
                     var fresh = daily
                     fresh.entries = daily.entries.filter { !have.contains($0.id) }
-                    if fresh.entries.isEmpty { said.append("Daily already had every transaction") } else {
+                    if fresh.entries.isEmpty, !wipe || fresh.wallets.isEmpty { said.append("Daily already had every transaction") } else {
                         var table = try DailyImport(try store.core.dailyTable(fresh))
+                        // Ones left out of the rows are in the file all the same, so they are never taken out.
+                        let (keep, rates) = (daily.entries.map(\.id), DailyStore.shared.sums.rates)
                         table.name = file.name
                         table.replace = wipe
                         var added = 0
                         try await DailyStore.shared.change { book in
-                            let result = table.into(book)
+                            let result = table.into(book, rates: rates, keep: keep)
+                            guard result.full.isEmpty else { throw Problem(result.full) }
                             added = result.added
                             book = result.book
                         }

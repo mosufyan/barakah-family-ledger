@@ -13,7 +13,7 @@ export default defineConfig({
     // Keep API + migrations out of the static client bundle; host runs them as functions.
     rollupOptions: {
       external: [],
-      // The App owner's console is its own page, with its own strict policy.
+      // The Barakah admin's console is its own page, with its own strict policy.
       // The iPhone app opens passkey-app.html for a passkey (src/passkeys/appRequest.js).
       input: { main: "index.html", console: "console.html", passkeyApp: "passkey-app.html" },
     },

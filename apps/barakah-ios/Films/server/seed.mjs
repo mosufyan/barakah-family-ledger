@@ -6,6 +6,16 @@ import { codeFor } from "../../../barakah-web/tests/helpers/totp.js";
 
 const BASE = `http://127.0.0.1:${Number(process.env.FILM_PORT)}`;
 const mail = () => { try { return readFileSync(process.env.FILM_MAIL, "utf8").replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); } catch { return ""; } };
+/* The books below are written for 2026. In a later month they move on by whole months, so the newest one is always
+ * the month it is now and every film still has something in it. */
+// This Mac's own day, as the app in the simulator has it: on New Year's Eve the world clock can be a year ahead.
+const NOW = new Date().toLocaleDateString("en-CA");
+const LAST = Math.max(2026, Number(NOW.slice(0, 4))), ON = Math.max(0, (Number(NOW.slice(0, 4)) - 2026) * 12 + Number(NOW.slice(5, 7)) - 12);
+const later = (date) => {
+  if (!ON || !date) return date;
+  const [y, m, d] = date.split("-").map(Number), at = y * 12 + m - 1 + ON, year = Math.floor(at / 12), month = (at % 12) + 1;
+  return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(year, month, 0)).getUTCDate())).padStart(2, "0")}`;
+};
 const TODAY = new Date().toISOString().slice(0, 10) > "2026-12-28" ? "2026-12-28" : new Date().toISOString().slice(0, 10);
 
 export const OWNER = { name: "Amina Rahman", email: "amina@example.test", password: "made-up-family-only-1" };
@@ -29,7 +39,7 @@ function client() {
 /* ---------- The family's years (Family) ---------- */
 const row = (id, label, amount, category, date = "") => ({ id, label, amount, category, date });
 /** What one dollar bought, set for each year. */
-const RATES = { 2024: 83.4, 2025: 86.9, 2026: 88.4 };
+const RATES = { [LAST - 2]: 83.4, [LAST - 1]: 86.9, [LAST]: 88.4 };
 function year(id, k) {
   const n = (v) => Math.round(v * k);
   return {
@@ -58,7 +68,7 @@ function year(id, k) {
     indiaFixed: [row(`${id}-f1`, "House maintenance", 4500, "fixed"), row(`${id}-f2`, "Property tax", 1500, "fixed"), row(`${id}-f3`, "Support for parents", 25000, "family")],
     usaFixed: [row(`${id}-g1`, "Rent", 2350, "rent"), row(`${id}-g2`, "Internet", 70, "internet"), row(`${id}-g3`, "Phone plan", 85, "phone"), row(`${id}-g4`, "Car insurance", 142, "insurance"), row(`${id}-g5`, "School fees", 640, "education"),
       // Two that last year had and this year does not yet, to be copied in a film.
-      ...(id === "2025" ? [row(`${id}-g6`, "Gardener", 60, "fixed"), row(`${id}-g7`, "Home warranty", 55, "insurance")] : [])],
+      ...(id === String(LAST - 1) ? [row(`${id}-g6`, "Gardener", 60, "fixed"), row(`${id}-g7`, "Home warranty", 55, "insurance")] : [])],
     monthlyInvestInr: 32500, monthlyInvestUsd: 1000,
     zakatAssets: [
       { id: `${id}-z1`, category: "cash", label: "Savings accounts", amount: n(18400), currency: "USD", country: "US" },
@@ -73,8 +83,8 @@ function year(id, k) {
   };
 }
 const LEDGER = {
-  activeYear: "2026", onboardingDone: true,
-  years: { 2024: year("2024", 0.82), 2025: year("2025", 0.91), 2026: year("2026", 1) },
+  activeYear: String(LAST), onboardingDone: true,
+  years: { [LAST - 2]: year(String(LAST - 2), 0.82), [LAST - 1]: year(String(LAST - 1), 0.91), [LAST]: year(String(LAST), 1) },
   audit: [],
 };
 
@@ -230,7 +240,9 @@ function makeBook() {
     const { bill: _, ...past } = x;
     E.push({ ...past, id: `past-${i}`, date: x.date.replace("2026", "2025"), amount: Math.max(1, Math.round(x.amount * (0.65 + ((i * 7) % 5) / 10))) });
   }
-  book.entries = E.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (ON) for (const x of E) x.date = later(x.date);
+  if (ON) for (const x of B) Object.assign(x, { start: later(x.start), next: later(x.next) });
+  book.entries = E.filter((x) => x.date <= (ON ? NOW : TODAY)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   book.bills = B;
 
   // A plan for each country.
@@ -279,7 +291,7 @@ if (process.env.FILM_START_FILE) {
 await con("POST", "/api/console/logout", {});
 
 const book = makeBook();
-const saved = await owner("PUT", "/api/daily", { expectedUpdatedAt: null, book, today: TODAY });
+const saved = await owner("PUT", "/api/daily", { expectedUpdatedAt: null, book, today: ON ? NOW : TODAY });
 console.log("daily saved", book.entries.length, "entries", saved.barakah ? "(Family updated)" : "");
 
 // Receipts: small made-up pictures drawn here.
@@ -308,6 +320,10 @@ for (const [who, role] of [[EDITOR, "editor"], [VIEWER, "viewer"]]) {
   await them("POST", "/api/auth/register", { inviteToken: token, password: who.password, name: who.name, email: who.email });
   people[role] = them;
 }
+// Yusuf lets everyone look at his Daily. It has no transactions, so Family's figures stay as they are.
+const his = { ...freshBook(), wallets: [{ id: "his", name: "Yusuf's Checking", kind: "spending", icon: "building.columns.fill", color: "#3D7A9A", currency: "USD", country: "US", opening: 1240, inNetWorth: true, archived: false }] };
+await people.editor("PUT", "/api/daily", { expectedUpdatedAt: null, book: his, today: ON ? NOW : TODAY });
+await people.editor("POST", "/api/daily", { on: true, private: [], everyone: { edit: false } });
 // One invite still waiting.
 await owner("POST", "/api/invites", { email: "khadija@example.test", role: "viewer", name: "Khadija Rahman" });
 
@@ -316,6 +332,6 @@ await people.editor("POST", "/api/assistant/live/escalate", { message: "Can you 
 await client()("POST", "/api/auth/login", { email: OWNER.email, password: "not-the-password" }).catch(() => {});
 
 const ledger = await owner("GET", "/api/ledger");
-const y = ledger.ledger.years["2026"];
-console.log("2026:", Object.fromEntries(Object.entries(y).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])));
+const y = ledger.ledger.years[LAST];
+console.log(`${LAST}:`, Object.fromEntries(Object.entries(y).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])));
 console.log("done");

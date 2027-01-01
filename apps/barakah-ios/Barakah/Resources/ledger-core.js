@@ -401,7 +401,7 @@ WST|Samoan Tala|WST_|2|2.835|WS
 XAF|Central African CFA Franc|XAF_|0|614|CM
 XCD|East Caribbean Dollar|EC$|2|2.7|AG
 XCG|Caribbean guilder|Cg.|2|1.79|CW
-XOF|West African CFA Franc|F_CFA|0|614|SN
+XOF|West African CFA Franc|F_CFA_|0|614|SN
 XPF|CFP Franc|XPF_|0|111.7|PF
 YER|Yemeni Rial|YER_|0|236.9|YE
 ZAR|South African Rand|ZAR_|2|17.75|ZA
@@ -409,12 +409,48 @@ ZMW|Zambian Kwacha|ZMW_|2|22.06|ZM
 ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   var rows = (text2) => text2.trim().split("\n").map((line) => line.split("|"));
   var COUNTRIES = new Map(rows(COUNTRY_LINES).map(([code2, name, currency, short2]) => [code2, { code: code2, name, currency, short: short2 || name }]));
-  var MONEY = new Map(rows(MONEY_LINES).map(([code2, name, symbol, digits, about, home]) => [code2, { code: code2, name, symbol: symbol.replace("_", " "), digits: Number(digits), about: Number(about), home }]));
+  var MONEY = new Map(rows(MONEY_LINES).map(([code2, name, symbol, digits, about, home]) => [code2, { code: code2, name, symbol: symbol.replaceAll("_", " "), digits: Number(digits), about: Number(about), home }]));
   var countryName = (code2) => COUNTRIES.get(code2)?.short ?? code2;
   var currencyOf = (code2) => COUNTRIES.get(code2)?.currency ?? "USD";
   var homeOf = (currency) => MONEY.get(currency)?.home ?? "US";
   var digitsOf = (currency) => MONEY.get(currency)?.digits ?? 2;
   var flagOf = (code2) => String.fromCodePoint(...[...String(code2)].map((letter) => 127397 + letter.charCodeAt(0)));
+
+  // src/limits.js
+  var LIMITS = {
+    /** People in one household, with open invites. */
+    people: 100,
+    /** Countries one household's Family can have. */
+    countries: 12,
+    /** In one person's Daily. */
+    transactions: 2e4,
+    wallets: 200,
+    categories: 500,
+    repeats: 300,
+    /** Receipt photos and PDFs. */
+    receiptsEach: 5,
+    receiptsPerson: 300,
+    receiptsHousehold: 3e3,
+    receiptBytes: 14e5,
+    /** Lines in one of Family's lists for one year: one for each person, month and category. */
+    familyLines: 6e4,
+    /** The size of a save, as text. A full Daily of 20,000 transactions is under 4 MB. */
+    dailyBytes: 6e6,
+    familyBytes: 24e6
+  };
+  var many = (n) => n.toLocaleString("en-US");
+  var LIMIT_LINES = [
+    { icon: "🧑‍🤝‍🧑", symbol: "person.2.fill", color: "#3D7A9A", title: `${many(LIMITS.people)} people`, detail: "in one household" },
+    { icon: "🌍", symbol: "globe", color: "#2FB79A", title: `${LIMITS.countries} countries`, detail: "in one household" },
+    { icon: "🧾", symbol: "list.bullet.rectangle.fill", color: "#DDA033", title: `${many(LIMITS.transactions)} transactions`, detail: "in each person's Daily" },
+    { icon: "👛", symbol: "creditcard.fill", color: "#8C6BB8", title: `${LIMITS.wallets} wallets`, detail: "in each person's Daily" },
+    { icon: "📸", symbol: "paperclip", color: "#E0664C", title: `${LIMITS.receiptsPerson} receipts`, detail: `for each person, ${LIMITS.receiptsEach} on one transaction` }
+  ];
+  var RULE_LINES = [
+    { icon: "🔒", symbol: "lock.fill", color: "#5B63A8", title: "Your Daily is yours", detail: "Nobody else sees it until you share it." },
+    { icon: "👑", symbol: "crown.fill", color: "#A97418", title: "One household owner", detail: "Only they invite people, change roles and set exchange rates." },
+    { icon: "📤", symbol: "square.and.arrow.up", color: "#E0664C", title: "If you are taken out", detail: "Your own Daily and its receipts are deleted for good, so export them first." }
+  ];
 
   // src/homes.js
   var LIST_TYPES = ["expense", "income", "invest", "fixed"];
@@ -424,7 +460,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   };
   var KINDS = new Map(Object.entries(FIRST).flatMap(([country, lists]) => LIST_TYPES.map((type) => [lists[type][0], { country, type }])));
   var HOMES = Object.keys(FIRST);
-  var MOST_HOMES = 12;
+  var MOST_HOMES = LIMITS.countries;
   var isFirst = (country) => Object.hasOwn(FIRST, country);
   var isHome = (country) => COUNTRIES.has(country);
   var homeName = (country) => isFirst(country) ? FIRST[country].name : countryName(country);
@@ -489,6 +525,14 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const found = [...HOMES, ...Object.values(state2?.years || {}).flatMap(moreIn)].filter((code2) => yearsWith(state2, code2).length);
     return [.../* @__PURE__ */ new Set([...chosen.length ? chosen : HOMES, ...found])];
   }
+  function placesOf(state2) {
+    const all = homesOf(state2);
+    const [usa, india] = [all.includes("US"), all.includes("IN")];
+    return { usa, india, both: usa && india, more: all.filter((x) => !isFirst(x)) };
+  }
+  var knownRate = (year, country) => currencyOf(country) === "USD" || Number(year?.rates?.[currencyOf(country)]) > 0 || moreIn(year).includes(country) ? rateFor(year, country) : null;
+  var fourDecimals = (rate) => String(Number(rate.toFixed(4)));
+  var ratesSaid = (state2, year, words2 = fourDecimals) => (placesOf(state2).both ? ["INR"] : currenciesOf(state2).filter((code2) => code2 === "INR" || homesOf(state2).some((x) => code2 !== "USD" && currencyOf(x) === code2 && knownRate(year, x)))).map((code2) => `${MONEY.get(code2).symbol}${words2(rateIn(year, code2))} for $1`);
   var currenciesOf = (state2) => {
     const all = [...new Set(homesOf(state2).map(currencyOf))];
     return all.includes("USD") ? all : [...all, "USD"];
@@ -628,6 +672,762 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   };
   var ICONS = Object.keys(PATHS).slice(0, Object.keys(PATHS).indexOf("person.2.fill"));
   var iconPath = (name) => PATHS[name] || PATHS["tag.fill"];
+
+  // src/calc.js
+  var sum = (items = []) => items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  var signed = (symbol, n, locale, digits = 2) => {
+    const one = 10 ** digits;
+    const value = Math.round(Number(n || 0) * one) / one || 0;
+    const body = Math.abs(value).toLocaleString(locale, {
+      minimumFractionDigits: value % 1 ? digits : 0,
+      maximumFractionDigits: digits
+    });
+    return `${value < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}`;
+  };
+  var inr = (n) => signed("₹", n, "en-IN");
+  var usd = (n) => signed("$", n, "en-US");
+  function moneyIn(currency) {
+    if (currency === "INR") return inr;
+    const { symbol = "$" } = MONEY.get(currency) || {};
+    return (n) => signed(symbol, n, "en-US", digitsOf(currency));
+  }
+  function showIn(currency, year) {
+    const money = moneyIn(currency);
+    const rate = rateIn(year, currency);
+    const value = (amountUsd) => (Number(amountUsd) || 0) * rate;
+    return {
+      value,
+      usd: (amountUsd) => money(value(amountUsd)),
+      /** An amount written in a country's own money. */
+      from: (country, amount) => currencyOf(country) === currency ? money(Number(amount) || 0) : money((Number(amount) || 0) / rateFor(year, country) * rate),
+      /** The same, in whole units, for totals and cards. */
+      whole: (country, amount) => money(Math.round(currencyOf(country) === currency ? Number(amount) || 0 : (Number(amount) || 0) / rateFor(year, country) * rate))
+    };
+  }
+  var pct = (part, whole2) => !whole2 ? "0%" : (part / whole2 * 100).toFixed(1) + "%";
+  var num = (v) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  };
+  function deriveSavings({
+    indiaExpensesUsd = 0,
+    indiaIncomeUsd = 0,
+    usaExpensesUsd = 0,
+    usaIncomeUsd = 0,
+    indiaInvestUsd = 0,
+    usaInvest = 0,
+    moreSaved = 0,
+    moreInvested = 0
+  } = {}) {
+    const totalSavings = Number(
+      (num(indiaIncomeUsd) - num(indiaExpensesUsd) + num(usaIncomeUsd) - num(usaExpensesUsd) + num(moreSaved)).toFixed(2)
+    );
+    const netSavingsExInvest = Number(
+      (totalSavings - num(indiaInvestUsd) - num(usaInvest) - num(moreInvested)).toFixed(2)
+    );
+    return { totalSavings, netSavingsExInvest };
+  }
+  function txnBalance(expenses, income) {
+    const exp = num(expenses);
+    const inc = num(income);
+    const signed2 = Number((exp - inc).toFixed(2));
+    if (signed2 > 0) {
+      return { kind: "expense", amount: signed2, expenses: exp, income: inc, signed: signed2 };
+    }
+    if (signed2 < 0) {
+      return {
+        kind: "income",
+        amount: Number((-signed2).toFixed(2)),
+        expenses: exp,
+        income: inc,
+        signed: signed2
+      };
+    }
+    return { kind: "balanced", amount: 0, expenses: exp, income: inc, signed: 0 };
+  }
+  var SADAQAH = /\bsada?[qk]h?ah?/;
+  var ZAKAT = /zaka+[th]/;
+  var FITRAH = /\bfith?rah?/;
+  var MOSQUE = /mosque|masjid/;
+  var CLEAR_GIVING = new RegExp(`${[SADAQAH, ZAKAT, FITRAH, MOSQUE].map((x) => x.source).join("|")}|donation|donate|^charity(?:,|$)`);
+  var GIVING_GROUP = /giving|gives|charit|donat|zakat|sada?q|religio|faith|islam|deen|mosque|masjid/i;
+  var ALL_GIVING = /\bgiving\b|charit|donation|zakat|\bsada?q/i;
+  function resolveGivingCategory(item) {
+    const cat = String(item?.category || "").toLowerCase().trim();
+    const label = String(item?.label || "").toLowerCase();
+    const group = String(item?.group || "");
+    if (cat === "zakat" || /^zakat($|-|_)/.test(cat)) return "zakat";
+    if (cat === "fitrah" || /^(fitrah|fitra|fithra)($|-|_)/.test(cat)) return "fitrah";
+    if (cat === "mosque" || /^(mosque|masjid|maask|mask)($|-|_)/.test(cat)) return "mosque";
+    if (cat === "sadaqah" || /^(sadaqah|sadaqa|sadqa)($|-|_)/.test(cat)) return "sadaqah";
+    if (cat === "donations" || /^(donation|donations|donate|charity)($|-|_)/.test(cat))
+      return "donations";
+    const inGiving = ALL_GIVING.test(group) && !/gift/i.test(group);
+    const own = cat.replace(/^custom-/, "").replaceAll("-", " ");
+    const weak = !cat || cat === "other" || CLEAR_GIVING.test(own) || /\bmask\b|maask|charity/.test(own);
+    if (!inGiving && (!weak || group && !GIVING_GROUP.test(group) && !CLEAR_GIVING.test(label))) return null;
+    if (ZAKAT.test(label)) return "zakat";
+    if (FITRAH.test(label)) return "fitrah";
+    if (/mosque|masjid|maask|\bmask\b/.test(label)) return "mosque";
+    if (SADAQAH.test(label)) return "sadaqah";
+    if (/donation|donate|charity|nonprofit|\bngo\b/.test(label)) return "donations";
+    return inGiving ? "donations" : null;
+  }
+  var GIVING = ["zakat", "sadaqah", "mosque", "fitrah", "donations"];
+  function moreHomes(year) {
+    return moreIn(year).map((country) => {
+      const rate = rateFor(year, country);
+      const [expense, income, invest] = ["expense", "income", "invest"].map((type) => sum(listFor(year, country, type)));
+      const [expenseUsd, incomeUsd] = [expense / rate, income / rate];
+      return {
+        country,
+        rate,
+        expense,
+        income,
+        invest,
+        expenseUsd,
+        incomeUsd,
+        investUsd: invest / rate,
+        savings: Number((Number(incomeUsd.toFixed(2)) - Number(expenseUsd.toFixed(2))).toFixed(2)),
+        txn: txnBalance(expense, income),
+        giving: Object.fromEntries(GIVING.map((id) => [id, sum(listFor(year, country, "expense").filter((x) => resolveGivingCategory(x) === id))]))
+      };
+    });
+  }
+  function yearMetrics(year) {
+    const indiaInr = sum(year.items);
+    const fx = Number(year.summary?.fxRate) || 1;
+    const indiaUsd = indiaInr / fx;
+    const incomeInr = sum(year.income);
+    const incomeUsd = incomeInr / fx;
+    const usaItemsUsd = sum(year.usaItems);
+    const usaIncomeFromLines = sum(year.usaIncome);
+    const indiaInvestInrFromLines = sum(year.indiaInvestItems);
+    const usaInvestFromLines = sum(year.usaInvestItems);
+    const usa = usaItemsUsd;
+    const usaIncomeUsd = usaIncomeFromLines;
+    const indiaInvestInr = indiaInvestInrFromLines;
+    const indiaInvestUsd = indiaInvestInr / fx;
+    const usaInvest = usaInvestFromLines;
+    const indiaUsdRounded = Number(indiaUsd.toFixed(2));
+    const indiaIncomeUsdRounded = Number(incomeUsd.toFixed(2));
+    const givingCat = (list, id) => sum((list || []).filter((i) => resolveGivingCategory(i) === id));
+    const zakatInr = givingCat(year.items, "zakat");
+    const sadaqahInr = givingCat(year.items, "sadaqah");
+    const mosqueInr = givingCat(year.items, "mosque");
+    const fitrahInr = givingCat(year.items, "fitrah");
+    const donationsInr = givingCat(year.items, "donations");
+    const zakatUsa = givingCat(year.usaItems, "zakat");
+    const sadaqahUsa = givingCat(year.usaItems, "sadaqah");
+    const mosqueUsa = givingCat(year.usaItems, "mosque");
+    const fitrahUsa = givingCat(year.usaItems, "fitrah");
+    const donationsUsa = givingCat(year.usaItems, "donations");
+    const more = moreHomes(year);
+    const also = (start, amount) => more.reduce((total2, home) => total2 + amount(home), start);
+    const given = (id, start) => also(start, (home) => home.giving[id] / home.rate);
+    const zakatUsd = given("zakat", zakatInr / fx + zakatUsa);
+    const sadaqahUsd = given("sadaqah", sadaqahInr / fx + sadaqahUsa);
+    const mosqueUsd = given("mosque", mosqueInr / fx + mosqueUsa);
+    const fitrahUsd = given("fitrah", fitrahInr / fx + fitrahUsa);
+    const donationsUsd = given("donations", donationsInr / fx + donationsUsa);
+    const spendPool = also(usa + indiaUsd, (home) => home.expenseUsd);
+    const incomePool = also(incomeUsd + usaIncomeUsd, (home) => home.incomeUsd);
+    const investPool = also(indiaInvestUsd + usaInvest, (home) => home.investUsd);
+    const { totalSavings, netSavingsExInvest } = deriveSavings({
+      indiaExpensesUsd: indiaUsdRounded,
+      indiaIncomeUsd: indiaIncomeUsdRounded,
+      usaExpensesUsd: usa,
+      usaIncomeUsd,
+      indiaInvestUsd,
+      usaInvest,
+      moreSaved: also(0, (home) => home.savings),
+      moreInvested: also(0, (home) => home.investUsd)
+    });
+    const indiaTxn = txnBalance(indiaInr, incomeInr);
+    const usaTxn = txnBalance(usa, usaIncomeUsd);
+    const indiaSavings = Number((indiaIncomeUsdRounded - indiaUsdRounded).toFixed(2));
+    const usaSavings = Number((usaIncomeUsd - usa).toFixed(2));
+    return {
+      indiaInr,
+      indiaUsd,
+      incomeInr,
+      incomeUsd,
+      usaItemsUsd,
+      usaIncomeUsd,
+      spendPool,
+      incomePool,
+      investPool,
+      more,
+      usa,
+      zakatUsd,
+      zakatInr,
+      zakatUsa,
+      sadaqahInr,
+      sadaqahUsa,
+      sadaqahUsd,
+      mosqueInr,
+      mosqueUsa,
+      mosqueUsd,
+      fitrahInr,
+      fitrahUsa,
+      fitrahUsd,
+      donationsInr,
+      donationsUsa,
+      donationsUsd,
+      givingUsd: zakatUsd + sadaqahUsd + mosqueUsd + fitrahUsd + donationsUsd,
+      savings: totalSavings,
+      usaSavings,
+      indiaSavings,
+      indiaInvestInr,
+      indiaInvestUsd,
+      usaInvest,
+      indiaTxn,
+      usaTxn,
+      fx,
+      net: netSavingsExInvest
+    };
+  }
+  function homeMetrics(m, country) {
+    if (country === "US") {
+      return { country, rate: 1, expense: m.usa, income: m.usaIncomeUsd, invest: m.usaInvest, expenseUsd: m.usa, incomeUsd: m.usaIncomeUsd, investUsd: m.usaInvest, savings: m.usaSavings, savedUsd: m.usaSavings, txn: m.usaTxn, giving: Object.fromEntries(GIVING.map((id) => [id, m[`${id}Usa`]])) };
+    }
+    if (country === "IN") {
+      return { country, rate: m.fx, expense: m.indiaInr, income: m.incomeInr, invest: m.indiaInvestInr, expenseUsd: m.indiaUsd, incomeUsd: m.incomeUsd, investUsd: m.indiaInvestUsd, savings: m.indiaSavings, savedUsd: (m.incomeInr - m.indiaInr) / (m.fx || 1), txn: m.indiaTxn, giving: Object.fromEntries(GIVING.map((id) => [id, m[`${id}Inr`]])) };
+    }
+    const home = m.more.find((x) => x.country === country);
+    if (home) return { ...home, savedUsd: (home.income - home.expense) / home.rate };
+    return { country, rate: 1, expense: 0, income: 0, invest: 0, expenseUsd: 0, incomeUsd: 0, investUsd: 0, savings: 0, savedUsd: 0, txn: txnBalance(0, 0), giving: Object.fromEntries(GIVING.map((id) => [id, 0])) };
+  }
+
+  // src/words.js
+  var plural = (n, one, many2 = `${one}s`) => `${Number(n).toLocaleString("en-US")} ${Number(n) === 1 ? one : many2}`;
+
+  // src/zakat.js
+  var ZAKAT_RATE = 0.025;
+  var ZAKAT_RATE_SOLAR = 0.02577;
+  var NISAB_STANDARDS = {
+    hanafi: { gold: 87.48, silver: 612.36, name: "Hanafi weights" },
+    rounded: { gold: 85, silver: 595, name: "Rounded weights" }
+  };
+  var nisabGrams = (rules) => NISAB_STANDARDS[rules?.standard === "rounded" ? "rounded" : "hanafi"];
+  var NISAB_GRAMS = { gold: NISAB_STANDARDS.hanafi.gold, silver: NISAB_STANDARDS.hanafi.silver };
+  var AFTER_TAX = /* @__PURE__ */ new Set(["401k", "ira", "pension", "nps"]);
+  var share = (value, most) => {
+    if (value === null || value === void 0 || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 && n <= most ? Math.round(n * 100) / 100 : null;
+  };
+  var zakatTax = (value) => share(value, 60);
+  var zakatPenalty = (value) => share(value, 50);
+  function normalizeZakatDue(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const calendar = raw.calendar === "gregorian" ? "gregorian" : raw.calendar === "islamic" ? "islamic" : "";
+    const month = Number(raw.month);
+    const day = Number(raw.day);
+    if (!calendar || !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1) return null;
+    if (day > (calendar === "islamic" ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])) return null;
+    return { calendar, month, day };
+  }
+  var ISLAMIC_MONTHS = ["Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhu al-Qadah", "Dhu al-Hijjah"];
+  var ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+  var utc = (iso) => {
+    const [, y, m, d] = ISO.exec(iso) || [];
+    return y ? new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))) : null;
+  };
+  var isoOf = (date) => date.toISOString().slice(0, 10);
+  var islamicParts = null;
+  function islamicDay(date) {
+    try {
+      islamicParts ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { timeZone: "UTC", year: "numeric", month: "numeric", day: "numeric" });
+      const parts = Object.fromEntries(islamicParts.formatToParts(date).map((p) => [p.type, p.value]));
+      const month = Number(parts.month);
+      const day = Number(parts.day);
+      const year = Number(String(parts.year || parts.relatedYear || "").replace(/\D/g, ""));
+      return month && day ? { year, month, day } : null;
+    } catch {
+      return null;
+    }
+  }
+  function nextZakatDue(due, today2) {
+    const rule = normalizeZakatDue(due);
+    const start = utc(today2);
+    if (!rule || !start) return null;
+    if (rule.calendar === "gregorian") {
+      for (const add of [0, 1, 2]) {
+        const year = start.getUTCFullYear() + add;
+        const last = new Date(Date.UTC(year, rule.month, 0)).getUTCDate();
+        const day = new Date(Date.UTC(year, rule.month - 1, Math.min(rule.day, last)));
+        if (day >= start) return { on: isoOf(day), islamic: null };
+      }
+      return null;
+    }
+    let candidate = null;
+    let passed = false;
+    for (let i = 0; i < 400; i++) {
+      const day = new Date(start.getTime() + i * 864e5);
+      const h = islamicDay(day);
+      if (!h) return null;
+      if (i === 0 && h.month === rule.month && h.day > rule.day) passed = true;
+      if (passed) {
+        if (h.month !== rule.month) passed = false;
+        continue;
+      }
+      if (h.month !== rule.month) {
+        if (candidate) return candidate;
+        continue;
+      }
+      candidate = { on: isoOf(day), islamic: { year: h.year, month: h.month, day: h.day } };
+      if (h.day >= rule.day) return candidate;
+    }
+    return candidate;
+  }
+  var islamicName = (h) => h ? `${h.day} ${ISLAMIC_MONTHS[h.month - 1]} ${h.year}` : "";
+  var ZAKAT_GROUPS = [
+    { id: "money", label: "Money" },
+    { id: "metal", label: "Gold and silver" },
+    { id: "invest", label: "Investments" },
+    { id: "retire", label: "Retirement" },
+    { id: "business", label: "Business" },
+    { id: "property", label: "Property" },
+    { id: "owed", label: "Owed to you" },
+    { id: "land", label: "Land and finds" },
+    { id: "debt", label: "What you owe" }
+  ];
+  var LONG_TERM = "Held for years: only the part the companies hold in cash, stock and money due counts, often about a quarter. Bought to sell soon: all of it counts.";
+  var ZAKAT_CATEGORIES = [
+    { id: "gold", group: "metal", label: "Gold", color: "#c4a35a", icon: "🪙", rule: "Bars, coins and anything kept as gold." },
+    { id: "silver", group: "metal", label: "Silver", color: "#6B7FA8", icon: "⚪", rule: "Bars, coins, cutlery and anything kept as silver." },
+    { id: "cash", group: "money", label: "Cash (savings account)", color: "#2f6b4f", icon: "💵", rule: "What is in your accounts on your zakat date. Leave out interest and give it away." },
+    { id: "stocks", group: "invest", longTerm: true, label: "Stocks", color: "#1f5f78", icon: "📈", rule: LONG_TERM },
+    { id: "mutual-funds", group: "invest", longTerm: true, label: "Mutual funds", color: "#2f6b4f", icon: "📊", rule: LONG_TERM },
+    { id: "bonds", group: "invest", label: "Bonds", color: "#4a6fa5", icon: "🏛️", rule: "The money you put in counts in full. Give the interest away." },
+    { id: "nps", group: "retire", longTerm: true, label: "NPS", color: "#165456", icon: "🧓", rule: "What you chose to pay in counts each year. " + LONG_TERM },
+    { id: "ppf", group: "retire", label: "PPF", color: "#1a5f78", icon: "🐷", rule: "You choose to pay in, so it counts every year." },
+    { id: "pf", group: "retire", label: "PF", color: "#3d7a9a", icon: "💼", rule: "The part your employer must take counts once you receive it. Enter only what you chose to add." },
+    { id: "cash-home", group: "money", label: "Cash at home", color: "#3f7d5c", icon: "👛", rule: "Notes and coins you keep, in any currency." },
+    { id: "deposits", group: "money", label: "Fixed deposits (FD, CD)", color: "#2f7d6b", icon: "🔒", rule: "The money you put in counts, not the interest. Give the interest away." },
+    { id: "wallets", group: "money", label: "Payment apps and gift cards", color: "#4a7d8c", icon: "📱", rule: "Balances in PayPal, Venmo, Paytm and the like." },
+    { id: "gold-jewelry", group: "metal", label: "Gold jewelry", color: "#b8923f", icon: "💍", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn. Weigh the gold, not the stones." },
+    { id: "silver-jewelry", group: "metal", label: "Silver jewelry", color: "#7A8FC4", icon: "📿", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn." },
+    { id: "crypto", group: "invest", label: "Crypto", color: "#5b63a8", icon: "🔗", rule: "The market value on your zakat date. Scholars differ on whether crypto may be owned." },
+    { id: "sukuk", group: "invest", label: "Sukuk", color: "#4a6f8f", icon: "📜", rule: "The market value, unless the issuer tells you a smaller part counts." },
+    { id: "reits", group: "invest", longTerm: true, label: "Property funds (REIT)", color: "#6b7d4a", icon: "🏢", rule: LONG_TERM },
+    { id: "stock-awards", group: "invest", longTerm: true, label: "Work shares (RSU, options)", color: "#7a5fa0", icon: "🎟️", rule: "Only shares that are yours and that you may sell. Unvested ones do not count yet." },
+    { id: "401k", group: "retire", longTerm: true, label: "401(k) or 403(b)", color: "#24606b", icon: "🏦", rule: "The vested balance. Kept until you retire: enter it all and count the long-term part. Cashing out soon: enter it after tax and penalties and count all of it." },
+    { id: "ira", group: "retire", longTerm: true, label: "IRA or Roth IRA", color: "#2f6f83", icon: "🌱", rule: "The same as a 401(k)." },
+    { id: "pension", group: "retire", longTerm: true, label: "Pension fund in your name", color: "#4c6f7d", icon: "🏖️", rule: "A pot with a balance in your name counts. A promised salary or state pension does not, until it is paid." },
+    { id: "inventory", group: "business", label: "Goods to sell", color: "#b8743f", icon: "📦", rule: "What they would sell for today. Tools, shelves, vehicles and buildings you use do not count." },
+    { id: "business-cash", group: "business", label: "Business cash", color: "#3f7d5c", icon: "🏪", rule: "Your part of what the business holds in cash and accounts." },
+    { id: "receivables", group: "business", label: "Customers owe you", color: "#a0692f", icon: "🧾", rule: "Unpaid bills you expect to be paid." },
+    { id: "property-sale", group: "property", label: "Property bought to resell", color: "#8c5f4a", icon: "🏗️", rule: "Counts at market value if you bought it to sell. Your home, and property you rent out or keep, do not count." },
+    { id: "rent-saved", group: "property", label: "Rent you still hold", color: "#7d6b4a", icon: "🔑", rule: "Rent that is still with you on your zakat date, if it is not already in your savings." },
+    { id: "loans-given", group: "owed", label: "Money you lent", color: "#4a7d6b", icon: "🤝", rule: "Loans you expect back. Leave out what you doubt will return." },
+    { id: "deposits-back", group: "owed", label: "Deposits you get back", color: "#5f7d8c", icon: "🏠", rule: "Scholars differ on rent and other deposits. Enter them if yours count them." },
+    { id: "animals-sale", group: "business", label: "Animals kept to sell", color: "#8c7a4a", icon: "🐑", rule: "Their market value. Grazing herds follow their own table: ask a scholar." },
+    { id: "crops-rain", group: "land", rate: 0.1, label: "Crops watered by rain", color: "#5f9a46", icon: "🌾", rule: "10% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
+    { id: "crops-watered", group: "land", rate: 0.05, label: "Crops you water", color: "#4a8c5f", icon: "🚿", rule: "5% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
+    { id: "treasure", group: "land", rate: 0.2, label: "Buried treasure found", color: "#c4a35a", icon: "🏺", rule: "20% of what was found, once." },
+    { id: "debt-bills", group: "debt", owed: true, label: "Bills due now", color: "#a8503f", icon: "🧾", rule: "Rent, bills and tax already due. Not next month's." },
+    { id: "debt-cards", group: "debt", owed: true, label: "Credit cards", color: "#a8453a", icon: "💳", rule: "What you owe today, without interest." },
+    { id: "debt-loans", group: "debt", owed: true, label: "Loan payments this year", color: "#9a4a5f", icon: "🏦", rule: "Home, car or study loans: only what is due in the next 12 months, without interest. Some councils do not take these off." },
+    { id: "debt-people", group: "debt", owed: true, label: "Owed to people", color: "#8c4a5f", icon: "🙋", rule: "Money you borrowed and will pay back within the year." }
+  ];
+  var LISTED = /* @__PURE__ */ new Set(["gold", "silver", "cash", "stocks", "mutual-funds", "bonds", "nps", "ppf", "pf", "investments"]);
+  var ONCE_OTHER = /* @__PURE__ */ new Set(["401k", "ira", "crypto"]);
+  var zakatFillsItself = (id) => LISTED.has(id) || ONCE_OTHER.has(id);
+  var zakatCategory = (id) => ZAKAT_CATEGORIES.find((c) => c.id === id) || null;
+  function normalizeZakatRules(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const price = (v) => Number(v) > 0 && Number(v) < 1e7 ? Number(v) : 0;
+    const percent2 = Number(raw.longTerm);
+    const due = normalizeZakatDue(raw.due);
+    return {
+      nisab: raw.nisab === "gold" || raw.nisab === "silver" ? raw.nisab : "",
+      /** Which weights the nisab uses: "hanafi" (87.48 g, 612.36 g) or "rounded" (85 g, 595 g). */
+      standard: raw.standard === "rounded" ? "rounded" : "hanafi",
+      /** US dollars for a gram of the pure metal, on the day it was looked up. */
+      pricePerGram: price(raw.pricePerGram),
+      pricedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.pricedOn) ? raw.pricedOn : "",
+      solar: raw.solar === true,
+      longTerm: raw.longTerm != null && percent2 > 0 && percent2 <= 100 ? percent2 : 100,
+      ...due ? { due } : {}
+    };
+  }
+  function zakatCounts(value) {
+    if (value === null || value === void 0 || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+  }
+  var ZAKAT_LUMP_INVEST = {
+    id: "investments",
+    label: "Investments",
+    color: "#4F7CA8",
+    icon: "💼"
+  };
+  var INVEST_TO_ZAKAT = {
+    stocks: "stocks",
+    "mutual-funds": "mutual-funds",
+    etf: "mutual-funds",
+    bonds: "bonds",
+    nps: "nps",
+    ppf: "ppf",
+    pf: "pf",
+    "401k": "401k",
+    ira: "ira",
+    "roth-ira": "ira",
+    crypto: "crypto"
+  };
+  var INVEST_SKIP_FOR_ZAKAT = /* @__PURE__ */ new Set(["gold", "silver"]);
+  function defaultZakatCategories() {
+    return ZAKAT_CATEGORIES.map((c) => ({ ...c }));
+  }
+  function mapInvestCategoryToZakat(categoryId = "") {
+    const id = String(categoryId || "").toLowerCase().trim();
+    return INVEST_TO_ZAKAT[id] || null;
+  }
+  function resolveZakatPriorYearIds(savedIds, availableIds = []) {
+    const available = (Array.isArray(availableIds) ? availableIds : []).map((id) => String(id)).filter(Boolean);
+    if (savedIds == null) return available.slice();
+    const want = new Set(
+      (Array.isArray(savedIds) ? savedIds : []).map((id) => String(id))
+    );
+    return available.filter((id) => want.has(id));
+  }
+  function zakatDue(totalUsd, rate = ZAKAT_RATE) {
+    const base = Number(totalUsd || 0);
+    if (!(base > 0)) return 0;
+    return Number((base * rate).toFixed(2));
+  }
+  function num2(v) {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  }
+  function amountToUsd(amount, currency = "USD", fx = 1) {
+    const a = num2(amount);
+    const rate = num2(fx) || 1;
+    if (String(currency).toUpperCase() !== "USD") {
+      return Number((a / rate).toFixed(2));
+    }
+    return Number(a.toFixed(2));
+  }
+  function usdToDisplay(amountUsd, displayCurrency = "USD", fx = 1) {
+    const a = num2(amountUsd);
+    const rate = num2(fx) || 1;
+    if (String(displayCurrency).toUpperCase() !== "USD") {
+      return Number((a * rate).toFixed(2));
+    }
+    return Number(a.toFixed(2));
+  }
+  function previousYearInvestBreakdown(previousYear) {
+    if (!previousYear) {
+      return { byCat: {}, mapped: 0, residual: 0, total: 0, exact: { byCat: {}, total: 0 }, fx: 1 };
+    }
+    const m = yearMetrics(previousYear);
+    const fx = m.fx || 1;
+    const byCat = /* @__PURE__ */ Object.create(null);
+    const exact = { byCat: /* @__PURE__ */ Object.create(null), total: 0 };
+    let mapped = 0;
+    let residual = 0;
+    const addItem = (item, asUsd) => {
+      const amount = num2(asUsd);
+      if (!amount) return;
+      const rawCat = String(item.category || "").toLowerCase().trim();
+      if (INVEST_SKIP_FOR_ZAKAT.has(rawCat)) return;
+      const zakatCat = mapInvestCategoryToZakat(item.category);
+      exact.total += amount;
+      if (zakatCat) exact.byCat[zakatCat] = (exact.byCat[zakatCat] || 0) + amount;
+      if (zakatCat) {
+        byCat[zakatCat] = Number(((byCat[zakatCat] || 0) + amount).toFixed(2));
+        mapped = Number((mapped + amount).toFixed(2));
+      } else {
+        residual = Number((residual + amount).toFixed(2));
+      }
+    };
+    for (const item of previousYear.indiaInvestItems || []) {
+      addItem(item, num2(item.amount) / fx);
+    }
+    for (const item of previousYear.usaInvestItems || []) {
+      addItem(item, item.amount);
+    }
+    for (const country of moreIn(previousYear)) {
+      for (const item of listFor(previousYear, country, "invest")) addItem(item, num2(item.amount) / rateFor(previousYear, country));
+    }
+    return {
+      byCat,
+      mapped,
+      residual,
+      total: Number((mapped + residual).toFixed(2)),
+      exact,
+      fx
+    };
+  }
+  function priorYearsInvestBreakdown(priorYears = []) {
+    const list = Array.isArray(priorYears) ? priorYears.filter(Boolean) : [];
+    if (!list.length) {
+      return { byCat: {}, mapped: 0, residual: 0, total: 0, fx: 1 };
+    }
+    const byCat = /* @__PURE__ */ Object.create(null);
+    let mapped = 0;
+    let residual = 0;
+    let fx = 1;
+    for (const year of list) {
+      const part = previousYearInvestBreakdown(year);
+      fx = part.fx || fx;
+      for (const [cat, amount] of Object.entries(part.byCat || {})) {
+        byCat[cat] = Number(((byCat[cat] || 0) + num2(amount)).toFixed(2));
+      }
+      mapped = Number((mapped + num2(part.mapped)).toFixed(2));
+      residual = Number((residual + num2(part.residual)).toFixed(2));
+    }
+    return {
+      byCat,
+      mapped,
+      residual,
+      total: Number((mapped + residual).toFixed(2)),
+      fx
+    };
+  }
+  var countryLabel = (code2) => isHome(code2) ? homeName(code2) : "";
+  function resolveZakatSheet({
+    year,
+    previousYear = null,
+    priorYears = null,
+    overrides = null,
+    customCategories = [],
+    displayCurrency = "USD",
+    displayFx = null,
+    homes: chosen = HOMES
+  } = {}) {
+    const known = (code2) => MONEY.has(String(code2 || "").toUpperCase()) ? String(code2).toUpperCase() : "USD";
+    const display = known(displayCurrency);
+    const priorList = Array.isArray(priorYears) ? priorYears.filter(Boolean) : previousYear ? [previousYear] : [];
+    const prevMetrics = previousYear ? yearMetrics(previousYear) : null;
+    const fx = num2(displayFx) || num2(year?.summary?.fxRate) || num2(prevMetrics?.fx) || (priorList[0] ? num2(yearMetrics(priorList[0]).fx) : 0) || 1;
+    const rateOf = (code2) => code2 === "USD" || code2 === "INR" ? fx : rateIn(year || previousYear, code2);
+    const shownFx = rateOf(display);
+    const show = (amountUsd) => usdToDisplay(amountUsd, display, shownFx);
+    const listed = [.../* @__PURE__ */ new Set([...HOMES.filter((x) => chosen.includes(x)), ...priorList.flatMap(moreIn)])];
+    const homes = listed.length ? listed : chosen;
+    const placeNames = homes.map(homeName);
+    const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
+    const from = homes.length > 2 ? "investments in every country" : `investments in ${together}`;
+    const fromLoose = from;
+    const homeFor = (ov) => isHome(ov.country) ? ov.country : "";
+    const prevNetExInvestUsd = Number(
+      priorList.reduce((s, y) => s + num2(yearMetrics(y).net), 0).toFixed(2)
+    );
+    const prevSavingsUsd = Number(
+      priorList.reduce((s, y) => s + num2(yearMetrics(y).savings), 0).toFixed(2)
+    );
+    const invest = priorYearsInvestBreakdown(priorList);
+    const own = priorList.map((y) => {
+      const m = yearMetrics(y), rate2 = display === "INR" ? num2(m.fx) || fx : display === "USD" ? 1 : rateIn(y, display);
+      const saved = num2(m.incomePool) - num2(m.spendPool), mapped = previousYearInvestBreakdown(y).exact;
+      return { net: saved - num2(m.investPool), savings: saved, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd2) => usd2 * rate2 };
+    });
+    const shownSum = (pick2) => Number(own.reduce((s, y) => s + y.show(num2(pick2(y))), 0).toFixed(2));
+    const hasBreakdown = invest.mapped > 0;
+    const overrideList = overrides || year?.zakatAssets || [];
+    const manualRows = [];
+    for (const o2 of overrideList) {
+      if (!o2?.manual || !o2.category) continue;
+      manualRows.push(o2);
+    }
+    const manualsForCategory = (catId) => manualRows.filter((o2) => String(o2.category) === String(catId));
+    const hasManualCategory = (catId) => manualsForCategory(catId).length > 0;
+    const inTypedLump = manualsForCategory(ZAKAT_LUMP_INVEST.id).some((o2) => !o2.apart);
+    const categories = [
+      ...defaultZakatCategories(),
+      ...Array.isArray(customCategories) ? customCategories : []
+    ];
+    const seen = /* @__PURE__ */ new Set();
+    const uniqueCats = [];
+    for (const c of categories) {
+      if (!c?.id || seen.has(c.id)) continue;
+      seen.add(c.id);
+      uniqueCats.push(c);
+    }
+    const rules = normalizeZakatRules(year?.zakatRules);
+    const rows3 = [];
+    const pushRow = (row2) => {
+      const amountUsd = num2(row2.amountUsd);
+      const about = zakatCategory(row2.category);
+      const counts = about?.owed || about?.rate ? 100 : row2.counts ?? (about?.longTerm && rules ? rules.longTerm : 100);
+      rows3.push({
+        ...row2,
+        group: about?.group || "invest",
+        rule: about?.rule || "",
+        owed: Boolean(about?.owed),
+        rate: about?.rate || 0,
+        counts,
+        ownCounts: row2.counts ?? null,
+        counted: Number(((row2.shown ?? show(amountUsd)) * counts / 100).toFixed(2)),
+        countedUsd: Number((amountUsd * counts / 100).toFixed(2)),
+        amountUsd,
+        amount: row2.shown ?? show(amountUsd)
+      });
+    };
+    const pushManualRow = (ov, cat) => {
+      const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
+      const cty = homeFor(ov);
+      pushRow({
+        category: cat.id,
+        label: cat.label,
+        color: cat.color,
+        icon: cat.icon || "✨",
+        amountUsd,
+        notes: String(ov.notes || "").trim() || `Manual · ${countryLabel(cty) || "asset"} · ${String(ov.currency || "USD").toUpperCase()}`,
+        manual: true,
+        auto: false,
+        country: cty,
+        currency: known(ov.currency),
+        ...afterTax(cat.id, ov),
+        id: ov.id || null
+      });
+    };
+    function afterTax(id, ov) {
+      const tax = AFTER_TAX.has(id) ? zakatTax(ov.taxPct) : null;
+      const penalty = AFTER_TAX.has(id) ? zakatPenalty(ov.penaltyPct) : null;
+      if (tax === null && penalty === null) return { counts: zakatCounts(ov.counts) };
+      return { counts: Math.max(0, Math.round((100 - (tax || 0) - (penalty || 0)) * 100) / 100), taxPct: tax, penaltyPct: penalty };
+    }
+    for (const cat of uniqueCats) {
+      const manuals = manualsForCategory(cat.id);
+      if (manuals.length) {
+        for (const ov of manuals) pushManualRow(ov, cat);
+        continue;
+      }
+      let amountUsd = 0;
+      let shown;
+      let notes = "Edit to set value";
+      if (cat.id === "cash") {
+        amountUsd = Math.max(0, prevNetExInvestUsd);
+        shown = display === "USD" ? void 0 : amountUsd ? Math.max(0, shownSum((y) => y.net)) : 0;
+        const priorCount = priorList.length;
+        notes = amountUsd ? priorCount > 1 ? `Filled in · left over after investing, across ${plural(priorCount, "earlier year")}` : `Filled in · left over after investing in ${previousYear?.label || priorList[0]?.label || "the earlier year"}` : priorCount ? "Filled in · nothing was left over after investing in earlier years" : "No earlier year yet";
+      } else if (hasBreakdown && invest.byCat[cat.id] && !(inTypedLump && ONCE_OTHER.has(cat.id))) {
+        amountUsd = invest.byCat[cat.id];
+        shown = display === "USD" ? void 0 : shownSum((y) => y.invest.byCat[cat.id]);
+        notes = priorList.length > 1 ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}` : `Filled in · ${from}`;
+      }
+      pushRow({
+        category: cat.id,
+        label: cat.label,
+        color: cat.color,
+        icon: cat.icon || "✨",
+        amountUsd,
+        shown,
+        notes,
+        manual: false,
+        auto: amountUsd > 0,
+        country: "",
+        currency: "USD",
+        id: null
+      });
+    }
+    if (!hasBreakdown && invest.total > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+      pushRow({
+        category: ZAKAT_LUMP_INVEST.id,
+        label: ZAKAT_LUMP_INVEST.label,
+        color: ZAKAT_LUMP_INVEST.color,
+        icon: ZAKAT_LUMP_INVEST.icon,
+        amountUsd: invest.total,
+        shown: display === "USD" ? void 0 : shownSum((y) => y.invest.total),
+        notes: priorList.length > 1 ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}, not split by type` : `Filled in · ${from}, not split by type`,
+        manual: false,
+        auto: true,
+        country: "",
+        currency: "USD",
+        id: null
+      });
+    } else if (hasBreakdown && invest.residual > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+      pushRow({
+        category: ZAKAT_LUMP_INVEST.id,
+        label: "Other investments",
+        color: ZAKAT_LUMP_INVEST.color,
+        icon: ZAKAT_LUMP_INVEST.icon,
+        amountUsd: invest.residual,
+        shown: display === "USD" ? void 0 : shownSum((y) => y.residual),
+        notes: priorList.length > 1 ? `Filled in · ${fromLoose} without a category, across ${plural(priorList.length, "earlier year")}` : `Filled in · ${from} without a category`,
+        manual: false,
+        auto: true,
+        country: "",
+        currency: "USD",
+        id: null
+      });
+    } else if (hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
+      for (const ov of manualsForCategory(ZAKAT_LUMP_INVEST.id)) {
+        pushManualRow(ov, ZAKAT_LUMP_INVEST);
+      }
+    }
+    for (const ov of manualRows) {
+      const catId = String(ov.category);
+      if (seen.has(catId) || catId === ZAKAT_LUMP_INVEST.id) continue;
+      const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
+      const cty = homeFor(ov);
+      pushRow({
+        category: catId,
+        label: String(ov.label || catId),
+        color: "#4F7CA8",
+        icon: "✨",
+        amountUsd,
+        notes: String(ov.notes || "").trim() || "Manual",
+        manual: true,
+        auto: false,
+        country: cty,
+        currency: known(ov.currency),
+        id: ov.id || null
+      });
+    }
+    const add = (list, value) => Number(sum(list.map((r) => ({ amount: value(r) }))).toFixed(2));
+    const wealth = rows3.filter((r) => !r.owed && !r.rate);
+    const ownUsd = add(wealth, (r) => r.countedUsd);
+    const debtsUsd = add(rows3.filter((r) => r.owed), (r) => r.amountUsd);
+    const totalUsd = debtsUsd ? Number(Math.max(0, ownUsd - debtsUsd).toFixed(2)) : ownUsd;
+    const landDueUsd = add(rows3.filter((r) => r.rate), (r) => Number((r.amountUsd * r.rate).toFixed(2)));
+    const nisabUsd = rules?.nisab ? Number((nisabGrams(rules)[rules.nisab] * rules.pricePerGram).toFixed(2)) : 0;
+    const belowNisab = nisabUsd > 0 && totalUsd < nisabUsd;
+    const rate = rules?.solar ? ZAKAT_RATE_SOLAR : ZAKAT_RATE;
+    const dueUsd = Number(((belowNisab ? 0 : zakatDue(totalUsd, rate)) + landDueUsd).toFixed(2));
+    const ownShown = add(wealth, (r) => r.counted);
+    const debtsShown = add(rows3.filter((r) => r.owed), (r) => r.amount);
+    const totalShown = Number(Math.max(0, ownShown - debtsShown).toFixed(2));
+    const landShown = add(rows3.filter((r) => r.rate), (r) => Number((r.amount * r.rate).toFixed(2)));
+    const dueShown = display === "USD" ? dueUsd : dueUsd === 0 ? 0 : Number(((belowNisab ? 0 : zakatDue(totalShown, rate)) + landShown).toFixed(2));
+    const paidExact = year ? num2(yearMetrics(year).zakatUsd) : 0;
+    const paidUsd = Number(paidExact.toFixed(2));
+    const leftUsd = Number(Math.max(0, dueUsd - paidUsd).toFixed(2));
+    return {
+      paidUsd,
+      leftUsd,
+      paid: show(paidExact),
+      left: leftUsd === 0 ? 0 : Number(Math.max(0, dueShown - show(paidExact)).toFixed(2)),
+      nisabGrams: rules?.nisab ? nisabGrams(rules)[rules.nisab] : 0,
+      displayCurrency: display,
+      fx: shownFx,
+      rows: rows3,
+      rules,
+      rate,
+      ownUsd,
+      debtsUsd,
+      landDueUsd,
+      nisabUsd,
+      belowNisab,
+      own: ownShown,
+      debts: debtsShown,
+      nisab: show(nisabUsd),
+      totalUsd,
+      dueUsd,
+      total: totalShown,
+      due: dueShown,
+      prevNetExInvestUsd,
+      prevSavingsUsd,
+      prevNetExInvest: shownSum((y) => y.net),
+      prevSavings: shownSum((y) => y.savings),
+      investTotalUsd: invest.total,
+      investTotal: shownSum((y) => y.invest.total)
+    };
+  }
 
   // src/categories.js
   var CATEGORIES = [
@@ -811,12 +1611,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     }
     return out;
   }
+  var byName = new Intl.Collator(void 0, { sensitivity: "base" });
   function sortCategoriesByLabel(list) {
-    return [...list].sort(
-      (a, b) => String(a.label || "").localeCompare(String(b.label || ""), void 0, {
-        sensitivity: "base"
-      })
-    );
+    return [...list].sort((a, b) => byName.compare(String(a.label || ""), String(b.label || "")));
   }
   function categoriesForKind(kind = "expense", customCategories = null) {
     const bucket = kindToCategoryBucket(kind);
@@ -853,6 +1650,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     if (trimmed.length > 80) return { ok: false, error: "Category name is too long" };
     const builtins = builtinCategoriesForKind(bucket);
     const existing = normalizeCustomCategories(customCategories)[bucket];
+    if (bucket === "zakat") builtins.push(...ZAKAT_CATEGORIES);
     const lower = trimmed.toLowerCase();
     if (builtins.some((c) => c.label.toLowerCase() === lower || c.id === lower)) {
       return { ok: false, error: "That category already exists" };
@@ -893,10 +1691,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   ];
   function guessCategory(label = "") {
     const t = label.toLowerCase();
-    if (/zakat/.test(t)) return "zakat";
+    if (/zaka+[th]/.test(t)) return "zakat";
     if (/fitrah|fitra|fithra/.test(t)) return "fitrah";
     if (/mosque|masjid|maask/.test(t)) return "mosque";
-    if (/sadaqah|sadaqa|sadqa|milap|khurbani|kurbani|eidi/.test(t)) return "sadaqah";
+    if (/\bsada?[qk]h?ah?|milap|khurbani|kurbani|eidi/.test(t)) return "sadaqah";
     if (/donation|donate|charity|nonprofit|ngo\b/.test(t)) return "donations";
     if (/flight|visa|vfs|roaming|passport|blr|sjc|umra|airtel roaming/.test(t))
       return "travel";
@@ -1018,7 +1816,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   var KINDS2 = { spending: "Spending", cash: "Cash", savings: "Savings", investing: "Investments", retirement: "Retirement", children: "Children", debt: "Debt", other: "Other" };
   var PUT_ASIDE = ["savings", "investing", "retirement", "children"];
   var TYPES = { expense: "Expense", income: "Income", transfer: "Transfer" };
+  var INSIGHTS = { daily: "Daily budget", breakdown: "Budget breakdown", projection: "Projection" };
   var GREY = "#6B7FA8";
+  var OLD_GREYS = /* @__PURE__ */ new Set(["#7A868C", "#5B6B6C", "#8A959B", "#8A949A", "#808080"]);
+  var lively = (color) => !color || OLD_GREYS.has(color.toUpperCase()) ? GREY : color;
   var INVESTING = new Map(INVEST_CATEGORIES.map((c) => [c.id, c.label]));
   var GUESSES = [
     ["roth-ira", /\broth\b/],
@@ -1039,7 +1840,6 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   ];
   var investingGuess = (name) => GUESSES.find(([, words2]) => words2.test(String(name).toLowerCase()))?.[0] ?? "other";
   var whole = (value) => Math.sign(value) * Math.round(Math.abs(value));
-  var cents = (value) => whole(value * 100) / 100 || 0;
   var coins = (money, value) => whole(value * 10 ** digitsOf(money)) / 10 ** digitsOf(money) || 0;
   var LAKHS = /* @__PURE__ */ new Set(["INR", "PKR", "BDT", "NPR"]);
   var formats = /* @__PURE__ */ new Map();
@@ -1057,12 +1857,12 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function shortMoney(money, amount) {
     const size = Math.abs(amount);
     const sign = (amount < 0 ? "-" : "") + symbolOf(money);
-    const cut = (value, unit) => sign + value.toFixed(value < 9.95 ? 1 : 0).replace(/\.0$/, "") + unit;
+    const cut2 = (value, unit) => sign + value.toFixed(value < 9.95 ? 1 : 0).replace(/\.0$/, "") + unit;
     if (LAKHS.has(money)) {
-      if (size >= 9995e3) return cut(size / 1e7, "Cr");
-      if (size >= 99950) return cut(size / 1e5, "L");
-    } else if (size >= 999500) return cut(size / 1e6, "M");
-    return size >= 999.5 ? cut(size / 1e3, "K") : sign + size.toFixed(0);
+      if (size >= 9995e3) return cut2(size / 1e7, "Cr");
+      if (size >= 99950) return cut2(size / 1e5, "L");
+    } else if (size >= 999500) return cut2(size / 1e6, "M");
+    return size >= 999.5 ? cut2(size / 1e3, "K") : sign + size.toFixed(0);
   }
   var by = (id) => (item) => item.id === id;
   var walletOf = (book, id) => book.wallets.find(by(id));
@@ -1164,10 +1964,11 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const list = book.wallets.filter((w) => w.kind === kind);
       return { all: of(list), outside: of(list.filter((w) => !w.inNetWorth)) };
     };
+    const hasCounted = (entry2) => countsBy(entry2, today2);
     const entriesIn = (period) => book.entries.filter((e) => inPeriod(period, e.date));
     const totals = (entries) => {
       const sum3 = { income: 0, expenses: 0 };
-      for (const entry2 of entries) {
+      for (const entry2 of entries.filter(hasCounted)) {
         if (entry2.type === "income") sum3.income += worth(entry2);
         if (entry2.type === "expense") sum3.expenses += worth(entry2);
       }
@@ -1176,13 +1977,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const slices = (entries, flow) => {
       if (flow === "savings") return [];
       const sums = /* @__PURE__ */ new Map();
-      for (const entry2 of entries) if (entry2.type === flow) plus(sums, entry2.category, worth(entry2));
+      for (const entry2 of entries) if (entry2.type === flow && hasCounted(entry2)) plus(sums, entry2.category, worth(entry2));
       const byGroup = /* @__PURE__ */ new Map();
       for (const [id, amount] of sums) {
         const category = categories.get(id);
         const key = category?.group ?? "";
         if (!byGroup.has(key)) byGroup.set(key, []);
-        byGroup.get(key).push({ id, name: category?.name ?? "Other", icon: category?.icon ?? "tag.fill", color: groups.get(key)?.color ?? GREY, amount, parts: [] });
+        byGroup.get(key).push({ id, name: category?.name ?? "Other", icon: category?.icon ?? "tag.fill", color: lively(groups.get(key)?.color), amount, parts: [] });
       }
       return [...byGroup].map(([id, items]) => {
         const parts = items.sort(bigger);
@@ -1191,7 +1992,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     };
     const running = (period) => {
       const days = new Array(periodLength(period)).fill(0);
-      for (const entry2 of entriesIn(period)) if (entry2.type === "expense") days[daysBetween(period.start, entry2.date)] += worth(entry2);
+      for (const entry2 of entriesIn(period)) if (entry2.type === "expense" && hasCounted(entry2)) days[daysBetween(period.start, entry2.date > today2 && today2 >= period.start ? today2 : entry2.date)] += worth(entry2);
       let sum3 = 0;
       return days.map((amount) => sum3 += amount);
     };
@@ -1215,7 +2016,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const year = (wanted, flow, only) => {
       const sum3 = { months: new Array(12).fill(0), before: new Array(12).fill(0), beforeByNow: 0, count: 0 };
       const [thisYear, month, day] = partsOf(today2);
-      const cut = wanted === thisYear ? makeDay(wanted - 1, month, Math.min(day, monthLength(wanted - 1, month))) : makeDay(wanted - 1, 12, 31);
+      const cut2 = wanted === thisYear ? makeDay(wanted - 1, month, Math.min(day, monthLength(wanted - 1, month))) : makeDay(wanted - 1, 12, 31);
       for (const entry2 of book.entries) {
         const [y, m] = partsOf(entry2.date);
         if (!countsBy(entry2, today2) || y !== wanted && y !== wanted - 1) continue;
@@ -1226,7 +2027,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
           sum3.count += 1;
         } else {
           sum3.before[m - 1] += amount;
-          if (entry2.date <= cut) sum3.beforeByNow += amount;
+          if (entry2.date <= cut2) sum3.beforeByNow += amount;
         }
       }
       const add = (list) => total(list, (x) => x);
@@ -1249,17 +2050,28 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       }
       return new Map([...sums].map(([id, amount]) => [id, coins(home, amount)]));
     };
+    let dated = null;
+    const datedIn = (wantedYear, month) => {
+      if (!dated) {
+        dated = /* @__PURE__ */ new Map();
+        for (const entry2 of whole2.entries) {
+          if (!countsBy(entry2, today2)) continue;
+          const [y, m] = partsOf(entry2.date);
+          for (const key of [`${y}`, `${y}-${m}`]) (dated.get(key) ?? dated.set(key, []).get(key)).push(entry2);
+        }
+      }
+      return dated.get(month ? `${wantedYear}-${month}` : `${wantedYear}`) ?? [];
+    };
+    const investKind = (w) => w ? w.invest ?? (GROWS.includes(w.kind) ? investingGuess(w.name) : void 0) : void 0;
     const sendLines = (type, code2, wantedYear, month, marked = null) => {
-      const kindOf2 = (w) => !w ? void 0 : marked ? marked.get(w.id) : w.invest ?? (GROWS.includes(w.kind) ? investingGuess(w.name) : void 0);
+      const kindOf2 = (w) => w && marked ? marked.get(w.id) : investKind(w);
       const sums = /* @__PURE__ */ new Map();
       const home = currencyOf(code2);
       const here2 = (id) => {
         const w = wallets.get(id);
         return w && countryOf(w) === code2 ? w : null;
       };
-      for (const entry2 of whole2.entries) {
-        const [y, m] = partsOf(entry2.date);
-        if (!countsBy(entry2, today2) || y !== wantedYear || month && m !== month) continue;
+      for (const entry2 of datedIn(wantedYear, month)) {
         if (type !== "invest") {
           if (entry2.type === type && here2(entry2.wallet)) plus(sums, entry2.category, convertOn(entry2.date, entry2.amount, moneyOf2(entry2.wallet), home));
         } else if (entry2.type === "transfer") {
@@ -1275,7 +2087,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       return [...sums].map(([id, amount]) => ({ category: id, name: categories.get(id)?.name ?? "Other", group: categories.get(id)?.group ?? "", groupName: groupFor(id)?.name ?? "", groupColor: groupFor(id)?.color ?? "", icon: categories.get(id)?.icon ?? "", amount: coins(home, amount) })).filter((x) => x.amount > 0).sort((a, b) => bigger(a, b) || (a.category < b.category ? -1 : 1));
     };
     const together = (period) => {
-      const list = entriesIn(period).filter((e) => !e.off);
+      const list = entriesIn(period).filter((e) => !e.off && hasCounted(e));
       const each = countries.map((code2) => {
         const own = dailySums(whole2, rates, today2, code2);
         return { code: code2, now: own.progress(period), into: (amount) => convert(amount, own.currency, currency) };
@@ -1296,7 +2108,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const progress = (period) => {
       if (!country && countries.length > 1) return together(period);
       const rules = book.budget;
-      const list = entriesIn(period).filter((e) => !e.off);
+      const list = entriesIn(period).filter((e) => !e.off && hasCounted(e));
       const spent = /* @__PURE__ */ new Map();
       for (const entry2 of list) if (entry2.type === "expense") plus(spent, entry2.category, worth(entry2));
       const sections = rules.sections.map((section) => {
@@ -1345,11 +2157,14 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       cameIn,
       moneyOf: moneyOf2,
       convert,
+      convertOn,
+      investKind,
       worth,
       arrived,
       saved,
       balances,
       netWorth,
+      hasCounted,
       entriesIn,
       totals,
       slices,
@@ -1372,85 +2187,42 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     };
   }
   var GROWS = ["investing", "retirement", "children"];
-
-  // src/yearInvest.js
-  var investChosen = (state2, country) => Array.isArray(state2?.investChosen) && state2.investChosen.includes(country);
-  var cleanInvestChosen = (value) => Array.isArray(value) ? [...new Set(value.filter((code2) => typeof code2 === "string" && isHome(code2)))] : [];
-  var pickedId = (entryId) => `pick-${String(entryId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 59)}`;
-  var isInvesting = (wallet) => Boolean(wallet) && (Boolean(wallet.invest) || GROWS.includes(wallet.kind));
-  function investCandidates(book, country, yearId, today2, lines2 = []) {
-    if (!book?.entries || !book?.wallets) return [];
-    const wallets = new Map(book.wallets.map((w) => [w.id, w]));
-    const money = currencyOf(country);
-    const have = new Set(lines2.map((x) => x.id));
-    return book.entries.filter((e) => e.type === "transfer" && String(e.date).startsWith(`${yearId}-`) && countsBy(e, today2)).flatMap((e) => {
-      const [from, to] = [wallets.get(e.wallet), wallets.get(e.to)];
-      const sameKind = isInvesting(from) && from.kind === to?.kind;
-      if (!to || !isInvesting(to) || sameKind || countryOf(to) !== country || to.currency !== money) return [];
-      const amount = Number(e.toAmount ?? (from?.currency === to.currency ? e.amount : NaN));
-      if (!Number.isFinite(amount) || amount <= 0) return [];
-      const id = pickedId(e.id);
-      return [{
-        id,
-        entryId: String(e.id),
-        date: e.date,
-        period: e.date.slice(0, 7),
-        from: from?.name || "A wallet",
-        to: to.name,
-        amount: Math.round(amount * 100) / 100,
-        type: to.invest || investingGuess(to.name),
-        added: have.has(id)
-      }];
-    }).sort((a, b) => b.date > a.date ? 1 : b.date < a.date ? -1 : 0);
-  }
-  function pickedNote(line, book) {
-    if (!line?.source?.entry || !book?.entries) return "";
-    const entry2 = book.entries.find((e) => String(e.id) === line.source.entry);
-    if (!entry2) return "Deleted in Daily";
-    const amount = Number(entry2.toAmount ?? entry2.amount);
-    return Math.abs(amount - Number(line.source.amount)) > 4e-3 || entry2.date !== line.source.date ? "Changed in Daily" : "";
-  }
-  function setInvestSource(state2, country, chosen, { listFor: listFor2, setListFor: setListFor2, fromDaily: fromDaily2 }) {
-    const now = new Set(cleanInvestChosen(state2.investChosen));
-    let removed = 0;
-    if (chosen) {
-      now.add(country);
-      for (const year of Object.values(state2.years)) {
-        const list = listFor2(year, country, "invest");
-        const kept = list.filter((x) => !fromDaily2(x));
-        removed += list.length - kept.length;
-        setListFor2(year, country, "invest", kept);
+  var START = [
+    ["home", "Housing", "#DDA033", "expense", "rent|Rent|house.fill electricity|Electricity|bolt.fill water|Water|drop.fill internet|Internet|wifi phone|Phone|iphone utilities|Utilities|wrench.adjustable.fill insurance|Insurance|umbrella.fill repairs|Repairs|hammer.fill supplies|Home_supplies|shippingbox.fill tax|Taxes|building.columns.fill"],
+    ["food", "Food and drinks", "#4F8FBF", "expense", "groceries|Groceries|basket.fill restaurant|Restaurants|fork.knife coffee|Coffee|cup.and.saucer.fill snacks|Snacks|birthday.cake.fill"],
+    ["transport", "Transport", "#8C6BB8", "expense", "fuel|Fuel|fuelpump.fill taxi|Taxi|car.fill transit|Public_transport|tram.fill parking|Parking|parkingsign flight|Flights|airplane car|Car_costs|car.side.fill"],
+    ["life", "Lifestyle", "#E0664C", "expense", "shopping|Shopping|cart.fill clothes|Clothes|tshirt.fill health|Health|cross.case.fill baby|Baby|figure.and.child.holdinghands education|Education|book.fill haircut|Haircut|scissors gifts|Gifts_given|gift.fill"],
+    ["fun", "Entertainment", "#C75F93", "expense", "subscriptions|Subscriptions|play.rectangle.fill cinema|Cinema|popcorn.fill sports|Sports|figure.run travel|Holidays|beach.umbrella.fill hobby|Hobbies|paintpalette.fill"],
+    ["giving", "Giving", "#5F9A46", "expense", "zakat|Zakat|moon.stars.fill sadaqah|Sadaqah|hands.sparkles.fill mosque|Mosque|moon.stars.fill fitrah|Fitrah|hands.sparkles.fill qurbani|Qurbani|moon.stars.fill charity|Charity|heart.fill"],
+    ["misc", "Everything else", "#6B7FA8", "expense", "other|Other|tag.fill fees|Bank_fees|percent"],
+    ["income", "Income", "#2FB79A", "income", "income|Income|arrow.down.circle.fill salary|Salary|briefcase.fill bonus|Bonus|star.fill cashback|Cashback|creditcard.fill interest|Interest|percent dividends|Dividends|chart.pie.fill profit|Stock_profit|chart.line.uptrend.xyaxis refund|Refund|arrow.uturn.backward received|Gifts_received|gift.fill"],
+    ["savings", "Savings and transfers", "#3D7A9A", "savings", "savings|Savings|banknote.fill transfer|Transfer|arrow.left.arrow.right invest|Investing|chart.bar.fill"]
+  ];
+  function freshBook() {
+    const one = (text2, group) => {
+      const [id, name, icon2] = text2.split("|");
+      return { id, name: name.replaceAll("_", " "), group, icon: icon2 };
+    };
+    return {
+      version: 1,
+      wallets: [],
+      groups: START.map(([id, name, color, type]) => ({ id, name, color, type })),
+      categories: START.flatMap(([group, , , , list]) => list.split(" ").map((text2) => one(text2, group))),
+      entries: [],
+      bills: [],
+      budget: { startDay: 1, other: true, savings: false, debt: false, plain: true, hidden: [], order: Object.keys(INSIGHTS), sections: [] },
+      settings: {
+        currency: "USD",
+        overviewColor: "#145C5F",
+        budgetColor: "#8A5A12",
+        walletsColor: "#2C5C78",
+        decimals: true,
+        roundTotals: true,
+        expenseCategory: "other",
+        incomeCategory: "income",
+        transferCategory: "transfer"
       }
-    } else now.delete(country);
-    state2.investChosen = [...now];
-    return removed;
-  }
-  function addPickedInvestments(list, offer, ticked, { allowed, stamp }) {
-    const want = new Set(ticked);
-    let added = 0;
-    for (const c of offer) {
-      if (!want.has(c.id) || c.added || list.some((x) => x.id === c.id)) continue;
-      list.push({
-        id: c.id,
-        label: c.to,
-        amount: c.amount,
-        category: allowed.has(c.type) ? c.type : "other",
-        period: c.period,
-        source: { entry: c.entryId, amount: c.amount, date: c.date },
-        createdAt: stamp,
-        updatedAt: stamp
-      });
-      added += 1;
-    }
-    return added;
-  }
-  function investMonths(yearId, today2, month, repeat) {
-    const [thisYear, thisMonth] = String(today2).split("-").map(Number);
-    const yearNo = Number(yearId);
-    const last = yearNo === thisYear ? thisMonth : yearNo < thisYear ? 12 : 1;
-    const from = Math.min(Math.max(1, Math.round(Number(month)) || 1), 12);
-    if (!repeat || from > last) return [from];
-    return Array.from({ length: last - from + 1 }, (_, i) => from + i);
+    };
   }
 
   // src/metals.js
@@ -1459,7 +2231,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     { id: "22", label: "22 karat", purity: 22 / 24 },
     { id: "18", label: "18 karat", purity: 18 / 24 }
   ];
-  function num(v) {
+  function num3(v) {
     const x = Number(v);
     return Number.isFinite(x) ? x : 0;
   }
@@ -1475,7 +2247,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return "24";
   }
   function rateForKarat(rate24kPerGram, karat = "24") {
-    const base = num(rate24kPerGram);
+    const base = num3(rate24kPerGram);
     const k = normalizeGoldKarat(karat);
     const purity = GOLD_KARATS.find((g) => g.id === k)?.purity ?? 1;
     return Number((base * purity).toFixed(4));
@@ -1485,753 +2257,18 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     liveRatePerGram = 0,
     adjustedRatePerGram = null
   } = {}) {
-    const g = num(grams);
-    const live = num(liveRatePerGram);
+    const g = num3(grams);
+    const live = num3(liveRatePerGram);
     const adjRaw = adjustedRatePerGram;
     const hasAdjust = adjRaw !== null && adjRaw !== void 0 && adjRaw !== "" && Number.isFinite(Number(adjRaw));
-    const rate = hasAdjust ? num(adjRaw) : live;
+    const rate = hasAdjust ? num3(adjRaw) : live;
     return Number((g * rate).toFixed(2));
   }
   function percentOfLiveRate(liveRatePerGram, adjustedRatePerGram) {
-    const live = num(liveRatePerGram);
-    const adj = num(adjustedRatePerGram);
+    const live = num3(liveRatePerGram);
+    const adj = num3(adjustedRatePerGram);
     if (live <= 0 || adj < 0) return null;
     return Number((adj / live * 100).toFixed(2));
-  }
-
-  // src/calc.js
-  var sum = (items = []) => items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  var signed = (symbol, n, locale) => {
-    const value = Math.round(Number(n || 0) * 100) / 100 || 0;
-    const body = Math.abs(value).toLocaleString(locale, {
-      minimumFractionDigits: value % 1 ? 2 : 0,
-      maximumFractionDigits: 2
-    });
-    return `${value < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}`;
-  };
-  var inr = (n) => signed("₹", n, "en-IN");
-  var usd = (n) => signed("$", n, "en-US");
-  function moneyIn(currency) {
-    if (currency === "INR") return inr;
-    const { symbol = "$" } = MONEY.get(currency) || {};
-    return (n) => signed(symbol, n, "en-US");
-  }
-  function showIn(currency, year) {
-    const money = moneyIn(currency);
-    const rate = rateIn(year, currency);
-    const value = (amountUsd) => (Number(amountUsd) || 0) * rate;
-    return {
-      value,
-      usd: (amountUsd) => money(value(amountUsd)),
-      /** An amount written in a country's own money. */
-      from: (country, amount) => currencyOf(country) === currency ? money(Number(amount) || 0) : money((Number(amount) || 0) / rateFor(year, country) * rate),
-      /** The same, in whole units, for totals and cards. */
-      whole: (country, amount) => money(Math.round(currencyOf(country) === currency ? Number(amount) || 0 : (Number(amount) || 0) / rateFor(year, country) * rate))
-    };
-  }
-  var pct = (part, whole2) => !whole2 ? "0%" : (part / whole2 * 100).toFixed(1) + "%";
-  var num2 = (v) => {
-    const x = Number(v);
-    return Number.isFinite(x) ? x : 0;
-  };
-  function deriveSavings({
-    indiaExpensesUsd = 0,
-    indiaIncomeUsd = 0,
-    usaExpensesUsd = 0,
-    usaIncomeUsd = 0,
-    indiaInvestUsd = 0,
-    usaInvest = 0,
-    moreSaved = 0,
-    moreInvested = 0
-  } = {}) {
-    const totalSavings = Number(
-      (num2(indiaIncomeUsd) - num2(indiaExpensesUsd) + num2(usaIncomeUsd) - num2(usaExpensesUsd) + num2(moreSaved)).toFixed(2)
-    );
-    const netSavingsExInvest = Number(
-      (totalSavings - num2(indiaInvestUsd) - num2(usaInvest) - num2(moreInvested)).toFixed(2)
-    );
-    return { totalSavings, netSavingsExInvest };
-  }
-  function txnBalance(expenses, income) {
-    const exp = num2(expenses);
-    const inc = num2(income);
-    const signed2 = Number((exp - inc).toFixed(2));
-    if (signed2 > 0) {
-      return { kind: "expense", amount: signed2, expenses: exp, income: inc, signed: signed2 };
-    }
-    if (signed2 < 0) {
-      return {
-        kind: "income",
-        amount: Number((-signed2).toFixed(2)),
-        expenses: exp,
-        income: inc,
-        signed: signed2
-      };
-    }
-    return { kind: "balanced", amount: 0, expenses: exp, income: inc, signed: 0 };
-  }
-  function resolveGivingCategory(item) {
-    const cat = String(item?.category || "").toLowerCase().trim();
-    const label = String(item?.label || "").toLowerCase();
-    if (cat === "zakat" || /^zakat($|-|_)/.test(cat)) return "zakat";
-    if (cat === "fitrah" || /^(fitrah|fitra|fithra)($|-|_)/.test(cat)) return "fitrah";
-    if (cat === "mosque" || /^(mosque|masjid|maask|mask)($|-|_)/.test(cat)) return "mosque";
-    if (cat === "sadaqah" || /^(sadaqah|sadaqa|sadqa)($|-|_)/.test(cat)) return "sadaqah";
-    if (cat === "donations" || /^(donation|donations|donate|charity)($|-|_)/.test(cat))
-      return "donations";
-    const weak = !cat || cat === "other" || /zakat|fitrah|fitra|mosque|masjid|mask|maask|sadaqah|sadqa|charity|donation/.test(cat);
-    if (!weak) return null;
-    if (/zakat/.test(label)) return "zakat";
-    if (/fitrah|fitra|fithra/.test(label)) return "fitrah";
-    if (/mosque|masjid|maask|\bmask\b/.test(label)) return "mosque";
-    if (/sadaqah|sadaqa|sadqa/.test(label)) return "sadaqah";
-    if (/donation|donate|charity|nonprofit|\bngo\b/.test(label)) return "donations";
-    return null;
-  }
-  var GIVING = ["zakat", "sadaqah", "mosque", "fitrah", "donations"];
-  function moreHomes(year) {
-    return moreIn(year).map((country) => {
-      const rate = rateFor(year, country);
-      const [expense, income, invest] = ["expense", "income", "invest"].map((type) => sum(listFor(year, country, type)));
-      const [expenseUsd, incomeUsd] = [expense / rate, income / rate];
-      return {
-        country,
-        rate,
-        expense,
-        income,
-        invest,
-        expenseUsd,
-        incomeUsd,
-        investUsd: invest / rate,
-        savings: Number((Number(incomeUsd.toFixed(2)) - Number(expenseUsd.toFixed(2))).toFixed(2)),
-        txn: txnBalance(expense, income),
-        giving: Object.fromEntries(GIVING.map((id) => [id, sum(listFor(year, country, "expense").filter((x) => resolveGivingCategory(x) === id))]))
-      };
-    });
-  }
-  function yearMetrics(year) {
-    const indiaInr = sum(year.items);
-    const fx = Number(year.summary?.fxRate) || 1;
-    const indiaUsd = indiaInr / fx;
-    const incomeInr = sum(year.income);
-    const incomeUsd = incomeInr / fx;
-    const usaItemsUsd = sum(year.usaItems);
-    const usaIncomeFromLines = sum(year.usaIncome);
-    const indiaInvestInrFromLines = sum(year.indiaInvestItems);
-    const usaInvestFromLines = sum(year.usaInvestItems);
-    const usa = usaItemsUsd;
-    const usaIncomeUsd = usaIncomeFromLines;
-    const indiaInvestInr = indiaInvestInrFromLines;
-    const indiaInvestUsd = indiaInvestInr / fx;
-    const usaInvest = usaInvestFromLines;
-    const indiaUsdRounded = Number(indiaUsd.toFixed(2));
-    const indiaIncomeUsdRounded = Number(incomeUsd.toFixed(2));
-    const givingCat = (list, id) => sum((list || []).filter((i) => resolveGivingCategory(i) === id));
-    const zakatInr = givingCat(year.items, "zakat");
-    const sadaqahInr = givingCat(year.items, "sadaqah");
-    const mosqueInr = givingCat(year.items, "mosque");
-    const fitrahInr = givingCat(year.items, "fitrah");
-    const donationsInr = givingCat(year.items, "donations");
-    const zakatUsa = givingCat(year.usaItems, "zakat");
-    const sadaqahUsa = givingCat(year.usaItems, "sadaqah");
-    const mosqueUsa = givingCat(year.usaItems, "mosque");
-    const fitrahUsa = givingCat(year.usaItems, "fitrah");
-    const donationsUsa = givingCat(year.usaItems, "donations");
-    const more = moreHomes(year);
-    const also = (start, amount) => more.reduce((total2, home) => total2 + amount(home), start);
-    const given = (id, start) => also(start, (home) => home.giving[id] / home.rate);
-    const zakatUsd = given("zakat", zakatInr / fx + zakatUsa);
-    const sadaqahUsd = given("sadaqah", sadaqahInr / fx + sadaqahUsa);
-    const mosqueUsd = given("mosque", mosqueInr / fx + mosqueUsa);
-    const fitrahUsd = given("fitrah", fitrahInr / fx + fitrahUsa);
-    const donationsUsd = given("donations", donationsInr / fx + donationsUsa);
-    const spendPool = also(usa + indiaUsd, (home) => home.expenseUsd);
-    const incomePool = also(incomeUsd + usaIncomeUsd, (home) => home.incomeUsd);
-    const investPool = also(indiaInvestUsd + usaInvest, (home) => home.investUsd);
-    const { totalSavings, netSavingsExInvest } = deriveSavings({
-      indiaExpensesUsd: indiaUsdRounded,
-      indiaIncomeUsd: indiaIncomeUsdRounded,
-      usaExpensesUsd: usa,
-      usaIncomeUsd,
-      indiaInvestUsd,
-      usaInvest,
-      moreSaved: also(0, (home) => home.savings),
-      moreInvested: also(0, (home) => home.investUsd)
-    });
-    const indiaTxn = txnBalance(indiaInr, incomeInr);
-    const usaTxn = txnBalance(usa, usaIncomeUsd);
-    const indiaSavings = Number((indiaIncomeUsdRounded - indiaUsdRounded).toFixed(2));
-    const usaSavings = Number((usaIncomeUsd - usa).toFixed(2));
-    return {
-      indiaInr,
-      indiaUsd,
-      incomeInr,
-      incomeUsd,
-      usaItemsUsd,
-      usaIncomeUsd,
-      spendPool,
-      incomePool,
-      investPool,
-      more,
-      usa,
-      zakatUsd,
-      zakatInr,
-      zakatUsa,
-      sadaqahInr,
-      sadaqahUsa,
-      sadaqahUsd,
-      mosqueInr,
-      mosqueUsa,
-      mosqueUsd,
-      fitrahInr,
-      fitrahUsa,
-      fitrahUsd,
-      donationsInr,
-      donationsUsa,
-      donationsUsd,
-      givingUsd: zakatUsd + sadaqahUsd + mosqueUsd + fitrahUsd + donationsUsd,
-      savings: totalSavings,
-      usaSavings,
-      indiaSavings,
-      indiaInvestInr,
-      indiaInvestUsd,
-      usaInvest,
-      indiaTxn,
-      usaTxn,
-      fx,
-      net: netSavingsExInvest
-    };
-  }
-  function homeMetrics(m, country) {
-    if (country === "US") {
-      return { country, rate: 1, expense: m.usa, income: m.usaIncomeUsd, invest: m.usaInvest, expenseUsd: m.usa, incomeUsd: m.usaIncomeUsd, investUsd: m.usaInvest, savings: m.usaSavings, savedUsd: m.usaSavings, txn: m.usaTxn, giving: Object.fromEntries(GIVING.map((id) => [id, m[`${id}Usa`]])) };
-    }
-    if (country === "IN") {
-      return { country, rate: m.fx, expense: m.indiaInr, income: m.incomeInr, invest: m.indiaInvestInr, expenseUsd: m.indiaUsd, incomeUsd: m.incomeUsd, investUsd: m.indiaInvestUsd, savings: m.indiaSavings, savedUsd: (m.incomeInr - m.indiaInr) / (m.fx || 1), txn: m.indiaTxn, giving: Object.fromEntries(GIVING.map((id) => [id, m[`${id}Inr`]])) };
-    }
-    const home = m.more.find((x) => x.country === country);
-    if (home) return { ...home, savedUsd: (home.income - home.expense) / home.rate };
-    return { country, rate: 1, expense: 0, income: 0, invest: 0, expenseUsd: 0, incomeUsd: 0, investUsd: 0, savings: 0, savedUsd: 0, txn: txnBalance(0, 0), giving: Object.fromEntries(GIVING.map((id) => [id, 0])) };
-  }
-
-  // src/words.js
-  var plural = (n, one, many = `${one}s`) => `${Number(n).toLocaleString("en-US")} ${Number(n) === 1 ? one : many}`;
-
-  // src/zakat.js
-  var ZAKAT_RATE = 0.025;
-  var ZAKAT_RATE_SOLAR = 0.02577;
-  var NISAB_STANDARDS = {
-    hanafi: { gold: 87.48, silver: 612.36, name: "Hanafi weights" },
-    rounded: { gold: 85, silver: 595, name: "Rounded weights" }
-  };
-  var nisabGrams = (rules) => NISAB_STANDARDS[rules?.standard === "rounded" ? "rounded" : "hanafi"];
-  var NISAB_GRAMS = { gold: NISAB_STANDARDS.hanafi.gold, silver: NISAB_STANDARDS.hanafi.silver };
-  var AFTER_TAX = /* @__PURE__ */ new Set(["401k", "ira", "pension", "nps"]);
-  var share = (value, most) => {
-    if (value === null || value === void 0 || value === "") return null;
-    const n = Number(value);
-    return Number.isFinite(n) && n >= 0 && n <= most ? Math.round(n * 100) / 100 : null;
-  };
-  var zakatTax = (value) => share(value, 60);
-  var zakatPenalty = (value) => share(value, 50);
-  function normalizeZakatDue(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const calendar = raw.calendar === "gregorian" ? "gregorian" : raw.calendar === "islamic" ? "islamic" : "";
-    const month = Number(raw.month);
-    const day = Number(raw.day);
-    if (!calendar || !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1) return null;
-    if (day > (calendar === "islamic" ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])) return null;
-    return { calendar, month, day };
-  }
-  var ISLAMIC_MONTHS = ["Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhu al-Qadah", "Dhu al-Hijjah"];
-  var ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
-  var utc = (iso) => {
-    const [, y, m, d] = ISO.exec(iso) || [];
-    return y ? new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))) : null;
-  };
-  var isoOf = (date) => date.toISOString().slice(0, 10);
-  var islamicParts = null;
-  function islamicDay(date) {
-    try {
-      islamicParts ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { timeZone: "UTC", year: "numeric", month: "numeric", day: "numeric" });
-      const parts = Object.fromEntries(islamicParts.formatToParts(date).map((p) => [p.type, p.value]));
-      const month = Number(parts.month);
-      const day = Number(parts.day);
-      const year = Number(String(parts.year || parts.relatedYear || "").replace(/\D/g, ""));
-      return month && day ? { year, month, day } : null;
-    } catch {
-      return null;
-    }
-  }
-  function nextZakatDue(due, today2) {
-    const rule = normalizeZakatDue(due);
-    const start = utc(today2);
-    if (!rule || !start) return null;
-    if (rule.calendar === "gregorian") {
-      for (const add of [0, 1, 2]) {
-        const year = start.getUTCFullYear() + add;
-        const last = new Date(Date.UTC(year, rule.month, 0)).getUTCDate();
-        const day = new Date(Date.UTC(year, rule.month - 1, Math.min(rule.day, last)));
-        if (day >= start) return { on: isoOf(day), islamic: null };
-      }
-      return null;
-    }
-    let candidate = null;
-    let passed = false;
-    for (let i = 0; i < 400; i++) {
-      const day = new Date(start.getTime() + i * 864e5);
-      const h = islamicDay(day);
-      if (!h) return null;
-      if (i === 0 && h.month === rule.month && h.day > rule.day) passed = true;
-      if (passed) {
-        if (h.month !== rule.month) passed = false;
-        continue;
-      }
-      if (h.month !== rule.month) {
-        if (candidate) return candidate;
-        continue;
-      }
-      candidate = { on: isoOf(day), islamic: { year: h.year, month: h.month, day: h.day } };
-      if (h.day >= rule.day) return candidate;
-    }
-    return candidate;
-  }
-  var islamicName = (h) => h ? `${h.day} ${ISLAMIC_MONTHS[h.month - 1]} ${h.year}` : "";
-  var ZAKAT_GROUPS = [
-    { id: "money", label: "Money" },
-    { id: "metal", label: "Gold and silver" },
-    { id: "invest", label: "Investments" },
-    { id: "retire", label: "Retirement" },
-    { id: "business", label: "Business" },
-    { id: "property", label: "Property" },
-    { id: "owed", label: "Owed to you" },
-    { id: "land", label: "Land and finds" },
-    { id: "debt", label: "What you owe" }
-  ];
-  var LONG_TERM = "Held for years: only the part the companies hold in cash, stock and money due counts, often about a quarter. Bought to sell soon: all of it counts.";
-  var ZAKAT_CATEGORIES = [
-    { id: "gold", group: "metal", label: "Gold", color: "#c4a35a", icon: "🪙", rule: "Bars, coins and anything kept as gold." },
-    { id: "silver", group: "metal", label: "Silver", color: "#6B7FA8", icon: "⚪", rule: "Bars, coins, cutlery and anything kept as silver." },
-    { id: "cash", group: "money", label: "Cash (savings account)", color: "#2f6b4f", icon: "💵", rule: "What is in your accounts on your zakat date. Leave out interest and give it away." },
-    { id: "stocks", group: "invest", longTerm: true, label: "Stocks", color: "#1f5f78", icon: "📈", rule: LONG_TERM },
-    { id: "mutual-funds", group: "invest", longTerm: true, label: "Mutual funds", color: "#2f6b4f", icon: "📊", rule: LONG_TERM },
-    { id: "bonds", group: "invest", label: "Bonds", color: "#4a6fa5", icon: "🏛️", rule: "The money you put in counts in full. Give the interest away." },
-    { id: "nps", group: "retire", longTerm: true, label: "NPS", color: "#165456", icon: "🧓", rule: "What you chose to pay in counts each year. " + LONG_TERM },
-    { id: "ppf", group: "retire", label: "PPF", color: "#1a5f78", icon: "🐷", rule: "You choose to pay in, so it counts every year." },
-    { id: "pf", group: "retire", label: "PF", color: "#3d7a9a", icon: "💼", rule: "The part your employer must take counts once you receive it. Enter only what you chose to add." },
-    { id: "cash-home", group: "money", label: "Cash at home", color: "#3f7d5c", icon: "👛", rule: "Notes and coins you keep, in any currency." },
-    { id: "deposits", group: "money", label: "Fixed deposits (FD, CD)", color: "#2f7d6b", icon: "🔒", rule: "The money you put in counts, not the interest. Give the interest away." },
-    { id: "wallets", group: "money", label: "Payment apps and gift cards", color: "#4a7d8c", icon: "📱", rule: "Balances in PayPal, Venmo, Paytm and the like." },
-    { id: "gold-jewelry", group: "metal", label: "Gold jewelry", color: "#b8923f", icon: "💍", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn. Weigh the gold, not the stones." },
-    { id: "silver-jewelry", group: "metal", label: "Silver jewelry", color: "#7A8FC4", icon: "📿", rule: "The Hanafi school counts all of it. Other schools leave out jewelry that is worn." },
-    { id: "crypto", group: "invest", label: "Crypto", color: "#5b63a8", icon: "🔗", rule: "The market value on your zakat date. Scholars differ on whether crypto may be owned." },
-    { id: "sukuk", group: "invest", label: "Sukuk", color: "#4a6f8f", icon: "📜", rule: "The market value, unless the issuer tells you a smaller part counts." },
-    { id: "reits", group: "invest", longTerm: true, label: "Property funds (REIT)", color: "#6b7d4a", icon: "🏢", rule: LONG_TERM },
-    { id: "stock-awards", group: "invest", longTerm: true, label: "Work shares (RSU, options)", color: "#7a5fa0", icon: "🎟️", rule: "Only shares that are yours and that you may sell. Unvested ones do not count yet." },
-    { id: "401k", group: "retire", longTerm: true, label: "401(k) or 403(b)", color: "#24606b", icon: "🏦", rule: "The vested balance. Kept until you retire: enter it all and count the long-term part. Cashing out soon: enter it after tax and penalties and count all of it." },
-    { id: "ira", group: "retire", longTerm: true, label: "IRA or Roth IRA", color: "#2f6f83", icon: "🌱", rule: "The same as a 401(k)." },
-    { id: "pension", group: "retire", longTerm: true, label: "Pension fund in your name", color: "#4c6f7d", icon: "🏖️", rule: "A pot with a balance in your name counts. A promised salary or state pension does not, until it is paid." },
-    { id: "inventory", group: "business", label: "Goods to sell", color: "#b8743f", icon: "📦", rule: "What they would sell for today. Tools, shelves, vehicles and buildings you use do not count." },
-    { id: "business-cash", group: "business", label: "Business cash", color: "#3f7d5c", icon: "🏪", rule: "Your part of what the business holds in cash and accounts." },
-    { id: "receivables", group: "business", label: "Customers owe you", color: "#a0692f", icon: "🧾", rule: "Unpaid bills you expect to be paid." },
-    { id: "property-sale", group: "property", label: "Property bought to resell", color: "#8c5f4a", icon: "🏗️", rule: "Counts at market value if you bought it to sell. Your home, and property you rent out or keep, do not count." },
-    { id: "rent-saved", group: "property", label: "Rent you still hold", color: "#7d6b4a", icon: "🔑", rule: "Rent that is still with you on your zakat date, if it is not already in your savings." },
-    { id: "loans-given", group: "owed", label: "Money you lent", color: "#4a7d6b", icon: "🤝", rule: "Loans you expect back. Leave out what you doubt will return." },
-    { id: "deposits-back", group: "owed", label: "Deposits you get back", color: "#5f7d8c", icon: "🏠", rule: "Scholars differ on rent and other deposits. Enter them if yours count them." },
-    { id: "animals-sale", group: "business", label: "Animals kept to sell", color: "#8c7a4a", icon: "🐑", rule: "Their market value. Grazing herds follow their own table: ask a scholar." },
-    { id: "crops-rain", group: "land", rate: 0.1, label: "Crops watered by rain", color: "#5f9a46", icon: "🌾", rule: "10% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
-    { id: "crops-watered", group: "land", rate: 0.05, label: "Crops you water", color: "#4a8c5f", icon: "🚿", rule: "5% of the harvest, at harvest time. Most schools ask it only above about 653 kg." },
-    { id: "treasure", group: "land", rate: 0.2, label: "Buried treasure found", color: "#c4a35a", icon: "🏺", rule: "20% of what was found, once." },
-    { id: "debt-bills", group: "debt", owed: true, label: "Bills due now", color: "#a8503f", icon: "🧾", rule: "Rent, bills and tax already due. Not next month's." },
-    { id: "debt-cards", group: "debt", owed: true, label: "Credit cards", color: "#a8453a", icon: "💳", rule: "What you owe today, without interest." },
-    { id: "debt-loans", group: "debt", owed: true, label: "Loan payments this year", color: "#9a4a5f", icon: "🏦", rule: "Home, car or study loans: only what is due in the next 12 months, without interest. Some councils do not take these off." },
-    { id: "debt-people", group: "debt", owed: true, label: "Owed to people", color: "#8c4a5f", icon: "🙋", rule: "Money you borrowed and will pay back within the year." }
-  ];
-  var zakatCategory = (id) => ZAKAT_CATEGORIES.find((c) => c.id === id) || null;
-  function normalizeZakatRules(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const price = (v) => Number(v) > 0 && Number(v) < 1e7 ? Number(v) : 0;
-    const percent2 = Number(raw.longTerm);
-    const due = normalizeZakatDue(raw.due);
-    return {
-      nisab: raw.nisab === "gold" || raw.nisab === "silver" ? raw.nisab : "",
-      /** Which weights the nisab uses: "hanafi" (87.48 g, 612.36 g) or "rounded" (85 g, 595 g). */
-      standard: raw.standard === "rounded" ? "rounded" : "hanafi",
-      /** US dollars for a gram of the pure metal, on the day it was looked up. */
-      pricePerGram: price(raw.pricePerGram),
-      pricedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.pricedOn) ? raw.pricedOn : "",
-      solar: raw.solar === true,
-      longTerm: raw.longTerm != null && percent2 > 0 && percent2 <= 100 ? percent2 : 100,
-      ...due ? { due } : {}
-    };
-  }
-  function zakatCounts(value) {
-    if (value === null || value === void 0 || value === "") return null;
-    const n = Number(value);
-    return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
-  }
-  var ZAKAT_LUMP_INVEST = {
-    id: "investments",
-    label: "Investments",
-    color: "#4F7CA8",
-    icon: "💼"
-  };
-  var INVEST_TO_ZAKAT = {
-    stocks: "stocks",
-    "mutual-funds": "mutual-funds",
-    etf: "mutual-funds",
-    bonds: "bonds",
-    nps: "nps",
-    ppf: "ppf",
-    pf: "pf"
-  };
-  var INVEST_SKIP_FOR_ZAKAT = /* @__PURE__ */ new Set(["gold", "silver"]);
-  function defaultZakatCategories() {
-    return ZAKAT_CATEGORIES.map((c) => ({ ...c }));
-  }
-  function mapInvestCategoryToZakat(categoryId = "") {
-    const id = String(categoryId || "").toLowerCase().trim();
-    return INVEST_TO_ZAKAT[id] || null;
-  }
-  function resolveZakatPriorYearIds(savedIds, availableIds = []) {
-    const available = (Array.isArray(availableIds) ? availableIds : []).map((id) => String(id)).filter(Boolean);
-    if (savedIds == null) return available.slice();
-    const want = new Set(
-      (Array.isArray(savedIds) ? savedIds : []).map((id) => String(id))
-    );
-    return available.filter((id) => want.has(id));
-  }
-  function zakatDue(totalUsd, rate = ZAKAT_RATE) {
-    const base = Number(totalUsd || 0);
-    if (!(base > 0)) return 0;
-    return Number((base * rate).toFixed(2));
-  }
-  function num3(v) {
-    const x = Number(v);
-    return Number.isFinite(x) ? x : 0;
-  }
-  function amountToUsd(amount, currency = "USD", fx = 1) {
-    const a = num3(amount);
-    const rate = num3(fx) || 1;
-    if (String(currency).toUpperCase() !== "USD") {
-      return Number((a / rate).toFixed(2));
-    }
-    return Number(a.toFixed(2));
-  }
-  function usdToDisplay(amountUsd, displayCurrency = "USD", fx = 1) {
-    const a = num3(amountUsd);
-    const rate = num3(fx) || 1;
-    if (String(displayCurrency).toUpperCase() !== "USD") {
-      return Number((a * rate).toFixed(2));
-    }
-    return Number(a.toFixed(2));
-  }
-  function previousYearInvestBreakdown(previousYear) {
-    if (!previousYear) {
-      return { byCat: {}, mapped: 0, residual: 0, total: 0, exact: { byCat: {}, total: 0 }, fx: 1 };
-    }
-    const m = yearMetrics(previousYear);
-    const fx = m.fx || 1;
-    const byCat = /* @__PURE__ */ Object.create(null);
-    const exact = { byCat: /* @__PURE__ */ Object.create(null), total: 0 };
-    let mapped = 0;
-    let residual = 0;
-    const addItem = (item, asUsd) => {
-      const amount = num3(asUsd);
-      if (!amount) return;
-      const rawCat = String(item.category || "").toLowerCase().trim();
-      if (INVEST_SKIP_FOR_ZAKAT.has(rawCat)) return;
-      const zakatCat = mapInvestCategoryToZakat(item.category);
-      exact.total += amount;
-      if (zakatCat) exact.byCat[zakatCat] = (exact.byCat[zakatCat] || 0) + amount;
-      if (zakatCat) {
-        byCat[zakatCat] = Number(((byCat[zakatCat] || 0) + amount).toFixed(2));
-        mapped = Number((mapped + amount).toFixed(2));
-      } else {
-        residual = Number((residual + amount).toFixed(2));
-      }
-    };
-    for (const item of previousYear.indiaInvestItems || []) {
-      addItem(item, num3(item.amount) / fx);
-    }
-    for (const item of previousYear.usaInvestItems || []) {
-      addItem(item, item.amount);
-    }
-    for (const country of moreIn(previousYear)) {
-      for (const item of listFor(previousYear, country, "invest")) addItem(item, num3(item.amount) / rateFor(previousYear, country));
-    }
-    return {
-      byCat,
-      mapped,
-      residual,
-      total: Number((mapped + residual).toFixed(2)),
-      exact,
-      fx
-    };
-  }
-  function priorYearsInvestBreakdown(priorYears = []) {
-    const list = Array.isArray(priorYears) ? priorYears.filter(Boolean) : [];
-    if (!list.length) {
-      return { byCat: {}, mapped: 0, residual: 0, total: 0, fx: 1 };
-    }
-    const byCat = /* @__PURE__ */ Object.create(null);
-    let mapped = 0;
-    let residual = 0;
-    let fx = 1;
-    for (const year of list) {
-      const part = previousYearInvestBreakdown(year);
-      fx = part.fx || fx;
-      for (const [cat, amount] of Object.entries(part.byCat || {})) {
-        byCat[cat] = Number(((byCat[cat] || 0) + num3(amount)).toFixed(2));
-      }
-      mapped = Number((mapped + num3(part.mapped)).toFixed(2));
-      residual = Number((residual + num3(part.residual)).toFixed(2));
-    }
-    return {
-      byCat,
-      mapped,
-      residual,
-      total: Number((mapped + residual).toFixed(2)),
-      fx
-    };
-  }
-  var countryLabel = (code2) => isHome(code2) ? homeName(code2) : "";
-  function resolveZakatSheet({
-    year,
-    previousYear = null,
-    priorYears = null,
-    overrides = null,
-    customCategories = [],
-    displayCurrency = "USD",
-    displayFx = null
-  } = {}) {
-    const known = (code2) => MONEY.has(String(code2 || "").toUpperCase()) ? String(code2).toUpperCase() : "USD";
-    const display = known(displayCurrency);
-    const priorList = Array.isArray(priorYears) ? priorYears.filter(Boolean) : previousYear ? [previousYear] : [];
-    const prevMetrics = previousYear ? yearMetrics(previousYear) : null;
-    const fx = num3(displayFx) || num3(year?.summary?.fxRate) || num3(prevMetrics?.fx) || (priorList[0] ? num3(yearMetrics(priorList[0]).fx) : 0) || 1;
-    const rateOf = (code2) => code2 === "USD" || code2 === "INR" ? fx : rateIn(year || previousYear, code2);
-    const shownFx = rateOf(display);
-    const show = (amountUsd) => usdToDisplay(amountUsd, display, shownFx);
-    const homes = [.../* @__PURE__ */ new Set([...HOMES, ...priorList.flatMap(moreIn)])];
-    const placeNames = homes.map(homeName);
-    const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
-    const from = homes.length > 2 ? "investments in every country" : `investments in ${together}`;
-    const fromLoose = from;
-    const homeFor = (ov) => isHome(ov.country) ? ov.country : "";
-    const prevNetExInvestUsd = Number(
-      priorList.reduce((s, y) => s + num3(yearMetrics(y).net), 0).toFixed(2)
-    );
-    const prevSavingsUsd = Number(
-      priorList.reduce((s, y) => s + num3(yearMetrics(y).savings), 0).toFixed(2)
-    );
-    const invest = priorYearsInvestBreakdown(priorList);
-    const own = priorList.map((y) => {
-      const m = yearMetrics(y), rate2 = display === "INR" ? num3(m.fx) || fx : display === "USD" ? 1 : rateIn(y, display);
-      const saved = num3(m.incomePool) - num3(m.spendPool), mapped = previousYearInvestBreakdown(y).exact;
-      return { net: saved - num3(m.investPool), savings: saved, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd2) => usd2 * rate2 };
-    });
-    const shownSum = (pick2) => Number(own.reduce((s, y) => s + y.show(num3(pick2(y))), 0).toFixed(2));
-    const hasBreakdown = invest.mapped > 0;
-    const overrideList = overrides || year?.zakatAssets || [];
-    const manualRows = [];
-    for (const o2 of overrideList) {
-      if (!o2?.manual || !o2.category) continue;
-      manualRows.push(o2);
-    }
-    const manualsForCategory = (catId) => manualRows.filter((o2) => String(o2.category) === String(catId));
-    const hasManualCategory = (catId) => manualsForCategory(catId).length > 0;
-    const categories = [
-      ...defaultZakatCategories(),
-      ...Array.isArray(customCategories) ? customCategories : []
-    ];
-    const seen = /* @__PURE__ */ new Set();
-    const uniqueCats = [];
-    for (const c of categories) {
-      if (!c?.id || seen.has(c.id)) continue;
-      seen.add(c.id);
-      uniqueCats.push(c);
-    }
-    const rules = normalizeZakatRules(year?.zakatRules);
-    const rows3 = [];
-    const pushRow = (row2) => {
-      const amountUsd = num3(row2.amountUsd);
-      const about = zakatCategory(row2.category);
-      const counts = about?.owed || about?.rate ? 100 : row2.counts ?? (about?.longTerm && rules ? rules.longTerm : 100);
-      rows3.push({
-        ...row2,
-        group: about?.group || "invest",
-        rule: about?.rule || "",
-        owed: Boolean(about?.owed),
-        rate: about?.rate || 0,
-        counts,
-        ownCounts: row2.counts ?? null,
-        counted: Number(((row2.shown ?? show(amountUsd)) * counts / 100).toFixed(2)),
-        countedUsd: Number((amountUsd * counts / 100).toFixed(2)),
-        amountUsd,
-        amount: row2.shown ?? show(amountUsd)
-      });
-    };
-    const pushManualRow = (ov, cat) => {
-      const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
-      const cty = homeFor(ov);
-      pushRow({
-        category: cat.id,
-        label: cat.label,
-        color: cat.color,
-        icon: cat.icon || "✨",
-        amountUsd,
-        notes: String(ov.notes || "").trim() || `Manual · ${countryLabel(cty) || "asset"} · ${String(ov.currency || "USD").toUpperCase()}`,
-        manual: true,
-        auto: false,
-        country: cty,
-        currency: known(ov.currency),
-        ...afterTax(cat.id, ov),
-        id: ov.id || null
-      });
-    };
-    function afterTax(id, ov) {
-      const tax = AFTER_TAX.has(id) ? zakatTax(ov.taxPct) : null;
-      const penalty = AFTER_TAX.has(id) ? zakatPenalty(ov.penaltyPct) : null;
-      if (tax === null && penalty === null) return { counts: zakatCounts(ov.counts) };
-      return { counts: Math.max(0, Math.round((100 - (tax || 0) - (penalty || 0)) * 100) / 100), taxPct: tax, penaltyPct: penalty };
-    }
-    for (const cat of uniqueCats) {
-      const manuals = manualsForCategory(cat.id);
-      if (manuals.length) {
-        for (const ov of manuals) pushManualRow(ov, cat);
-        continue;
-      }
-      let amountUsd = 0;
-      let shown;
-      let notes = "Edit to set value";
-      if (cat.id === "cash") {
-        amountUsd = prevNetExInvestUsd;
-        shown = display === "USD" ? void 0 : shownSum((y) => y.net);
-        const priorCount = priorList.length;
-        notes = amountUsd ? priorCount > 1 ? `Filled in · left over after investing, across ${plural(priorCount, "earlier year")}` : `Filled in · left over after investing in ${previousYear?.label || priorList[0]?.label || "the earlier year"}` : priorCount ? "Filled in · nothing was left over after investing in earlier years" : "No earlier year yet";
-      } else if (hasBreakdown && invest.byCat[cat.id]) {
-        amountUsd = invest.byCat[cat.id];
-        shown = display === "USD" ? void 0 : shownSum((y) => y.invest.byCat[cat.id]);
-        notes = priorList.length > 1 ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}` : `Filled in · ${from}`;
-      }
-      pushRow({
-        category: cat.id,
-        label: cat.label,
-        color: cat.color,
-        icon: cat.icon || "✨",
-        amountUsd,
-        shown,
-        notes,
-        manual: false,
-        auto: amountUsd > 0,
-        country: "",
-        currency: "USD",
-        id: null
-      });
-    }
-    if (!hasBreakdown && invest.total > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
-      pushRow({
-        category: ZAKAT_LUMP_INVEST.id,
-        label: ZAKAT_LUMP_INVEST.label,
-        color: ZAKAT_LUMP_INVEST.color,
-        icon: ZAKAT_LUMP_INVEST.icon,
-        amountUsd: invest.total,
-        shown: display === "USD" ? void 0 : shownSum((y) => y.invest.total),
-        notes: priorList.length > 1 ? `Filled in · ${from}, across ${plural(priorList.length, "earlier year")}, not split by type` : `Filled in · ${from}, not split by type`,
-        manual: false,
-        auto: true,
-        country: "",
-        currency: "USD",
-        id: null
-      });
-    } else if (hasBreakdown && invest.residual > 0 && !hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
-      pushRow({
-        category: ZAKAT_LUMP_INVEST.id,
-        label: "Other investments",
-        color: ZAKAT_LUMP_INVEST.color,
-        icon: ZAKAT_LUMP_INVEST.icon,
-        amountUsd: invest.residual,
-        shown: display === "USD" ? void 0 : shownSum((y) => y.residual),
-        notes: priorList.length > 1 ? `Filled in · ${fromLoose} without a category, across ${plural(priorList.length, "earlier year")}` : `Filled in · ${from} without a category`,
-        manual: false,
-        auto: true,
-        country: "",
-        currency: "USD",
-        id: null
-      });
-    } else if (hasManualCategory(ZAKAT_LUMP_INVEST.id)) {
-      for (const ov of manualsForCategory(ZAKAT_LUMP_INVEST.id)) {
-        pushManualRow(ov, ZAKAT_LUMP_INVEST);
-      }
-    }
-    for (const ov of manualRows) {
-      const catId = String(ov.category);
-      if (seen.has(catId) || catId === ZAKAT_LUMP_INVEST.id) continue;
-      const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
-      const cty = homeFor(ov);
-      pushRow({
-        category: catId,
-        label: String(ov.label || catId),
-        color: "#4F7CA8",
-        icon: "✨",
-        amountUsd,
-        notes: String(ov.notes || "").trim() || "Manual",
-        manual: true,
-        auto: false,
-        country: cty,
-        currency: known(ov.currency),
-        id: ov.id || null
-      });
-    }
-    const add = (list, value) => Number(sum(list.map((r) => ({ amount: value(r) }))).toFixed(2));
-    const wealth = rows3.filter((r) => !r.owed && !r.rate);
-    const ownUsd = add(wealth, (r) => r.countedUsd);
-    const debtsUsd = add(rows3.filter((r) => r.owed), (r) => r.amountUsd);
-    const totalUsd = debtsUsd ? Number(Math.max(0, ownUsd - debtsUsd).toFixed(2)) : ownUsd;
-    const landDueUsd = add(rows3.filter((r) => r.rate), (r) => Number((r.amountUsd * r.rate).toFixed(2)));
-    const nisabUsd = rules?.nisab ? Number((nisabGrams(rules)[rules.nisab] * rules.pricePerGram).toFixed(2)) : 0;
-    const belowNisab = nisabUsd > 0 && totalUsd < nisabUsd;
-    const rate = rules?.solar ? ZAKAT_RATE_SOLAR : ZAKAT_RATE;
-    const dueUsd = Number(((belowNisab ? 0 : zakatDue(totalUsd, rate)) + landDueUsd).toFixed(2));
-    const ownShown = add(wealth, (r) => r.counted);
-    const debtsShown = add(rows3.filter((r) => r.owed), (r) => r.amount);
-    const totalShown = Number(Math.max(0, ownShown - debtsShown).toFixed(2));
-    const landShown = add(rows3.filter((r) => r.rate), (r) => Number((r.amount * r.rate).toFixed(2)));
-    const dueShown = display === "USD" ? dueUsd : dueUsd === 0 ? 0 : Number(((belowNisab ? 0 : zakatDue(totalShown, rate)) + landShown).toFixed(2));
-    const paidExact = year ? num3(yearMetrics(year).zakatUsd) : 0;
-    const paidUsd = Number(paidExact.toFixed(2));
-    const leftUsd = Number(Math.max(0, dueUsd - paidUsd).toFixed(2));
-    return {
-      paidUsd,
-      leftUsd,
-      paid: show(paidExact),
-      left: leftUsd === 0 ? 0 : Number(Math.max(0, dueShown - show(paidExact)).toFixed(2)),
-      nisabGrams: rules?.nisab ? nisabGrams(rules)[rules.nisab] : 0,
-      displayCurrency: display,
-      fx: shownFx,
-      rows: rows3,
-      rules,
-      rate,
-      ownUsd,
-      debtsUsd,
-      landDueUsd,
-      nisabUsd,
-      belowNisab,
-      own: ownShown,
-      debts: debtsShown,
-      nisab: show(nisabUsd),
-      totalUsd,
-      dueUsd,
-      total: totalShown,
-      due: dueShown,
-      prevNetExInvestUsd,
-      prevSavingsUsd,
-      prevNetExInvest: shownSum((y) => y.net),
-      prevSavings: shownSum((y) => y.savings),
-      investTotalUsd: invest.total,
-      investTotal: shownSum((y) => y.invest.total)
-    };
   }
 
   // src/fx.js
@@ -2244,6 +2281,36 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const y = String(yearId);
     return FX_NOV15_DEFAULTS[y] ?? 90;
   }
+  var NOV15_RATES = {
+    2e3: 46.83,
+    2001: 48.03,
+    2002: 48.23,
+    2003: 45.44,
+    2004: 45.03,
+    2005: 45.61,
+    2006: 45.26,
+    2007: 39.18,
+    2008: 48.78,
+    2009: 46.254,
+    2010: 45.165,
+    2011: 50.68,
+    2012: 54.685,
+    2013: 63.12,
+    2014: 61.816,
+    2015: 66.146,
+    2016: 67.755,
+    2017: 65.215,
+    2018: 71.977,
+    2019: 71.745,
+    2020: 74.642,
+    2021: 74.397,
+    2022: 80.86,
+    2023: 83.08,
+    2024: 84.43,
+    2025: 88.68,
+    2026: 94.25
+  };
+  var finishedYearRate = (yearId) => canFetchLiveFx(yearId) ? null : NOV15_RATES[String(yearId)] ?? null;
   function currentCalendarYearId() {
     return String((/* @__PURE__ */ new Date()).getFullYear());
   }
@@ -2341,8 +2408,12 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       summary: emptySummary(rate)
     };
   }
+  function firstYears() {
+    const now = Number(currentCalendarYearId());
+    return Object.fromEntries([now - 2, now - 1, now].map((year) => [String(year), emptyYear(year, finishedYearRate(year))]));
+  }
   var SEED = {
-    activeYear: "2026",
+    activeYear: currentCalendarYearId(),
     wifiActiveFrom2026: false,
     // Deprecated globals — migrated into each year by normalizeState.
     monthlyInvestInr: 0,
@@ -2357,11 +2428,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       zakat: []
     },
     homes: ["US", "IN"],
-    years: {
-      "2024": emptyYear(2024),
-      "2025": emptyYear(2025),
-      "2026": emptyYear(2026)
-    },
+    years: firstYears(),
     audit: [],
     onboardingDone: false,
     lastSavedAt: null,
@@ -2369,6 +2436,72 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     ownerPassHash: null,
     fxNov15Anchored: true
   };
+
+  // src/roles.js
+  var ROLES = {
+    owner: {
+      name: "Household owner",
+      a: "the Household owner",
+      icon: "👑",
+      symbol: "crown.fill",
+      color: "#A97418",
+      short: "Runs the household",
+      about: "Does everything in Family and Zakat, and alone looks after people, roles, exchange rates and deleting a year."
+    },
+    editor: {
+      name: "Editor",
+      a: "an Editor",
+      icon: "✏️",
+      symbol: "pencil",
+      color: "#4A7FB5",
+      short: "Helps run the family's money",
+      about: "Keeps their own Daily, which counts in Family, and can add to and change Family and Zakat."
+    },
+    contributor: {
+      name: "Contributor",
+      a: "a Contributor",
+      icon: "🤝",
+      symbol: "person.fill.checkmark",
+      color: "#7A5BB5",
+      short: "Their money is part of the family's",
+      about: "Keeps their own Daily, which counts in Family. Can look at Family and Zakat, but not change them."
+    },
+    viewer: {
+      name: "Viewer",
+      a: "a Viewer",
+      icon: "👀",
+      symbol: "eye.fill",
+      color: "#2F8F83",
+      short: "Only needs to see the numbers",
+      about: "Can look at Family and Zakat. Their own Daily is only for them and is not counted in Family."
+    }
+  };
+  var ROLE_IDS = (
+    /** @type {Role[]} */
+    Object.keys(ROLES)
+  );
+  var GIVEN_ROLES = (
+    /** @type {Role[]} */
+    ["contributor", "editor", "viewer"]
+  );
+  var isRole = (role) => Object.hasOwn(ROLES, String(role));
+  var editsFamily = (role) => role === "owner" || role === "editor";
+  var feedsFamily = (role) => editsFamily(role) || role === "contributor";
+  var mayEditShared = (role) => feedsFamily(role);
+  var ROLE_CHART = [
+    { id: "own", icon: "📒", symbol: "book.fill", title: "Keep their own Daily", can: () => true },
+    { id: "feeds", icon: "💰", symbol: "plus.circle.fill", title: "Their Daily counts in Family", can: feedsFamily },
+    { id: "look", icon: "🏠", symbol: "house.fill", title: "See Family and Zakat", can: () => true },
+    { id: "change", icon: "✏️", symbol: "pencil", title: "Change Family and Zakat", can: editsFamily },
+    { id: "share", icon: "💌", symbol: "link", title: "Share their own Daily", can: () => true },
+    { id: "shared", icon: "📝", symbol: "square.and.pencil", title: "Change a Daily shared with them", can: mayEditShared },
+    { id: "manage", icon: "🗝️", symbol: "person.2.fill", title: "Manage people, rates and years", can: (role) => role === "owner" }
+  ];
+  var roleChart = (role) => ROLE_CHART.map(({ can, ...line }) => ({ ...line, can: can(role) }));
+  function roleChangeNote(from, to, name) {
+    if (feedsFamily(from) === feedsFamily(to)) return "";
+    return feedsFamily(to) ? `${name}'s Daily will start counting in Family, with everything already in it.` : `${name}'s Daily will stop counting in Family. What it added before is taken out of Family; their own Daily stays as it is.`;
+  }
 
   // src/model.js
   function sanitizeId(raw, fallback = "") {
@@ -2386,7 +2519,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   }
   var TXN_LABEL_MAX = 200;
   var TXN_CATEGORY_MAX = 48;
-  var TXN_LIST_MAX = 2e3;
+  var TXN_LIST_MAX = LIMITS.familyLines;
   var YEAR_KEY_RE = /^\d{4}$/;
   function clipText(raw, max, fallback = "") {
     const text2 = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -2396,7 +2529,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const src = item && typeof item === "object" ? item : {};
     const label = clipText(src.label, TXN_LABEL_MAX, "Untitled");
     const rawCategory = clipText(src.category, TXN_CATEGORY_MAX) || guessCategory(label);
-    const giving = resolveGivingCategory({ category: rawCategory, label });
+    const giving = resolveGivingCategory({ category: rawCategory, label, group: src.group });
     return {
       id: sanitizeId(src.id),
       label,
@@ -2427,14 +2560,15 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       message,
       // Written by the server when the change is saved: who made it.
       ...clipText(raw.by, 60) && { by: clipText(raw.by, 60) },
-      ...["owner", "editor", "viewer"].includes(raw.role) && { role: raw.role },
+      ...isRole(raw.role) && { role: raw.role },
       ...typeof raw.member === "string" && /^[\w-]{1,64}$/.test(raw.member) && { member: raw.member }
     };
   }
   function copyTxnLines(list, { includeAmounts = false } = {}) {
     return (list || []).map(
-      (item) => normalizeItem({
+      ({ period, source: _source, ...item }) => normalizeItem({
         ...item,
+        label: period ? String(item.label || "").replace(/,? \d{4}$/, "") : item.label,
         id: uid(),
         amount: includeAmounts ? item.amount : 0,
         createdAt: nowTimestamp(),
@@ -2469,7 +2603,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function normalizeMore(raw) {
     const out = {};
     for (const [country, home] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
-      if (isFirst(country) || !isHome(country) || !home || typeof home !== "object" || Object.keys(out).length >= MOST_HOMES) continue;
+      if (isFirst(country) || !isHome(country) || !home || typeof home !== "object") continue;
       out[country] = {
         ...Object.fromEntries(LIST_TYPES.map((type) => [type, capItems(home[type]).map((x) => normalizeItem(type === "income" ? { ...x, category: x?.category || "income" } : x))])),
         monthlyInvest: Math.max(0, Number(home.monthlyInvest) || 0)
@@ -2478,7 +2612,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return Object.keys(out).length ? { more: out } : {};
   }
   function normalizeRates(raw) {
-    const kept = Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([code2, rate]) => MONEY.has(code2) && code2 !== "USD" && code2 !== "INR" && Number.isFinite(Number(rate)) && Number(rate) > 0).slice(0, MOST_HOMES * 2);
+    const kept = Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([code2, rate]) => MONEY.has(code2) && code2 !== "USD" && code2 !== "INR" && Number.isFinite(Number(rate)) && Number(rate) > 0);
     return kept.length ? { rates: Object.fromEntries(kept.map(([code2, rate]) => [code2, Number(rate)])) } : {};
   }
   function totalsFollowLines(year) {
@@ -2495,10 +2629,12 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return kept.length ? { typedBefore: Object.fromEntries(kept) } : {};
   }
   function yearAfter(id, prev) {
-    const year = emptyYear(id, prev?.summary?.fxRate ?? 90);
+    const year = emptyYear(id, finishedYearRate(id) ?? prev?.summary?.fxRate);
+    const zakatRules = normalizeZakatRules(prev?.zakatRules);
+    if (zakatRules) year.zakatRules = { ...zakatRules, pricePerGram: 0, pricedOn: "" };
     year.indiaFixed = copyFixedItems(prev?.indiaFixed);
     year.usaFixed = copyFixedItems(prev?.usaFixed);
-    if (prev?.rates) year.rates = { ...prev.rates };
+    if (prev?.rates && canFetchLiveFx(id)) year.rates = { ...prev.rates };
     for (const country of moreIn(prev)) {
       const fixed = copyFixedItems(prev.more[country].fixed);
       if (fixed.length) (year.more ||= {})[country] = { expense: [], income: [], invest: [], fixed, monthlyInvest: 0 };
@@ -2599,6 +2735,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         })(),
         karat,
         counts: zakatCounts(raw.counts),
+        // Typed while 401(k), IRA and crypto had their own rows, so it does not include them.
+        ...category === "investments" && raw.apart === true ? { apart: true } : {},
         ...AFTER_TAX.has(String(raw.category)) && zakatTax(raw.taxPct) !== null ? { taxPct: zakatTax(raw.taxPct) } : {},
         ...AFTER_TAX.has(String(raw.category)) && zakatPenalty(raw.penaltyPct) !== null ? { penaltyPct: zakatPenalty(raw.penaltyPct) } : {}
       };
@@ -2636,6 +2774,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       zakatPriorYearIds,
       ...normalizeMore(year.more),
       ...normalizeRates(year.rates),
+      ...normalizeRates(year.rateGuess).rates ? { rateGuess: normalizeRates(year.rateGuess).rates } : {},
       ...zakatRules ? { zakatRules } : {},
       ...normalizeTypedBefore(year.typedBefore),
       // When true, live FX fetch (and rate edits) are locked for this year.
@@ -2645,7 +2784,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   }
   function normalizeState(raw) {
     const base = {
-      activeYear: "2026",
+      activeYear: currentCalendarYearId(),
       wifiActiveFrom2026: false,
       monthlyInvestInr: 0,
       monthlyInvestUsd: 0,
@@ -2684,9 +2823,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       years[k] = normalizeYear(y, k, legacyFixed);
     });
     if (!Object.keys(years).length) {
-      years["2024"] = emptyYear(2024);
-      years["2025"] = emptyYear(2025);
-      years["2026"] = emptyYear(2026);
+      Object.assign(years, firstYears());
     }
     merged.years = years;
     merged.homes = homesOf(merged);
@@ -2697,7 +2834,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     merged.indiaFixed = [];
     merged.usaFixed = [];
     merged.customCategories = normalizeCustomCategories(merged.customCategories);
-    merged.audit = (Array.isArray(merged.audit) ? merged.audit : []).map(normalizeAuditEntry).filter(Boolean).slice(-200);
+    merged.audit = (Array.isArray(merged.audit) ? merged.audit : []).map(normalizeAuditEntry).filter(Boolean).slice(0, 200);
     if (!merged.years[merged.activeYear]) {
       merged.activeYear = Object.keys(merged.years).sort().at(-1);
     }
@@ -2778,10 +2915,95 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return next;
   }
 
+  // src/yearInvest.js
+  var investChosen = (state2, country) => Array.isArray(state2?.investChosen) && state2.investChosen.includes(country);
+  var cleanInvestChosen = (value) => Array.isArray(value) ? [...new Set(value.filter((code2) => typeof code2 === "string" && isHome(code2)))] : [];
+  var pickedId = (entryId) => `pick-${String(entryId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 59)}`;
+  var isInvesting = (wallet) => Boolean(wallet) && (Boolean(wallet.invest) || GROWS.includes(wallet.kind));
+  function investCandidates(book, country, yearId, today2, lines2 = []) {
+    if (!book?.entries || !book?.wallets) return [];
+    const wallets = new Map(book.wallets.map((w) => [w.id, w]));
+    const money = currencyOf(country);
+    const have = new Set(lines2.map((x) => x.id));
+    return book.entries.filter((e) => e.type === "transfer" && String(e.date).startsWith(`${yearId}-`) && countsBy(e, today2)).flatMap((e) => {
+      const [from, to] = [wallets.get(e.wallet), wallets.get(e.to)];
+      const sameKind = isInvesting(from) && from.kind === to?.kind;
+      if (!to || !isInvesting(to) || sameKind || countryOf(to) !== country || to.currency !== money) return [];
+      const amount = Number(e.toAmount ?? (from?.currency === to.currency ? e.amount : NaN));
+      if (!Number.isFinite(amount) || amount <= 0) return [];
+      const id = pickedId(e.id);
+      return [{
+        id,
+        entryId: String(e.id),
+        date: e.date,
+        period: e.date.slice(0, 7),
+        from: from?.name || "A wallet",
+        to: to.name,
+        amount: Math.round(amount * 100) / 100,
+        type: to.invest || investingGuess(to.name),
+        added: have.has(id)
+      }];
+    }).sort((a, b) => b.date > a.date ? 1 : b.date < a.date ? -1 : 0);
+  }
+  function pickedNote(line, book) {
+    if (!line?.source?.entry || !book?.entries) return "";
+    const entry2 = book.entries.find((e) => String(e.id) === line.source.entry);
+    if (!entry2) return "Deleted in Daily";
+    const amount = Number(entry2.toAmount ?? entry2.amount);
+    return Math.abs(amount - Number(line.source.amount)) > 4e-3 || entry2.date !== line.source.date ? "Changed in Daily" : "";
+  }
+  function setInvestSource(state2, country, chosen, { listFor: listFor2, setListFor: setListFor2, fromDaily: fromDaily2 }) {
+    const now = new Set(cleanInvestChosen(state2.investChosen));
+    let removed = 0;
+    if (chosen) {
+      now.add(country);
+      for (const year of Object.values(state2.years)) {
+        const list = listFor2(year, country, "invest");
+        const kept = list.filter((x) => !fromDaily2(x));
+        removed += list.length - kept.length;
+        const have = new Set(kept.map((x) => x.id));
+        const { [`${country}:invest`]: aside = [], ...others } = year.typedBefore ?? {};
+        setListFor2(year, country, "invest", [...kept, ...aside.filter((x) => !have.has(x.id))]);
+        if (Object.keys(others).length) year.typedBefore = others;
+        else delete year.typedBefore;
+        totalsFollowLines(year);
+      }
+    } else now.delete(country);
+    state2.investChosen = [...now];
+    return removed;
+  }
+  function addPickedInvestments(list, offer, ticked, { allowed, stamp }) {
+    const want = new Set(ticked);
+    let added = 0;
+    for (const c of offer) {
+      if (!want.has(c.id) || c.added || list.some((x) => x.id === c.id)) continue;
+      list.push({
+        id: c.id,
+        label: c.to,
+        amount: c.amount,
+        category: allowed.has(c.type) ? c.type : "other",
+        period: c.period,
+        source: { entry: c.entryId, amount: c.amount, date: c.date },
+        createdAt: stamp,
+        updatedAt: stamp
+      });
+      added += 1;
+    }
+    return added;
+  }
+  function investMonths(yearId, today2, month, repeat) {
+    const [thisYear, thisMonth] = String(today2).split("-").map(Number);
+    const yearNo = Number(yearId);
+    const last = yearNo === thisYear ? thisMonth : yearNo < thisYear ? 12 : 1;
+    const from = Math.min(Math.max(1, Math.round(Number(month)) || 1), 12);
+    if (!repeat || from > last) return [from];
+    return Array.from({ length: last - from + 1 }, (_, i) => from + i);
+  }
+
   // src/daily/send.js
   var TYPES2 = { income: "income", expense: "expenses", invest: "investments" };
   var SAME = {
-    expense: { restaurant: "restaurants", health: "health", travel: "holidays", charity: "donations", fees: "bank-fees" },
+    expense: { restaurant: "restaurants", health: "health", travel: "holidays", charity: "donations", qurbani: "donations", fees: "bank-fees" },
     income: { profit: "stocks-profit", received: "gifts" },
     invest: {}
   };
@@ -2801,7 +3023,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     "November",
     "December"
   ];
-  var cents2 = (amount) => Math.round(Number(amount) * 100) / 100;
+  var cents = (amount) => Math.round(Number(amount) * 100) / 100;
   function periodName(period) {
     const [, year, month] = PERIOD.exec(period) || [];
     return month ? `${MONTHS2[Number(month) - 1]} ${year}` : String(year || "");
@@ -2827,7 +3049,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     if (!yearId || !kind || !member || !Array.isArray(ask2.lines)) return { ok: false, problem: "That could not be read. Try again." };
     const year = Object.hasOwn(state2.years || {}, yearId) ? state2.years[yearId] : null;
     if (!year && ask2.replaceTyped !== true) return { ok: false, problem: `Family has no ${yearId} yet. Add the year first, then send it.` };
-    const money = (amount) => moneyText(currencyOf(ask2.country), amount, cents2(amount) % 1 !== 0);
+    const money = (amount) => moneyText(currencyOf(ask2.country), amount, cents(amount) % 1 !== 0);
     const known = categoriesForKind(kind, state2.customCategories);
     const room = ask2.owner === true ? 50 - (state2.customCategories?.[ask2.type] || []).length : 0;
     const added = /* @__PURE__ */ new Map();
@@ -2852,15 +3074,19 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       return { ok: false, problem: `You already sent all of ${yearId}. Send the whole year again to bring it up to date.` };
     }
     const skip = new Set(ask2.skip || []);
-    const lines2 = ask2.lines.map((line) => ({ ...line, amount: cents2(line.amount) })).filter((line) => line.amount > 0).sort((a, b) => b.amount - a.amount || String(a.name).localeCompare(String(b.name))).map((line) => {
+    const lines2 = ask2.lines.map((line) => ({ ...line, amount: cents(line.amount) })).filter((line) => line.amount > 0).sort((a, b) => b.amount - a.amount || String(a.name).localeCompare(String(b.name))).map((line) => {
       const id = `${here}${wholeYear ? "Y" : ""}${short(line.category)}`;
       const before2 = list.find((x) => x.id === id);
       const chosen = ask2.to?.[line.category];
-      const kept = before2 && choices.some((c) => c.id === before2.category) ? before2.category : null;
-      const to = choices.some((c) => c.id === chosen) ? chosen : kept || home(line);
+      const usual = home(line);
+      const group = String(line.groupName || "").trim().slice(0, 60);
+      const guessed = before2 && usual !== before2.category && resolveGivingCategory({ category: usual, label: before2.label }) === before2.category && resolveGivingCategory({ category: usual, label: before2.label, group }) !== before2.category;
+      const kept = before2 && !guessed && choices.some((c) => c.id === before2.category) ? before2.category : null;
+      const to = choices.some((c) => c.id === chosen) ? chosen : kept || usual;
       const meta = named(to);
       const label = `${String(line.name).trim() || "Other"}, ${periodName(ask2.period)}`.slice(0, 200);
-      const stored = normalizeItem({ id, label, amount: 1, category: to }).category;
+      const tint = /^#[0-9a-f]{6}$/i.test(line.groupColor || "") ? line.groupColor : "";
+      const stored = normalizeItem({ id, label, amount: 1, category: to, symbol: String(line.icon || ""), group, tint });
       return {
         id,
         category: line.category,
@@ -2871,10 +3097,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         toLabel: meta.label,
         icon: meta.icon || "",
         symbol: String(line.icon || ""),
-        group: String(line.groupName || "").trim().slice(0, 60),
-        tint: /^#[0-9a-f]{6}$/i.test(line.groupColor || "") ? line.groupColor : "",
+        group,
+        tint,
         was: before2 ? money(before2.amount) : "",
-        same: Boolean(before2) && cents2(before2.amount) === line.amount && (before2.category === to || before2.category === stored) && (before2.symbol || "") === String(line.icon || "") && before2.period === ask2.period && (before2.group || "") === String(line.groupName || "").trim().slice(0, 60),
+        same: Boolean(before2) && cents(before2.amount) === line.amount && (before2.category === to || before2.category === stored.category) && before2.period === ask2.period && (before2.label === label || before2.label === stored.label) && ["symbol", "group", "tint"].every((field2) => (before2[field2] || "") === (stored[field2] || "")),
         on: !skip.has(line.category)
       };
     });
@@ -2912,9 +3138,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         likely: replace.has(x.id) || used2.has(categoryMeta(kind, x.category, "other", state2.customCategories).id) || names.has(String(x.label).trim().toLowerCase())
       })).filter((x) => x.likely || first && sending.length > 0).sort((a, b) => Number(b.likely) - Number(a.likely)),
       categories: choices.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })),
-      sum: money(cents2(total2(sending))),
-      before: money(cents2(before)),
-      after: money(cents2(after)),
+      sum: money(cents(total2(sending))),
+      before: money(cents(before)),
+      after: money(cents(after)),
       changes
     };
   }
@@ -2993,7 +3219,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const where = countryName(ask2.country);
     const parts = done2.map(([x, p]) => `${TYPES2[x.type]} ${p.sum}`);
     const message = given.auto ? `Daily brought ${[...new Set(done2.map(([x, p]) => `${countryName(x.country)} ${p.year}`))].join(" and ")} up to date` : done2.length === 1 ? `Sent ${plan.name} ${TYPES2[ask2.type]} from Daily to ${where}: ${plan.sum}` : `Sent ${plan.name} from Daily to ${where}: ${parts.join(", ")}`;
-    if (given.auto && state2.audit?.[0]?.message === message) state2.audit = state2.audit.slice(1);
+    const last = state2.audit?.[0];
+    if (given.auto && last?.message === message && (!last.member || last.member === ask2.member)) state2.audit = state2.audit.slice(1);
     pushAudit(state2, message);
     return { ok: true, message };
   }
@@ -3144,6 +3371,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const tail = period ? `, ${periodName(period)}` : "";
     return tail && label.endsWith(tail) && label.length > tail.length ? label.slice(0, -tail.length) : label;
   }
+  var oneName = (name) => String(name).toLowerCase().replace(/\s&\s/g, " and ").replace(/\s+/g, " ").trim();
   function categorySections(items, fallback = () => ({ name: "Other", color: "" })) {
     const amount = (x) => Number(x.amount) || 0;
     const groups = /* @__PURE__ */ new Map();
@@ -3151,10 +3379,11 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const typed = fallback(item) || {};
       const groupName = String(item.group || typed.name || "Other");
       const tint = item.tint || typed.color || "#6B7FA8";
-      if (!groups.has(groupName)) groups.set(groupName, { name: groupName, tint, total: 0, cats: /* @__PURE__ */ new Map() });
-      const group = groups.get(groupName);
+      const groupKey = oneName(groupName);
+      if (!groups.has(groupKey)) groups.set(groupKey, { name: groupName, tint, total: 0, cats: /* @__PURE__ */ new Map() });
+      const group = groups.get(groupKey);
       const name = lineTitle(item);
-      const key = `${name}\0${item.symbol || ""}`;
+      const key = oneName(name);
       if (!group.cats.has(key)) group.cats.set(key, { name, symbol: lineSymbol(item, item.category), total: 0, rows: [], typed: [] });
       const cat = group.cats.get(key);
       cat.total += amount(item);
@@ -3229,11 +3458,12 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   // src/insights.js
   var HOME_COLORS = { US: "#3A7BD5", IN: "#E09A2B" };
   var MORE_COLORS = ["#2FB79A", "#7B5CC4", "#E0664C", "#C75F93", "#5B63A8", "#5F9A46", "#4F8FBF", "#6B7FA8"];
-  function homeColor(state2, country) {
+  function placeColor(homes, country) {
     if (HOME_COLORS[country]) return HOME_COLORS[country];
-    const others = homesOf(state2).filter((x) => !HOME_COLORS[x]);
+    const others = homes.filter((x) => !HOME_COLORS[x]);
     return MORE_COLORS[Math.max(0, others.indexOf(country)) % MORE_COLORS.length];
   }
+  var homeColor = (state2, country) => placeColor(homesOf(state2), country);
   var nothingIn = (m) => !m.incomePool && !m.spendPool && !m.savings && !m.investPool;
   var MOST_CHANGE = 1e3;
   function yearOverYear(state2, yearId) {
@@ -3354,18 +3584,20 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       lines: [...cat.rows, ...cat.typed.map((x) => ({ ...x, name: "Added in Family" }))].filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, lines2)
     }))).filter((cat) => cat.lines.length).sort((a, b) => b.lines[0].amount - a.lines[0].amount || a.name.localeCompare(b.name)).slice(0, categories);
   }
-  function categoryBreakdown(year, country = "IN") {
+  function categoryBreakdown(year, country = "IN", customCategories = null) {
+    const metaOf = (id) => customCategories ? categoryMeta(kindFor(country, "expense"), id, "other", customCategories) : categoryMap[id] || categoryMap.other;
     const spent = homeMetrics(yearMetrics(year), country).expense;
     const buckets = {};
     listFor(year, country, "expense").forEach((item) => {
-      const id = item.category || guessCategory(item.label || "") || "other";
+      const given = item.category || guessCategory(item.label || "") || "other";
+      const id = customCategories ? metaOf(given).id : given;
       buckets[id] = (buckets[id] || 0) + (Number(item.amount) || 0);
     });
     return Object.entries(buckets).map(([id, amount]) => ({
       id,
       amount,
       share: pct(amount, spent),
-      meta: categoryMap[id] || categoryMap.other
+      meta: metaOf(id)
     })).sort((a, b) => b.amount - a.amount);
   }
   function moneyAllocation(year) {
@@ -3438,10 +3670,11 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     if (nothingIn(yearMetrics(state2.years[String(yearId)]))) return `Nothing has been added to ${yearId} yet.`;
     const word3 = (pct2) => pct2 >= 0 ? "up" : "down";
     const abs = (pct2) => Math.abs(pct2).toFixed(0);
+    const { usa, india, more } = placesOf(state2);
     const candidates = [
-      { key: "India spend", pct: yoy.indiaPct },
-      { key: "USA spend", pct: yoy.usaPct },
-      ...homesOf(state2).filter((x) => x !== "US" && x !== "IN").map((x) => ({ key: `${homeName(x)} spend`, pct: yoy.homes[x].expense })),
+      ...india ? [{ key: "India spend", pct: yoy.indiaPct }] : [],
+      ...usa ? [{ key: "USA spend", pct: yoy.usaPct }] : [],
+      ...more.map((x) => ({ key: `${homeName(x)} spend`, pct: yoy.homes[x].expense })),
       { key: "savings", pct: yoy.savingsPct },
       { key: "giving", pct: yoy.givingPct }
     ].filter((c) => Number.isFinite(c.pct));
@@ -3597,7 +3830,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     "ownerAdmin"
   ];
   var EMPTY_ROLE_CAPS = Object.fromEntries(ROLE_CAP_KEYS.map((k) => [k, false]));
-  function defaultRoleCaps({ owner = false, editor = false, viewer = false } = {}) {
+  function defaultRoleCaps({ owner = false, editor = false, contributor = false, viewer = false } = {}) {
     return {
       owner: {
         ...EMPTY_ROLE_CAPS,
@@ -3619,6 +3852,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         escalate: true,
         ledgerOps: true,
         ...editor
+      },
+      // Looks at Family like a Viewer; what they add goes in their own Daily.
+      contributor: {
+        ...EMPTY_ROLE_CAPS,
+        ask: true,
+        escalate: true,
+        ...contributor
       },
       viewer: {
         ...EMPTY_ROLE_CAPS,
@@ -3710,6 +3950,11 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   ]);
   var kindsOf = (state2) => homesOf(state2).flatMap((country) => LIST_TYPES.map((type) => kindFor(country, type)));
   var LIST_NAMES = { expense: "expenses", income: "income", fixed: "fixed costs", invest: "investments" };
+  function noRupees(state2) {
+    const kept = normalizeState(state2), money = currenciesOf(kept).filter((code2) => code2 !== "USD");
+    if (placesOf(kept).india || JSON.stringify(state2).includes('"INR"')) return "";
+    return money.length ? `Your household's own rates, for ${money.map((code2) => MONEY.get(code2).name).join(" and ")}, are set in Family: open the year and scroll to **Rates**. I can't change those from here.` : "Your household keeps only US dollars, so there is no exchange rate to set.";
+  }
   function kindName(kind) {
     const { country, type } = kindParts(kind);
     return `${homeName(country)} ${LIST_NAMES[type]}`;
@@ -3896,6 +4141,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     }
     if (action === "fx_set") {
       if (!year) return { ok: false, error: "Year not found" };
+      if (noRupees(state2)) return { ok: false, error: noRupees(state2) };
       if (year.fxFrozen) return { ok: false, error: "This year's exchange rate is frozen" };
       const rate = Number(Number(payload.fxRate).toFixed(4));
       const oldRate = Number(year.summary?.fxRate) || 0;
@@ -3915,6 +4161,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     }
     if (action === "fx_fetch") {
       if (!year) return { ok: false, error: "Year not found" };
+      if (noRupees(state2)) return { ok: false, error: noRupees(state2) };
       if (year.fxFrozen) return { ok: false, error: "This year's exchange rate is frozen" };
       if (!canFetchLiveFx(yearId)) {
         return { ok: false, error: "Today's rate can only be looked up for this year or later" };
@@ -3943,7 +4190,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         details: {
           title: next ? "Freeze exchange rate" : "Unfreeze exchange rate",
           rows: [
-            { label: "₹ for $1", value: String(Number(year.summary?.fxRate) || 0) },
+            ...homesOf(state2).includes("IN") ? [{ label: "₹ for $1", value: String(Number(year.summary?.fxRate) || 0) }] : [],
             { label: "Year", value: yearId },
             { label: "Effect", value: next ? "The rate can't change until you unfreeze it" : "The rate can be changed again" }
           ]
@@ -4345,6 +4592,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const next = list.filter((x) => x && x.id !== txnId);
       const { country, type } = kindParts(kind);
       setListFor(year, country, type, next);
+      totalsFollowLines(year);
       const summary = `Deleted ${kind}: ${existing?.label || txnId}`;
       pushAudit(state2, summary);
       return { ok: true, ledger: state2, summary };
@@ -4389,6 +4637,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     daily_txn_add: "low",
     daily_txn_edit: "medium",
     daily_txn_delete: "high",
+    daily_budget_add: "low",
+    daily_budget_set: "medium",
+    daily_budget_clear: "high",
     category_add: "low",
     zakat_asset_add: "low",
     year_add: "low",
@@ -4571,7 +4822,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       invested: usd(Math.round(m.investPool))
     };
   }
-  var ratesOf = (state2, year) => currenciesOf(state2).filter((code2) => code2 !== "USD").map((code2) => ({ currency: code2, name: MONEY.get(code2).name, symbol: MONEY.get(code2).symbol, rate: rateIn(year, code2), typed: code2 === "INR" || Boolean(year.rates?.[code2]) }));
+  var ratesOf = (state2, year) => currenciesOf(state2).filter((code2) => code2 !== "USD").map((code2) => ({ currency: code2, name: MONEY.get(code2).name, symbol: MONEY.get(code2).symbol, rate: rateIn(year, code2), typed: code2 === "INR" || Boolean(year.rates?.[code2]) && year.rates[code2] !== year.rateGuess?.[code2] }));
 
   // src/brand.js
   var APP_BRAND = "Barakah Family Ledger";
@@ -4607,7 +4858,11 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function dataPage({ kind, ledger, daily = null }) {
     const json = JSON.stringify({ app: "barakah", kind, version: VERSION, made: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), ledger, daily });
     const rows3 = [[DATA_PAGE, "Barakah reads this page to bring the file back in. If it is changed, the file cannot be brought back."]];
-    for (let at2 = 0; at2 < json.length; at2 += PIECE) rows3.push([json.slice(at2, at2 + PIECE)]);
+    for (let at2 = 0; at2 < json.length; ) {
+      const end = at2 + PIECE - (/[\uD800-\uDBFF]/.test(json[at2 + PIECE - 1] ?? "") ? 1 : 0);
+      rows3.push([json.slice(at2, end)]);
+      at2 = end;
+    }
     return [DATA_PAGE, rows3];
   }
   var yearData = (state2, yearId) => dataPage({ kind: "year", ledger: { years: { [yearId]: state2.years[yearId] }, customCategories: state2.customCategories } });
@@ -4627,7 +4882,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     if (!years || typeof years !== "object" || !Object.keys(years).length) throw readable("This file has no years in it.");
     const ledger = normalizeState({ ...data.ledger, years: Object.fromEntries(Object.entries(years).filter(([id]) => /^\d{4}$/.test(id))) });
     const book = data.kind === "whole" && data.daily && typeof data.daily === "object" && Array.isArray(data.daily.entries) ? data.daily : null;
-    return { kind: data.kind, made: String(data.made ?? ""), ledger: { years: ledger.years, customCategories: ledger.customCategories, activeYear: ledger.activeYear }, daily: book };
+    return { kind: data.kind, made: String(data.made ?? ""), ledger: { years: ledger.years, customCategories: ledger.customCategories, activeYear: ledger.activeYear, ...data.kind === "whole" ? { homes: homesOf(ledger), investChosen: ledger.investChosen } : {} }, daily: book };
   }
   var lines = (year) => Object.values(year ?? {}).reduce((sum3, part) => sum3 + (Array.isArray(part) ? part.length : 0), 0);
   function importPlan(state2, data) {
@@ -4653,6 +4908,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const names = new Set(have.map((c) => String(c?.id ?? c?.label ?? c).toLowerCase()));
       for (const item of list) if (!names.has(String(item?.id ?? item?.label ?? item).toLowerCase())) have.push(JSON.parse(JSON.stringify(item)));
     }
+    const { homes, investChosen: investChosen2 = [] } = data.ledger;
+    if (homes?.length && (added.length || replaced.length)) {
+      const empty = !homesOf(start).some((code2) => yearsWith(start, code2).length);
+      const mine = homesOf(start);
+      state2.homes = empty ? [...homes] : [.../* @__PURE__ */ new Set([...mine, ...homes])].slice(0, Math.max(MOST_HOMES, mine.length));
+      state2.investChosen = [...start.investChosen ?? [], ...investChosen2.filter((code2) => !yearsWith(start, code2).length)];
+    }
     return { state: normalizeState(state2), added, replaced, kept };
   }
 
@@ -4672,42 +4934,43 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function buildExportTables(state2, yearId) {
     const year = state2.years[yearId];
     const m = yearMetrics(year);
-    const more = homesOf(state2).filter((x) => x !== "US" && x !== "IN");
-    const cats = categoryBreakdown(year);
+    const { usa, india, more } = placesOf(state2);
+    const inUsa = (...rows3) => usa ? rows3 : [];
+    const inIndia = (...rows3) => india ? rows3 : [];
+    const cats = categoryBreakdown(year, "IN", state2.customCategories);
     const drivers = topDrivers(year, 20);
     const compare = Object.keys(state2.years).sort().map((y) => ({ y, ...yearMetrics(state2.years[y]) }));
     const summary = [
       ["Section", "Field", "Value"],
       ["Brand", "App", APP_BRAND],
       ["Year", "Label", year.label],
-      ["Exchange rate", "₹ per $1", Number(Number(m.fx || 0).toFixed(4))],
-      ["Snapshot", "USA expenses ($)", m.usa],
-      ["Snapshot", "India expenses (₹)", Number(m.indiaInr.toFixed(2))],
-      ["Snapshot", "India expenses ($)", Number(m.indiaUsd.toFixed(2))],
+      ...inIndia(["Exchange rate", "₹ per $1", Number(Number(m.fx || 0).toFixed(4))]),
+      ...inUsa(["Snapshot", "USA expenses ($)", m.usa]),
+      ...inIndia(
+        ["Snapshot", "India expenses (₹)", Number(m.indiaInr.toFixed(2))],
+        ["Snapshot", "India expenses ($)", Number(m.indiaUsd.toFixed(2))]
+      ),
       ["Snapshot", "Zakat ($)", m.zakatUsd],
       ["Snapshot", "Sadaqah ($)", m.sadaqahUsd],
       ["Snapshot", "Mosque ($)", m.mosqueUsd],
       ["Snapshot", "Fitrah ($)", m.fitrahUsd],
       ["Snapshot", "Donations ($)", m.donationsUsd],
       ["Snapshot", "Giving total ($)", m.givingUsd],
-      ["Snapshot", "USA income ($)", m.usaIncomeUsd],
-      ["Snapshot", "USA net ($)", m.usaSavings],
-      ["Snapshot", "India income ($)", Number(m.incomeUsd.toFixed(2))],
-      ["Snapshot", "India net ($)", m.indiaSavings],
+      ...[["Savings rate (%)", savingsRate(year)], ["Expense rate (%)", expenseRate(year)], ["Investment rate (%)", investRate(year)], ["Giving rate (%)", givingRate(year)]].filter(([, value]) => value !== null).map(([name, value]) => ["Rates", name, value]),
+      ...inUsa(["Snapshot", "USA income ($)", m.usaIncomeUsd], ["Snapshot", "USA net ($)", m.usaSavings]),
+      ...inIndia(["Snapshot", "India income ($)", Number(m.incomeUsd.toFixed(2))], ["Snapshot", "India net ($)", m.indiaSavings]),
       ["Snapshot", "Total savings ($)", m.savings],
-      ["Investments", "India invest (₹)", m.indiaInvestInr],
-      ["Investments", "India invest ($)", m.indiaInvestUsd],
-      ["Investments", "USA invest ($)", m.usaInvest],
+      ...inIndia(["Investments", "India invest (₹)", m.indiaInvestInr], ["Investments", "India invest ($)", m.indiaInvestUsd]),
+      ...inUsa(["Investments", "USA invest ($)", m.usaInvest]),
       ["Investments", "Investments total ($)", m.investPool],
       ["Investments", "Net cash ($)", m.net],
-      ["Income", "India income (₹)", Number(m.incomeInr.toFixed(2))],
-      ["Income", "India income ($)", Number(m.incomeUsd.toFixed(2))],
+      ...inIndia(["Income", "India income (₹)", Number(m.incomeInr.toFixed(2))], ["Income", "India income ($)", Number(m.incomeUsd.toFixed(2))]),
       ...more.flatMap((country) => {
-        const h = homeMetrics(m, country);
+        const [h, rate] = [homeMetrics(m, country), knownRate(year, country)];
         const [name, sign] = [homeName(country), MONEY.get(currencyOf(country)).symbol.trim()];
         const two2 = (n) => Number(n.toFixed(2));
         return [
-          ["Exchange rate", `${sign} per $1`, h.rate],
+          ...rate ? [["Exchange rate", `${sign} per $1`, rate]] : [],
           ...[["Income", "income"], ["Snapshot", "expenses"], ["Investments", "invest"]].flatMap(([section, what]) => {
             const [own2, dollars] = { income: [h.income, h.incomeUsd], expenses: [h.expense, h.expenseUsd], invest: [h.invest, h.investUsd] }[what];
             return [[section, `${name} ${what} (${sign})`, two2(own2)], [section, `${name} ${what} ($)`, two2(dollars)]];
@@ -4730,7 +4993,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       ...more.flatMap((country) => [["Expense", "expense"], ["Income", "income"], ["Investment", "invest"], ["Fixed (monthly)", "fixed"]].map(([name, type]) => [name, homeName(country), kindFor(country, type), listFor(year, country, type), country]))
     ];
     const expenses = [
-      ["Type", "Country", "Label", "Category", "Amount (₹)", "Amount ($)", ...more.length ? ["Currency", "Amount in it"] : []],
+      ["Type", "Country", "Label", "Category", ...inIndia("Amount (₹)"), "Amount ($)", ...more.length ? ["Currency", "Amount in it"] : []],
       ...lists.flatMap(
         ([type, country, kind, items, code2 = country === "India" ? "IN" : "US"]) => (items || []).map((item) => {
           const amt = Number(item.amount) || 0;
@@ -4740,7 +5003,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
             country,
             item.label,
             categoryMeta(kind, item.category, "other", state2.customCategories).label,
-            Number(rupees.toFixed(2)),
+            ...inIndia(Number(rupees.toFixed(2))),
             Number(dollars.toFixed(2)),
             ...own(code2, item)
           ];
@@ -4764,8 +5027,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const yoy = [
       [
         "Year",
-        "USA ($)",
-        "India ($)",
+        ...inUsa("USA ($)"),
+        ...inIndia("India ($)"),
         ...more.map((x) => `${homeName(x)} ($)`),
         "Zakat ($)",
         "Sadaqah ($)",
@@ -4775,8 +5038,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       ],
       ...compare.map((c) => [
         c.y,
-        c.usa,
-        Number(c.indiaUsd.toFixed(2)),
+        ...inUsa(c.usa),
+        ...inIndia(Number(c.indiaUsd.toFixed(2))),
         ...more.map((x) => Number(homeMetrics(c, x).expenseUsd.toFixed(2))),
         c.zakatUsd,
         c.sadaqahUsd,
@@ -4790,7 +5053,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const named = (id) => categoryMeta(kindFor(country, "expense"), id, "other", state2.customCategories).label;
       return {
         name: homeName(country),
-        categories: [["Category", `Amount (${sign})`, "Share"], ...categoryBreakdown(year, country).map((c) => [named(c.id), Number(c.amount.toFixed(2)), c.share])],
+        categories: [["Category", `Amount (${sign})`, "Share"], ...categoryBreakdown(year, country, state2.customCategories).map((c) => [named(c.id), Number(c.amount.toFixed(2)), c.share])],
         topItems: [["#", "Item", "Category", `Amount (${sign})`, "Share"], ...topDrivers(year, 20, country).map((d, i) => [i + 1, d.label, named(d.categoryId), Number(d.amount.toFixed(2)), d.share])]
       };
     });
@@ -4802,6 +5065,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       topItems: tidy(topItems),
       yoy: tidy(yoy),
       year,
+      india,
       others: others.map((o2) => ({ ...o2, categories: tidy(o2.categories), topItems: tidy(o2.topItems) }))
     };
   }
@@ -4814,12 +5078,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       ["# Transactions"],
       ...t.expenses,
       [],
-      ["# Category mix"],
-      ...t.categories,
-      [],
-      ["# Top India transactions"],
-      ...t.topItems,
-      [],
+      ...t.india ? [["# Category mix"], ...t.categories, [], ["# Top India transactions"], ...t.topItems, []] : [],
       ...t.others.flatMap((x) => [[`# Category mix, ${x.name}`], ...x.categories, [], [`# Top ${x.name} items`], ...x.topItems, []]),
       ["# Year comparison (USD)"],
       ...t.yoy
@@ -4831,8 +5090,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return [
       ["Summary", t.summary],
       ["Transactions", t.expenses],
-      ["Categories", t.categories],
-      ["Top items", t.topItems],
+      ...t.india ? [["Categories", t.categories], ["Top items", t.topItems]] : [],
       ...t.others.flatMap((x) => [[`Categories ${x.name}`.slice(0, 31), x.categories], [`Top ${x.name}`.slice(0, 31), x.topItems]]),
       ["Year comparison", t.yoy],
       // Last, so people see their figures first; Barakah reads this page to bring the year back in.
@@ -5098,8 +5356,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   }
   function pageAsCsv(rows3) {
     const cell = (value) => {
-      const words2 = String(value ?? "");
-      return /[",\n\r]/.test(words2) ? `"${words2.replaceAll('"', '""')}"` : words2;
+      const plain = String(value ?? "");
+      const words2 = /^'+[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(plain) ? `'${plain}` : plain;
+      return /[",\n\r;\t]/.test(words2) ? `"${words2.replaceAll('"', '""')}"` : words2;
     };
     return rows3.map((row2) => row2.map(cell).join(",")).join("\n");
   }
@@ -5184,7 +5443,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function writeCompound(streams) {
     const sorted = [...streams].sort(([a], [b]) => a.length - b.length || (a.toUpperCase() < b.toUpperCase() ? -1 : 1));
     const small = sorted.filter(([, bytes]) => bytes.length < CUTOFF);
-    const big = sorted.filter(([, bytes]) => bytes.length >= CUTOFF);
+    const big2 = sorted.filter(([, bytes]) => bytes.length >= CUTOFF);
     const miniFat = [];
     const miniStarts = /* @__PURE__ */ new Map();
     for (const [name, bytes] of small) {
@@ -5194,7 +5453,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     }
     const miniStream = join(...small.map(([, bytes]) => padTo(bytes, MINI)));
     const count = (bytes) => Math.ceil(bytes / SECTOR);
-    const plan = { mini: count(miniStream.length), miniFat: count(miniFat.length * 4), dir: count((sorted.length + 1) * 128), big: big.map(([, b]) => count(b.length)) };
+    const plan = { mini: count(miniStream.length), miniFat: count(miniFat.length * 4), dir: count((sorted.length + 1) * 128), big: big2.map(([, b]) => count(b.length)) };
     const data = plan.mini + plan.miniFat + plan.dir + plan.big.reduce((s, n) => s + n, 0);
     let [fats, difats] = [0, 0];
     for (; ; ) {
@@ -5216,7 +5475,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const fatSectors = Array.from({ length: fats }, () => (fat.push(FAT_MARK), fat.length - 1));
     const difatSectors = Array.from({ length: difats }, () => (fat.push(DIFAT_MARK), fat.length - 1));
     const names = sorted.map(([name]) => name);
-    const startOf = (name) => miniStarts.has(name) ? miniStarts.get(name) : bigAt[big.findIndex(([n]) => n === name)];
+    const startOf = (name) => miniStarts.has(name) ? miniStarts.get(name) : bigAt[big2.findIndex(([n]) => n === name)];
     const dir = join(
       entry("Root Entry", { type: 5, child: sorted.length ? 1 : FREE, start: miniStream.length ? miniAt : END, size: miniStream.length }),
       ...sorted.map(([name, bytes], i) => entry(name, { type: 2, right: i + 1 < names.length ? i + 2 : FREE, start: startOf(name), size: bytes.length }))
@@ -5248,7 +5507,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       padTo(miniStream, SECTOR),
       words2(miniFat, plan.miniFat),
       padTo(dir, SECTOR),
-      ...big.map(([, bytes]) => padTo(bytes, SECTOR)),
+      ...big2.map(([, bytes]) => padTo(bytes, SECTOR)),
       words2(fat, fats),
       ...difatBytes
     );
@@ -5394,37 +5653,208 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   };
 
   // src/daily/table.js
+  var DAILY_MOST = { entries: LIMITS.transactions, wallets: LIMITS.wallets, categories: LIMITS.categories, groups: 60, bytes: LIMITS.dailyBytes };
+  var FORMULA = "[=+\\-@\\t\\r\\n＝＋－＠]";
+  var [RISKY, GUARDED] = [new RegExp(`^'*${FORMULA}`), new RegExp(`^'(?='*${FORMULA})`)];
   var same2 = (sensitivity) => {
     const collator = new Intl.Collator("en", { sensitivity });
     return (a, b) => collator.compare(a, b) === 0;
   };
   var [sameName, sameLetters] = [same2("accent"), same2("base")];
-  function tableRows(book, entries, { wallets = [], now = today() } = {}) {
-    const fixed = (amount, wallet) => amount.toFixed(Math.max(2, digitsOf(walletOf(book, wallet)?.currency)));
-    const key = (e) => `${e.date} ${e.id}`;
-    const more = wallets.length > 0;
-    const head = ["Date", "Type", "Amount", "Currency", "Category", "Category group", "Wallet", "To wallet", "To amount", "Note", ...more ? ["Wallet kind", "In net worth", "Archived", "Country", "Colour", "Icon", "Investment"] : []];
-    const yes = (on) => on ? "yes" : "no";
-    const timed = entries.some((e) => e.now === true);
-    if (timed) head.push("Scheduled");
-    const when = (e) => !timed ? [] : [e.now === true ? "no" : e.date > now ? "yes" : ""];
-    const described = wallets.map((w) => ["", "Wallet", fixed(w.opening, w.id), w.currency, "", "", w.name, "", "", "", w.kind, yes(w.inNetWorth), yes(w.archived), w.country ?? "", w.color, w.icon, w.invest ? INVESTING.get(w.invest) ?? "" : "", ...timed ? [""] : []]);
-    const lines2 = [...entries].sort((a, b) => key(a) < key(b) ? -1 : 1).map((e) => [
-      e.date,
-      TYPES[e.type],
-      (e.type === "income" ? "" : "-") + fixed(e.amount, e.wallet),
-      walletOf(book, e.wallet)?.currency ?? "",
-      categoryOf(book, e.category)?.name ?? "",
-      groupOf(book, e.category)?.name ?? "",
-      walletOf(book, e.wallet)?.name ?? "",
-      walletOf(book, e.to)?.name ?? "",
-      e.toAmount ? fixed(e.toAmount, e.to) : "",
-      e.note ?? "",
-      ...more ? ["", "", "", "", "", "", ""] : [],
-      ...when(e)
-    ]);
-    return [head, ...described, ...lines2];
+  var ICON_WORDS = [
+    ["restaurant dining lunch dinner", "fork.knife"],
+    ["grocer* food supermarket*", "basket.fill"],
+    ["coffee cafe", "cup.and.saucer.fill"],
+    ["uber taxi cab lyft", "car.fill"],
+    ["fuel petrol", "fuelpump.fill"],
+    ["bus train metro transport* transit", "tram.fill"],
+    ["flight airline airfare", "airplane"],
+    ["travel* trip visa", "suitcase.fill"],
+    ["phone* telephone* mobile", "phone.fill"],
+    ["internet wifi broadband", "wifi"],
+    ["tv television cable", "tv.fill"],
+    ["electric* utilit*", "bolt.fill"],
+    ["insurance", "umbrella.fill"],
+    ["service repair*", "wrench.adjustable.fill"],
+    ["baby child* kid family", "figure.and.child.holdinghands"],
+    ["pharmac* medicine*", "pills.fill"],
+    ["doctor dentist* dental", "stethoscope"],
+    ["health* medical*", "cross.case.fill"],
+    ["workout gym fitness cardio", "dumbbell.fill"],
+    ["hair*", "scissors"],
+    ["cloth* shoe", "tshirt.fill"],
+    ["school education* tuition*", "graduationcap.fill"],
+    ["subscription* streaming", "play.rectangle.fill"],
+    ["entertainment movy cinema", "popcorn.fill"],
+    ["zakat mosque", "moon.stars.fill"],
+    ["donation* charity* sadaqah", "heart.fill"],
+    ["gift*", "gift.fill"],
+    ["cashback card", "creditcard.fill"],
+    ["refund*", "arrow.uturn.backward"],
+    ["tax", "building.columns.fill"],
+    ["stock* share crypto* invest*", "chart.line.uptrend.xyaxis"],
+    ["saving*", "banknote.fill"],
+    ["salary* work business*", "briefcase.fill"],
+    ["car", "car.fill"],
+    ["rent house* housing home mortgage*", "house.fill"],
+    ["shop*", "cart.fill"]
+  ].map(([words2, icon2]) => [words2.split(" "), icon2]);
+  var cut = (text2, most) => [...text2].slice(0, most).join("");
+  var fit2 = (text2, most) => {
+    let kept = cut(text2, most);
+    while (kept.length > most) kept = cut(kept, [...kept].length - 1);
+    return kept;
+  };
+  var fold = (name) => name.normalize("NFC").toLowerCase();
+  var COLUMNS = [
+    "Date",
+    "Type",
+    "Amount",
+    "Currency",
+    "Category",
+    "Category group",
+    "Wallet",
+    "To wallet",
+    "To amount",
+    "To currency",
+    "Note",
+    "Left out of budget",
+    "Wallet kind",
+    "In net worth",
+    "Archived",
+    "Country",
+    "Colour",
+    "Icon",
+    "Investment",
+    "Goal",
+    "Cash in it",
+    "Category kind",
+    "Scheduled"
+  ];
+  function amountText(amount, digits = 2) {
+    for (let places = Math.max(2, digits); places < 8; places += 1) {
+      const text2 = amount.toFixed(places);
+      if (Math.abs(Number(text2) - amount) < 1e-9) return text2;
+    }
+    return amount.toFixed(8);
   }
+  var converted = (rates, date, now, amount, from, to) => {
+    const month = date.slice(0, 7) < now.slice(0, 7) && typeof rates === "object" ? rates?.months?.[date.slice(0, 7)] : null;
+    return coins(to, exchange(month ? { ...rates, ...month } : rates, amount, from, to));
+  };
+  function walletNames(book) {
+    const [names, used2] = [/* @__PURE__ */ new Map(), /* @__PURE__ */ new Set()];
+    const key = (name, wallet) => `${fold(name)}|${wallet.currency}`;
+    for (const wallet of book.wallets) {
+      let { name } = wallet;
+      for (let n = 2; used2.has(key(name, wallet)); n += 1) name = `${fit2(wallet.name, 60 - ` (${n})`.length)} (${n})`;
+      used2.add(key(name, wallet));
+      names.set(wallet.id, name);
+    }
+    return names;
+  }
+  function tableRows(book, entries, { wallets = [], now = today(), from = "", rates } = {}) {
+    const money = (id) => walletOf(book, id)?.currency;
+    const names = walletNames(book);
+    const line = (cells) => COLUMNS.map((name) => cells[name] ?? "");
+    const yes = (on) => on ? "yes" : "no";
+    const before = new Map(wallets.map((w) => [w.id, w.opening]));
+    if (from) {
+      const add = (id, amount) => before.has(id) && before.set(id, before.get(id) + amount);
+      for (const e of book.entries) {
+        if (e.date >= from || !countsBy(e, now)) continue;
+        add(e.wallet, e.type === "income" ? e.amount : -e.amount);
+        if (e.type === "transfer" && e.to) add(e.to, e.toAmount ?? converted(rates, e.date, now, e.amount, money(e.wallet), money(e.to)));
+      }
+    }
+    const described = wallets.map((w) => line({
+      Date: from,
+      Type: "Wallet",
+      Amount: amountText(from ? coins(w.currency, before.get(w.id)) : w.opening, digitsOf(w.currency)),
+      Currency: w.currency,
+      Wallet: names.get(w.id) ?? w.name,
+      "Wallet kind": w.kind,
+      "In net worth": yes(w.inNetWorth),
+      Archived: yes(w.archived),
+      Country: w.country,
+      Colour: w.color,
+      Icon: w.icon,
+      Investment: INVESTING.get(w.invest),
+      Goal: w.goal === void 0 ? "" : amountText(w.goal, digitsOf(w.currency)),
+      "Cash in it": w.cash === void 0 ? "" : amountText(w.cash, digitsOf(w.currency))
+    }));
+    if (wallets.length) {
+      const start = freshBook();
+      const first = (id) => start.groups.find((g) => g.id === id);
+      const sameGroup = (g) => g && first(g.id)?.name === g.name && first(g.id).type === g.type;
+      for (const g of book.groups) if (!sameGroup(g) || first(g.id).color !== g.color) described.push(line({ Type: "Group", "Category group": g.name, Colour: g.color, "Category kind": g.type }));
+      const groupIn = (c) => book.groups.find((g) => g.id === c.group);
+      const changed = (c) => {
+        const usual = categoryOf(start, c.id);
+        return !(usual?.name === c.name && usual.group === c.group && usual.icon === c.icon && !c.removed && sameGroup(groupIn(c)));
+      };
+      const shared = new Set(book.categories.filter(changed).map((c) => fold(c.name)));
+      for (const c of book.categories) {
+        if (!shared.has(fold(c.name))) continue;
+        const group = groupIn(c);
+        described.push(line({ Type: "Category", Category: c.name, "Category group": group?.name, "Category kind": group?.type, Icon: c.icon, Archived: yes(c.removed) }));
+      }
+    }
+    const lines2 = entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => a.date < b.date ? -1 : a.date > b.date ? 1 : i - j).map(([e]) => line({
+      Date: e.date,
+      Type: TYPES[e.type],
+      Amount: (e.type === "income" ? "" : "-") + amountText(e.amount, digitsOf(money(e.wallet))),
+      Currency: money(e.wallet),
+      Category: categoryOf(book, e.category)?.name,
+      "Category group": groupOf(book, e.category)?.name,
+      Wallet: names.get(e.wallet),
+      "To wallet": names.get(e.to),
+      "To amount": e.toAmount ? amountText(e.toAmount, digitsOf(money(e.to))) : "",
+      "To currency": e.to ? money(e.to) : "",
+      Note: e.note,
+      "Left out of budget": e.off ? "yes" : "",
+      Scheduled: e.now === true ? "no" : e.date > now ? "yes" : ""
+    }));
+    return [COLUMNS, ...described, ...lines2];
+  }
+  var IMPORT_COLUMNS = [
+    ["Date", "Needed", "The day it happened. On a Wallet row: the day its starting balance is for.", "2026-03-15", "calendar", "#3D7A9A"],
+    ["Amount", "Needed", "How much, in the wallet's own currency. Money out has a minus when there is no Type.", "-42.50", "banknote.fill", "#2FB79A"],
+    ["Type", "", "Expense, Income or Transfer. Barakah's own file also has Wallet, Group and Category rows, which set those up.", "Expense", "tag.fill", "#8C6BB8"],
+    ["Currency", "", "Three letters. Left out, it is your usual currency.", "USD", "percent", "#C27A2C"],
+    ["Wallet", "", "Where the money came from or went to. A new one is made for you.", "Checking", "creditcard.fill", "#4F8FBF"],
+    ["Category", "", "What it was for. A new one is made for you.", "Groceries", "basket.fill", "#5F9A46"],
+    ["Category group", "", "The group the category belongs to.", "Food and drinks", "chart.pie.fill", "#E0664C"],
+    ["Note", "", "Anything that helps you remember it, up to 200 characters.", "Weekly shop", "doc.text.fill", "#DDA033"],
+    ["To wallet", "Transfers only", "The wallet the money went to.", "Savings", "arrow.left.arrow.right", "#5B63A8"],
+    ["To amount", "Transfers between currencies", "What arrived, in the other wallet's currency. Left out, Barakah works it out from that day's rate.", "8300.00", "arrow.down.circle.fill", "#2FB79A"],
+    ["To currency", "Transfers between currencies", "The other wallet's currency.", "INR", "percent", "#C75F93"],
+    ["Left out of budget", "", "yes for one that should not count in the budget.", "yes", "chart.bar.fill", "#E0664C"],
+    ["Scheduled", "Later dates only", "yes waits for its day. no counts in the wallet now.", "yes", "lock.fill", "#8C6BB8"],
+    ["Wallet kind", "Wallet rows", `${Object.keys(KINDS2).join(", ")}.`, "savings", "wallet.pass.fill", "#3D7A9A"],
+    ["In net worth", "Wallet rows", "yes or no.", "yes", "chart.line.uptrend.xyaxis", "#5F9A46"],
+    ["Archived", "Wallet and Category rows", "yes for a wallet put away, or a hidden category.", "no", "shippingbox.fill", "#8A6A4F"],
+    ["Country", "Wallet rows", "Two letters, or the country's name.", "US", "map.fill", "#2FB79A"],
+    ["Colour", "Wallet and Group rows", "The colour it is shown in.", "#4F8FBF", "paintpalette.fill", "#C75F93"],
+    ["Icon", "Wallet and Category rows", "The name of its picture in Barakah.", "gift.fill", "star.fill", "#DDA033"],
+    ["Investment", "Wallet rows", "What an investments wallet holds.", "ETFs", "chart.line.uptrend.xyaxis", "#5B63A8"],
+    ["Goal", "Wallet rows", "How much you want to have in it.", "5000.00", "star.fill", "#2FB79A"],
+    ["Cash in it", "Wallet rows", "How much of an investments wallet is cash.", "250.00", "banknote.fill", "#C27A2C"],
+    ["Category kind", "Group and Category rows", "expense, income or savings.", "expense", "chart.pie.fill", "#4F8FBF"]
+  ];
+  var SAMPLE = `${[
+    COLUMNS.join(","),
+    "2026-03-01,Wallet,1000.00,USD,,,Sample checking,,,,,,spending,yes,no,US,#4F8FBF,creditcard.fill,,,,,",
+    "2026-03-01,Wallet,250.00,USD,,,Sample savings,,,,,,savings,yes,no,US,#2FB79A,banknote.fill,,5000.00,,,",
+    "2026-03-01,Wallet,0.00,INR,,,Sample India,,,,,,spending,yes,no,IN,#DDA033,building.columns.fill,,,,,",
+    "2026-03-01,Income,3000.00,USD,Salary,Income,Sample checking,,,,March pay,,,,,,,,,,,,",
+    '2026-03-02,Expense,-42.50,USD,Groceries,Food and drinks,Sample checking,,,,"Weekly shop, with fruit",,,,,,,,,,,,',
+    "2026-03-04,Income,12.00,USD,Refund,Income,Sample checking,,,,Returned a lamp,,,,,,,,,,,,",
+    "2026-03-05,Transfer,-500.00,USD,Transfer,Savings and transfers,Sample checking,Sample savings,,USD,To savings,,,,,,,,,,,,",
+    "2026-03-06,Transfer,-100.00,USD,Transfer,Savings and transfers,Sample checking,Sample India,8300.00,INR,Sent home,,,,,,,,,,,,",
+    "2026-03-07,Expense,-60.00,USD,Gifts given,Lifestyle,Sample checking,,,,Not in the budget,yes,,,,,,,,,,,"
+  ].join("\r\n")}\r
+`;
 
   // src/activity.js
   var ACTIVITY_KINDS = [
@@ -5442,7 +5872,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     return "money";
   }
   function kindsFor(role) {
-    return ACTIVITY_KINDS.map(([id]) => id).filter((id) => role !== "viewer" || id !== "settings");
+    return ACTIVITY_KINDS.map(([id]) => id).filter((id) => editsFamily(role) || id !== "settings");
   }
   var at = (value) => {
     const time = new Date(value).getTime();
@@ -5453,7 +5883,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const ledger = audit.map((entry2) => {
       const message = String(entry2?.message || "");
       const kindOf = activityKind(message);
-      if (role === "viewer" && kindOf === "security") return null;
+      if (role && !editsFamily(role) && kindOf === "security") return null;
       const mine = Boolean(me2) && entry2.member === me2;
       return { kind: kindOf, at: entry2?.at, message, by: mine ? "You" : String(entry2?.by || ""), mine, ledger: true };
     });
@@ -5665,7 +6095,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     when,
     brand,
     chipsHtml,
-    places = ["India", "USA"]
+    places = ["India", "USA"],
+    tag = "From two shores to one niyyah — every rupee and dollar kept clear, shared, and safe for our family."
   }) {
     const mark2 = MONEY.get(unit)?.symbol.trim() || "$";
     return `
@@ -5683,7 +6114,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       <p class="love-kicker">A love story in every transaction</p>
       ${coverOrbitHtml()}
       <p class="love-line">${places.length === 1 ? "One home" : places.length === 2 ? "Two homes" : `${places.length} homes`} · one heart · ${places.join(" &amp; ")}</p>
-      <p class="love-tag">From two shores to one niyyah — every rupee and dollar kept clear, shared, and safe for our family.</p>
+      <p class="love-tag">${tag}</p>
       <div class="love-chips">${chipsHtml}</div>
     </div>
 
@@ -5737,6 +6168,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   var rateWords = (rate) => String(Number((Number(rate) || 0).toFixed(4)));
   function badge(v) {
     if (v == null || !Number.isFinite(v)) return "";
+    if (Math.abs(v) < 0.5) return `<span class="badge">no change</span>`;
     return `<span class="badge ${v >= 0 ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(0)}%</span>`;
   }
   function resolvePdfYears(state2, opts = {}) {
@@ -5800,9 +6232,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const h = Math.max(rowH * items.length + 8, 40);
     const labelFill = theme === "dark" ? "#9aafb4" : "#5d7078";
     const valueFill = theme === "dark" ? "#e8f0ee" : "#0d3f42";
+    const room = Math.max(40, ...items.map((i) => String(i.amt || "").length * 5.2)) + 14;
     const bars2 = items.map((item, i) => {
       const y = 8 + i * rowH;
-      const w = Math.max(4, Math.abs(Number(item.v) || 0) / max * (width - 120));
+      const w = Math.max(4, Math.abs(Number(item.v) || 0) / max * (width - 110 - room));
       return `
         <text x="0" y="${y + 12}" font-size="9" fill="${labelFill}">${esc(String(item.label).slice(0, 18))}</text>
         <rect x="110" y="${y}" width="${w}" height="12" rx="4" fill="${item.c || "#2a9d8f"}"/>
@@ -5872,6 +6305,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const out = {
       cover: true,
       snapshot: true,
+      rates: true,
+      countries: true,
       charts: true,
       ledger: true,
       comparison: true
@@ -5968,8 +6403,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   .badge{font-size:9px;margin-left:5px;padding:2px 5px;border-radius:999px;font-weight:600}
   .badge.up{background:${dark ? "#143528" : "#e5f4ec"};color:${dark ? "#7dcea0" : "#1f6b4f"}}
   .badge.down{background:${dark ? "#3a1f1a" : "#f8e8e4"};color:${dark ? "#f0a090" : "#b54a38"}}
-  .glance{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 4px}
-  .glance-item{border:1px solid ${line};border-radius:10px;padding:8px 10px;background:${cardAlt};break-inside:avoid}
+  .glance{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+  .glance.five .glance-item{flex-basis:17%}
+  .grid>.chart-card:last-child:nth-child(odd){grid-column:1/-1}
+  .row-note{display:block;font-size:9px;color:${soft}}
+  .dial{display:flex;align-items:center;gap:10px}.dial svg{width:44px;height:44px;flex:none}
+  .block>h3{margin:0 0 4px;font-size:13px;color:${brand}}
+  .glance-item{flex:1 1 22%;min-width:0;border:1px solid ${line};border-radius:10px;padding:8px 10px;background:${cardAlt};break-inside:avoid}
   .glance-item .l{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:${muted}}
   .glance-item .v{font-size:13px;font-weight:600;color:${brand};margin-top:2px}
   .glance-item .s{font-size:9px;color:${soft};margin-top:2px}
@@ -5986,7 +6426,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   .chart-card h3{margin:0 0 4px;font-size:12px;color:${brand}}
   .chart-card .muted{margin-bottom:6px}
   .donut{width:120px;height:120px;display:block;margin:4px auto;max-width:100%}
-  .hbar-chart{width:100%;max-width:100%;height:auto;display:block;margin-top:4px}
+  .hbar-chart{width:100%;max-width:380px;height:auto;display:block;margin-top:4px}
   .yoy-chart{width:100%;max-width:100%;height:200px;display:block;margin:4px 0;background:${cardAlt};border:1px solid ${lineSoft};border-radius:10px}
   .table-scroll{display:block;width:100%;max-width:100%;overflow-x:visible}
   .chart-row{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
@@ -6019,7 +6459,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     .cover{height:auto;max-height:none;padding:12px}
     .page{padding:12px}
     .grid,.grid.three{grid-template-columns:1fr;gap:8px}
-    .glance{grid-template-columns:1fr 1fr}
+    .glance-item,.glance.five .glance-item{flex-basis:45%}
     .chart-row{grid-template-columns:1fr;justify-items:center}
     .donut{width:100px;height:100px}
     .legend-row{justify-content:center}
@@ -6034,7 +6474,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   }
   @media screen and (max-width:420px){
     .stat .v{font-size:13px}
-    .glance{grid-template-columns:1fr}
+    .glance-item,.glance.five .glance-item{flex-basis:100%}
   }
   @media print{
     body{background:${bodyBg}}
@@ -6053,7 +6493,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const sec = normalizePdfSections(sections);
     const m = yearMetrics(year);
     const yoy = yearOverYear(state2, yearId);
-    const cats = categoryBreakdown(year);
+    const { usa, india, more: others } = placesOf(state2);
+    const rates = ratesSaid(state2, year);
+    const lead = india ? "IN" : [...usa ? ["US"] : [], ...others].reduce((most, x) => homeMetrics(m, x).expenseUsd > homeMetrics(m, most).expenseUsd ? x : most);
+    const cats = categoryBreakdown(year, lead, state2.customCategories);
     const drivers = topDrivers(year, 12);
     const named = (country, id) => categoryMeta(kindFor(country, "expense"), id, "other", state2.customCategories);
     const alloc = moneyAllocation(year);
@@ -6064,9 +6507,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const fromInr = (n) => show.from("IN", n);
     const unit = currency;
     const toDashUsd = show.value;
-    const more = homesOf(state2).filter((x) => x !== "US" && x !== "IN").map((x) => ({ ...homeMetrics(m, x), name: homeName(x), color: homeColor(state2, x) }));
+    const more = others.map((x) => ({ ...homeMetrics(m, x), rate: knownRate(year, x), name: homeName(x), color: homeColor(state2, x) }));
     const places = homesOf(state2).map((x) => esc(homeName(x)));
-    const given = (id) => `India ${fromInr(m[`${id}Inr`])} · USA ${fromUsd(m[`${id}Usa`])}${more.map((x) => ` · ${esc(x.name)} ${show.from(x.country, x.giving[id])}`).join("")}`;
+    const given = (id) => [
+      ...india ? [`India ${fromInr(m[`${id}Inr`])}`] : [],
+      ...usa ? [`USA ${fromUsd(m[`${id}Usa`])}`] : [],
+      ...more.map((x) => `${esc(x.name)} ${show.from(x.country, x.giving[id])}`)
+    ].join(" · ");
     const insight = insightNarrative(state2, yearId);
     const chartYears = yearsThroughFocus(state2, yearId);
     const metrics = chartYears.map((y) => ({ y, ...yearMetrics(state2.years[y]) }));
@@ -6086,8 +6533,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       { label: "Net savings", color: "#3d7a9a", values: metrics.map((x) => toDashUsd(x.net)) }
     ];
     const spendSegs = [
-      { v: m.usa, c: "#c45c48", label: "USA" },
-      { v: m.indiaUsd, c: "#d4a04a", label: "India" },
+      ...usa ? [{ v: m.usa, c: "#c45c48", label: "USA" }] : [],
+      ...india ? [{ v: m.indiaUsd, c: "#d4a04a", label: "India" }] : [],
       ...more.map((x) => ({ v: x.expenseUsd, c: x.color, label: x.name }))
     ];
     const givingSegs = [
@@ -6101,12 +6548,12 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const wealthSegs = wealth.map((a) => ({ v: a.amount, c: a.color, label: a.label }));
     const catBars = cats.map((c) => ({
       label: c.meta.label,
-      v: currency === "INR" ? c.amount : show.value(c.amount / m.fx),
+      v: lead === "IN" && currency === "INR" ? c.amount : show.value(c.amount / rateFor(year, lead)),
       c: c.meta.color,
-      amt: `${fromInr(c.amount)} · ${c.share}`
+      amt: `${show.from(lead, c.amount)} · ${c.share}`
     }));
     const itemsRows = (year.items || []).slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map((item) => {
-      const cat = categoryMap[item.category] || categoryMap.other;
+      const cat = named("IN", item.category);
       return `<tr><td>${esc(item.label || "—")}</td><td>${esc(cat.label)}</td><td class="n">${fromInr(item.amount)}</td></tr>`;
     }).join("");
     const incomeRows = (year.income || []).map((item) => `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromInr(item.amount)}</td></tr>`).join("");
@@ -6118,7 +6565,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const yearly = Number(item.amount) || 0;
       return `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromUsd(yearly / 12)}</td><td class="n">${fromUsd(yearly)}</td></tr>`;
     }).join("");
-    const usaItemsRows = (year.usaItems || []).slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map((item) => `<tr><td>${esc(item.label || "—")}</td><td>${esc((categoryMap[item.category] || categoryMap.other).label)}</td><td class="n">${fromUsd(item.amount)}</td></tr>`).join("");
+    const usaItemsRows = (year.usaItems || []).slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map((item) => `<tr><td>${esc(item.label || "—")}</td><td>${esc(named("US", item.category).label)}</td><td class="n">${fromUsd(item.amount)}</td></tr>`).join("");
     const usaIncomeRows = (year.usaIncome || []).map((item) => `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromUsd(item.amount)}</td></tr>`).join("");
     const investRows = (list, money) => (list || []).map((item) => `<tr><td>${esc(item.label || "—")}</td><td class="n">${money(item.amount)}</td></tr>`).join("");
     const investBlock = (name, list, money) => `
@@ -6137,7 +6584,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     <div class="page-hero">
       <div>
         <h2>${esc(year.label)} · Household dashboard</h2>
-        <p class="muted">Amounts in ${unit} · Exchange rate ₹${rateWords(m.fx)} for $1</p>
+        <p class="muted">Amounts in ${unit}${rates.length ? ` · Exchange rate ${rates.join(", ")}` : ""}</p>
       </div>
       <p class="muted" style="max-width:34ch">${esc(insight)}</p>
     </div>
@@ -6152,10 +6599,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     </div>
 
     <div class="glance block">
-      <div class="glance-item"><div class="l">India expenses</div><div class="v">${fromUsd(m.indiaUsd)}</div><div class="s">India books</div></div>
-      ${more.map((x) => `<div class="glance-item"><div class="l">${esc(x.name)} expenses</div><div class="v">${fromUsd(x.expenseUsd)}</div><div class="s">At ${rateWords(x.rate)} to $1</div></div>`).join("")}
+      ${usa ? `<div class="glance-item"><div class="l">USA expenses</div><div class="v">${fromUsd(m.usa)}</div><div class="s">USA books</div></div>
+      ` : ""}${india ? `<div class="glance-item"><div class="l">India expenses</div><div class="v">${fromUsd(m.indiaUsd)}</div><div class="s">India books</div></div>
+      ` : ""}${more.map((x) => `<div class="glance-item"><div class="l">${esc(x.name)} expenses</div><div class="v">${fromUsd(x.expenseUsd)}</div>${x.rate ? `<div class="s">At ${rateWords(x.rate)} to $1</div>` : ""}</div>`).join("")}
       <div class="glance-item"><div class="l">Zakat</div><div class="v">${fromUsd(m.zakatUsd)}</div><div class="s">${given("zakat")}</div></div>
       <div class="glance-item"><div class="l">Sadaqah</div><div class="v">${fromUsd(m.sadaqahUsd)}</div><div class="s">${given("sadaqah")}</div></div>
+      <div class="glance-item"><div class="l">Mosque</div><div class="v">${fromUsd(m.mosqueUsd)}</div><div class="s">${given("mosque")}</div></div>
+      <div class="glance-item"><div class="l">Fitrah</div><div class="v">${fromUsd(m.fitrahUsd)}</div><div class="s">${given("fitrah")}</div></div>
       <div class="glance-item"><div class="l">Donations</div><div class="v">${fromUsd(m.donationsUsd)}</div><div class="s">${given("donations")}</div></div>
       <div class="glance-item"><div class="l">Giving total</div><div class="v">${fromUsd(m.givingUsd)}</div><div class="s">Zakat + Sadaqah + Mosque + Fitrah + Donations</div></div>
     </div>
@@ -6167,9 +6617,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         <div class="chart-row">
           ${svgDonut(spendSegs)}
           <div class="legend-row" style="flex-direction:column;gap:6px">
-            <span><span class="swatch" style="background:#c45c48"></span>USA ${fromUsd(m.usa)}</span>
-            <span><span class="swatch" style="background:#d4a04a"></span>India ${fromUsd(m.indiaUsd)}</span>
-            ${more.map((x) => `<span><span class="swatch" style="background:${x.color}"></span>${esc(x.name)} ${fromUsd(x.expenseUsd)}</span>`).join("")}
+            ${usa ? `<span><span class="swatch" style="background:#c45c48"></span>USA ${fromUsd(m.usa)}</span>
+            ` : ""}${india ? `<span><span class="swatch" style="background:#d4a04a"></span>India ${fromUsd(m.indiaUsd)}</span>
+            ` : ""}${more.map((x) => `<span><span class="swatch" style="background:${x.color}"></span>${esc(x.name)} ${fromUsd(x.expenseUsd)}</span>`).join("")}
           </div>
         </div>
       </div>
@@ -6201,9 +6651,9 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
 
     <div class="grid block">
       <div class="chart-card">
-        <h3>India by category · ${unit}</h3>
+        <h3>${esc(homeName(lead))} by category · ${unit}</h3>
         <p class="muted">Largest buckets this year</p>
-        ${catBars.length ? svgHBars(catBars, { theme }) : `<p class="muted">No categorised India expenses yet.</p>`}
+        ${catBars.length ? svgHBars(catBars, { theme }) : `<p class="muted">No categorised ${esc(homeName(lead))} expenses yet.</p>`}
       </div>
       <div class="chart-card">
         <h3>Wealth mix · ${unit}</h3>
@@ -6216,6 +6666,38 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         </div>
       </div>
     </div>
+  </section>`;
+    const dash = dashboardFigures(state2, yearId, currency);
+    const RATE_COLORS = { "savings-rate": "#2a8f6a", "expense-rate": "#c45c48", "invest-rate": "#7b5cc4", "giving-rate": "#b8893d" };
+    const plainChange = (x) => x.change == null ? "" : `<div class="s">${Math.abs(x.change) < 0.5 ? "no change" : `${x.change > 0 ? "up" : "down"} ${Math.abs(x.change).toFixed(0)}%`}</div>`;
+    const dial = (x) => {
+      const part = Math.max(0, Math.min(100, parseFloat(x.value) || 0));
+      return `<div class="glance-item dial"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="${theme === "dark" ? "#24474b" : "#e3ecea"}" stroke-width="3.6"/>${part > 0 ? `<circle cx="18" cy="18" r="15.9" fill="none" stroke="${RATE_COLORS[x.id]}" stroke-width="3.6" stroke-dasharray="${part} 100" transform="rotate(-90 18 18)"/>` : ""}</svg><div><div class="l">${esc(x.label)}</div><div class="v">${esc(x.value)}</div>${plainChange(x)}</div></div>`;
+    };
+    const ratesBlocks = `
+    <div class="block"><h3>Out of everything earned</h3><div class="glance">${dash.rates.map(dial).join("")}</div></div>
+    <div class="block"><h3>Giving · ${unit}</h3><div class="glance five">${dash.giving.map((x) => `<div class="glance-item"><div class="l">${esc(x.label)}</div><div class="v">${esc(x.value)}</div>${plainChange(x)}</div>`).join("")}</div></div>`;
+    const spentHomes = dash.homes.filter((x) => x.categories.length);
+    const countryBlocks2 = `
+    <div class="grid block">${spentHomes.map((x) => `
+      <div class="chart-card">
+        <h3>Most spent in ${esc(x.inName)} · ${unit}</h3>
+        ${svgHBars(x.categories.map((c) => ({ label: c.label, v: c.amount, c: safeCssColor(c.color), amt: c.value })), { theme })}
+      </div>`).join("")}</div>
+    <div class="grid block">${spentHomes.filter((x) => dash.biggestBy[x.id]?.length).map((x) => `
+      <div class="chart-card">
+        <h3>Biggest in ${esc(x.inName)}, by category</h3>
+        <table><tbody>${dash.biggestBy[x.id].map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(c.color)}"></span>${esc(c.name)}${c.lines[0].name === "Added in Family" ? "" : `<span class="row-note">${esc(c.lines[0].name)}</span>`}</td><td class="n">${esc(c.lines[0].value)}</td></tr>`).join("")}</tbody></table>
+      </div>`).join("")}</div>`;
+    const homesPage = `
+  <section class="page" data-pdf-block="dashboard">
+    <div class="page-hero">
+      <div>
+        <h2>${esc(year.label)} · ${sec.rates ? "Rates and giving" : "Each country"}</h2>
+        <p class="muted">${esc(dash.previousYear ? `Changes are since ${dash.previousYear}` : "Shares are of everything earned")} · ${unit}</p>
+      </div>
+    </div>
+    ${sec.rates ? ratesBlocks : ""}${sec.countries ? countryBlocks2 : ""}
   </section>`;
     const chartsPage = `
   <section class="page" data-pdf-block="charts">
@@ -6239,7 +6721,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       </div>
     </div>
 
-    <div class="block">
+    ${india ? `<div class="block">
       <h2>Category mix (India)</h2>
       <table>
         <thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead>
@@ -6259,13 +6741,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       </table>
     </div>
 
-    ${[...year.usaItems?.length ? [{ country: "US", name: "USA" }] : [], ...more].map((x) => {
+    ` : ""}${[...year.usaItems?.length ? [{ country: "US", name: "USA" }] : [], ...more].map((x) => {
       const top2 = topDrivers(year, 12, x.country);
       return `<div class="block">
       <h2>Category mix (${esc(x.name)})</h2>
       <table>
         <thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead>
-        <tbody>${categoryBreakdown(year, x.country).map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(named(x.country, c.id).color)}"></span>${esc(named(x.country, c.id).label)}</td><td class="n">${show.from(x.country, c.amount)}</td><td class="n">${c.share}</td></tr>`).join("") || `<tr><td colspan="3">No ${esc(x.name)} expenses yet</td></tr>`}</tbody>
+        <tbody>${categoryBreakdown(year, x.country, state2.customCategories).map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(named(x.country, c.id).color)}"></span>${esc(named(x.country, c.id).label)}</td><td class="n">${show.from(x.country, c.amount)}</td><td class="n">${c.share}</td></tr>`).join("") || `<tr><td colspan="3">No ${esc(x.name)} expenses yet</td></tr>`}</tbody>
       </table>
     </div>
     <div class="block">
@@ -6280,17 +6762,17 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       <h2>Savings &amp; investments</h2>
       <table>
         <tbody>
-          <tr><td>USA income</td><td class="n">${fromUsd(m.usaIncomeUsd)}</td></tr>
+          ${usa ? `<tr><td>USA income</td><td class="n">${fromUsd(m.usaIncomeUsd)}</td></tr>
           <tr><td>USA net (income − expenses)</td><td class="n">${fromUsd(m.usaSavings)}</td></tr>
-          <tr><td>India income</td><td class="n">${fromInr(m.incomeInr)}</td></tr>
+          ` : ""}${india ? `<tr><td>India income</td><td class="n">${fromInr(m.incomeInr)}</td></tr>
           <tr><td>India net (income − expenses)</td><td class="n">${fromUsd(m.indiaSavings)}</td></tr>
-          ${more.map((x) => `<tr><td>${esc(x.name)} income</td><td class="n">${show.from(x.country, x.income)}</td></tr><tr><td>${esc(x.name)} net (income − expenses)</td><td class="n">${fromUsd(x.savings)}</td></tr><tr><td>${esc(x.name)} investments</td><td class="n">${show.from(x.country, x.invest)}</td></tr>`).join("")}
+          ` : ""}${more.map((x) => `<tr><td>${esc(x.name)} income</td><td class="n">${show.from(x.country, x.income)}</td></tr><tr><td>${esc(x.name)} net (income − expenses)</td><td class="n">${fromUsd(x.savings)}</td></tr><tr><td>${esc(x.name)} investments</td><td class="n">${show.from(x.country, x.invest)}</td></tr>`).join("")}
           <tr><td>Total savings</td><td class="n">${fromUsd(m.savings)}</td></tr>
-          <tr><td>India fixed investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
-          <tr><td>USA fixed investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
-          <tr><td>Investments total</td><td class="n">${fromUsd(m.investPool)}</td></tr>
-          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>
-          <tr><td>India fixed schedule</td><td class="n">${fromInr(fixed.annual)}/yr · booked ${fromInr(fixed.booked)}</td></tr>
+          ${india ? `<tr><td>India fixed investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
+          ` : ""}${usa ? `<tr><td>USA fixed investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
+          ` : ""}<tr><td>Investments total</td><td class="n">${fromUsd(m.investPool)}</td></tr>
+          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>${india ? `
+          <tr><td>India fixed schedule</td><td class="n">${fromInr(fixed.annual)}/yr · booked ${fromInr(fixed.booked)}</td></tr>` : ""}
         </tbody>
       </table>
     </div>
@@ -6298,10 +6780,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     <div class="block">
       <h2>Year comparison · ${unit}</h2>
       <table>
-        <thead><tr><th>Year</th><th class="n">USA expenses</th><th class="n">India expenses</th>${more.map((x) => `<th class="n">${esc(x.name)} expenses</th>`).join("")}<th class="n">Zakat</th><th class="n">Sadaqah</th><th class="n">Savings</th><th class="n">Investments</th><th class="n">Net savings</th></tr></thead>
+        <thead><tr><th>Year</th>${usa ? `<th class="n">USA expenses</th>` : ""}${india ? `<th class="n">India expenses</th>` : ""}${more.map((x) => `<th class="n">${esc(x.name)} expenses</th>`).join("")}<th class="n">Zakat</th><th class="n">Sadaqah</th><th class="n">Savings</th><th class="n">Investments</th><th class="n">Net savings</th></tr></thead>
         <tbody>
           ${metrics.map(
-      (c) => `<tr><td>${esc(c.y)}</td>${[c.usa, c.indiaUsd, ...more.map((x) => homeMetrics(c, x.country).expenseUsd), c.zakatUsd, c.sadaqahUsd, c.savings, c.investPool, c.net].map((n) => `<td class="n">${showIn(currency, state2.years[c.y]).usd(n)}</td>`).join("")}</tr>`
+      (c) => `<tr><td>${esc(c.y)}</td>${[...usa ? [c.usa] : [], ...india ? [c.indiaUsd] : [], ...more.map((x) => homeMetrics(c, x.country).expenseUsd), c.zakatUsd, c.sadaqahUsd, c.savings, c.investPool, c.net].map((n) => `<td class="n">${showIn(currency, state2.years[c.y]).usd(n)}</td>`).join("")}</tr>`
     ).join("")}
         </tbody>
       </table>
@@ -6316,7 +6798,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       </div>
     </div>
 
-    <div class="block ledger-block">
+    ${india ? `<div class="block ledger-block">
       <h2>All India expenses (${(year.items || []).length})</h2>
       <table>
         <thead><tr><th>Item</th><th>Category</th><th class="n">Amount</th></tr></thead>
@@ -6342,7 +6824,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       </table>
     </div>
 
-    <div class="block ledger-block">
+    ` : ""}${usa ? `<div class="block ledger-block">
       <h2>USA expenses (${(year.usaItems || []).length})</h2>
       <table>
         <thead><tr><th>Item</th><th>Category</th><th class="n">Amount</th></tr></thead>
@@ -6367,17 +6849,17 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         <tbody>${usaFixedRows || `<tr><td colspan="3">No USA fixed costs</td></tr>`}</tbody>
       </table>
     </div>
-    ${more.map((x) => {
+    ` : ""}${more.map((x) => {
       const cells = (item) => `<td>${esc(item.label || "—")}</td>`;
       const own = (n) => `<td class="n">${show.from(x.country, n)}</td>`;
       const table = (type, title, heads, row2) => {
         const list = listFor(year, x.country, type);
         return `<div class="block ledger-block"><h2>${esc(x.name)} ${title} (${list.length})</h2><table><thead><tr>${heads}</tr></thead><tbody>${list.map((i) => `<tr>${row2(i)}</tr>`).join("") || `<tr><td colspan="3">Nothing yet</td></tr>`}</tbody></table></div>`;
       };
-      return table("expense", "expenses", `<th>Item</th><th>Category</th><th class="n">Amount</th>`, (i) => `${cells(i)}<td>${esc((categoryMap[i.category] || categoryMap.other).label)}</td>${own(i.amount)}`) + table("income", "income", `<th>Item</th><th class="n">Amount</th>`, (i) => cells(i) + own(i.amount)) + investBlock(esc(x.name), listFor(year, x.country, "invest"), (n) => show.from(x.country, n)) + table("fixed", "fixed monthly", `<th>Item</th><th class="n">Monthly</th><th class="n">Annual</th>`, (i) => cells(i) + own(i.amount) + own((Number(i.amount) || 0) * 12));
+      return table("expense", "expenses", `<th>Item</th><th>Category</th><th class="n">Amount</th>`, (i) => `${cells(i)}<td>${esc(named(x.country, i.category).label)}</td>${own(i.amount)}`) + table("income", "income", `<th>Item</th><th class="n">Amount</th>`, (i) => cells(i) + own(i.amount)) + investBlock(esc(x.name), listFor(year, x.country, "invest"), (n) => show.from(x.country, n)) + table("fixed", "fixed monthly", `<th>Item</th><th class="n">Monthly</th><th class="n">Annual</th>`, (i) => cells(i) + own(i.amount) + own((Number(i.amount) || 0) * 12));
     }).join("")}
   </section>`;
-    return `${sec.snapshot ? snapshotPage : ""}${sec.charts ? chartsPage : ""}${sec.ledger ? ledgerPage : ""}`;
+    return `${sec.snapshot ? snapshotPage : ""}${sec.rates || sec.countries ? homesPage : ""}${sec.charts ? chartsPage : ""}${sec.ledger ? ledgerPage : ""}`;
   }
   function comparisonHtml(state2, years, currency, opts = {}) {
     if (years.length < 2 && opts.scope !== "compare") return "";
@@ -6385,10 +6867,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     if (list.length < 2) return "";
     const metrics = list.map((y) => ({ y, ...yearMetrics(state2.years[y]), show: showIn(currency, state2.years[y]) }));
     const unit = currency;
-    const more = homesOf(state2).filter((x) => x !== "US" && x !== "IN");
+    const { usa, india, more } = placesOf(state2);
     const series = [
-      { label: "USA exp", color: "#c45c48", values: metrics.map((x) => x.show.value(x.usa)) },
-      { label: "India exp", color: "#d4a04a", values: metrics.map((x) => x.show.value(x.indiaUsd)) },
+      ...usa ? [{ label: "USA exp", color: "#c45c48", values: metrics.map((x) => x.show.value(x.usa)) }] : [],
+      ...india ? [{ label: "India exp", color: "#d4a04a", values: metrics.map((x) => x.show.value(x.indiaUsd)) }] : [],
       ...more.map((c) => ({ label: `${homeName(c)} exp`, color: homeColor(state2, c), values: metrics.map((x) => x.show.value(homeMetrics(x, c).expenseUsd)) })),
       { label: "Zakat", color: "#6b4f8a", values: metrics.map((x) => x.show.value(x.zakatUsd)) },
       { label: "Sadaqah", color: "#8a6a4a", values: metrics.map((x) => x.show.value(x.sadaqahUsd)) },
@@ -6404,8 +6886,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         return Math.abs(change) >= MOST_CHANGE ? null : change;
       };
       const rows3 = [
-        ["USA expenses", a.usa, b.usa, delta(b.usa, a.usa)],
-        ["India expenses", a.indiaUsd, b.indiaUsd, delta(b.indiaUsd, a.indiaUsd)],
+        ...usa ? [["USA expenses", a.usa, b.usa, delta(b.usa, a.usa)]] : [],
+        ...india ? [["India expenses", a.indiaUsd, b.indiaUsd, delta(b.indiaUsd, a.indiaUsd)]] : [],
         ...more.map((x) => [`${esc(homeName(x))} expenses`, homeMetrics(a, x).expenseUsd, homeMetrics(b, x).expenseUsd, delta(homeMetrics(b, x).expenseUsd, homeMetrics(a, x).expenseUsd)]),
         ["Zakat", a.zakatUsd, b.zakatUsd, delta(b.zakatUsd, a.zakatUsd)],
         ["Sadaqah", a.sadaqahUsd, b.sadaqahUsd, delta(b.sadaqahUsd, a.sadaqahUsd)],
@@ -6453,15 +6935,17 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const when = (/* @__PURE__ */ new Date()).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
     const title = scopeTitle(years, opts);
     const unit = currency;
+    const { usa, india, both, more } = placesOf(state2);
+    const others = both ? m.more : more.map((x) => homeMetrics(m, x));
     const chipsHtml = [
       `<span class="love-chip"><strong>Years</strong> ${esc(years.join(", ") || "—")}</span>`,
       `<span class="love-chip"><strong>Currency</strong> ${unit}</span>`,
-      `<span class="love-chip"><strong>USA</strong> ${show.usd(m.usa)}</span>`,
-      `<span class="love-chip"><strong>India</strong> ${show.usd(m.indiaUsd)}</span>`,
-      ...m.more.map((x) => `<span class="love-chip"><strong>${esc(homeName(x.country))}</strong> ${show.usd(x.expenseUsd)}</span>`),
+      ...usa ? [`<span class="love-chip"><strong>USA</strong> ${show.usd(m.usa)}</span>`] : [],
+      ...india ? [`<span class="love-chip"><strong>India</strong> ${show.usd(m.indiaUsd)}</span>`] : [],
+      ...others.map((x) => `<span class="love-chip"><strong>${esc(homeName(x.country))}</strong> ${show.usd(x.expenseUsd)}</span>`),
       `<span class="love-chip"><strong>Savings</strong> ${show.usd(m.savings)}</span>`,
       `<span class="love-chip"><strong>Invest</strong> ${show.usd(m.investPool)}</span>`,
-      `<span class="love-chip"><strong>Rate</strong> ₹${rateWords(m.fx)} for $1</span>`
+      ...ratesSaid(state2, focus).map((said) => `<span class="love-chip"><strong>Rate</strong> ${said}</span>`)
     ].join("");
     const cover = sections.cover ? renderCoverHtml({
       title: esc(title),
@@ -6469,7 +6953,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       yearsLabel: esc(years.join(", ") || "—"),
       when: esc(when),
       brand: esc(APP_BRAND),
-      places: ["India", "USA", ...m.more.map((x) => esc(homeName(x.country)))],
+      places: [...india ? ["India"] : [], ...usa ? ["USA"] : [], ...others.map((x) => esc(homeName(x.country)))],
+      ...both ? {} : { tag: "One niyyah — every amount kept clear, shared, and safe for our family." },
       chipsHtml
     }) : "";
     const yearPages = years.map((y) => yearDashboardHtml(state2, y, currency, theme, sections)).join("\n");
@@ -6516,12 +7001,103 @@ ${styleBlock}</head>
     return String(str).replace(/[&<>"']/g, (c) => SAFE[c]);
   }
 
+  // src/daily/overview.js
+  var GIVEN = { zakat: "Zakat", sadaqah: "Sadaqah", mosque: "Mosque", fitrah: "Fitrah", donations: "Donations" };
+  var nothing = () => Object.fromEntries(Object.keys(GIVEN).map((id) => [id, 0]));
+  var plus2 = (map, key, amount) => map.set(key, (map.get(key) || 0) + amount);
+  var big = (a, b) => b.amount - a.amount || (a.id < b.id ? -1 : 1);
+  function changeFrom(now, before) {
+    if (!Number.isFinite(now) || !Number.isFinite(before) || now === null || before === null) return null;
+    if (Math.abs(before) < 5e-3) return Math.abs(now) < 5e-3 ? 0 : now > 0 ? 100 : -100;
+    const change = (now - before) / Math.abs(before) * 100;
+    return Math.abs(change) >= MOST_CHANGE ? null : change;
+  }
+  var share2 = (part, income) => income > 0 ? part / income * 100 : null;
+  var ratesOf2 = (x) => ({ savings: share2(x.saved, x.income), expense: share2(x.expenses, x.income), invest: share2(x.invested, x.income), giving: share2(x.given, x.income) });
+  function overviewOf(sums, entries) {
+    const { book, whole: whole2, currency } = sums;
+    const wallets = new Map(whole2.wallets.map((w) => [w.id, w]));
+    const codes = sums.country ? [sums.country] : sums.countries;
+    const homes = new Map(codes.map((country) => [country, { country, income: 0, expenses: 0, giving: nothing(), spent: /* @__PURE__ */ new Map(), most: /* @__PURE__ */ new Map(), put: /* @__PURE__ */ new Map() }]));
+    const homeOf2 = (id) => homes.get(wallets.has(id) ? countryOf(wallets.get(id)) : "") ?? homes.get(codes[0]);
+    const filed = /* @__PURE__ */ new Map();
+    const givenAs = (country, id) => {
+      const key = `${country} ${id}`;
+      if (!filed.has(key)) {
+        const name = categoryOf(book, id)?.name ?? "Other";
+        const category = ledgerCategory("expense", { category: id, name }, categoriesForKind(kindFor(country, "expense"), emptyCustomCategories()), false);
+        filed.set(key, resolveGivingCategory({ category, label: name, group: groupOf(book, id)?.name ?? "" }));
+      }
+      return filed.get(key);
+    };
+    for (const entry2 of entries) {
+      if (!sums.hasCounted(entry2)) continue;
+      if (entry2.type === "transfer") {
+        for (const home2 of homes.values()) {
+          const here = (id) => {
+            const w = wallets.get(id);
+            return w && countryOf(w) === home2.country ? w : void 0;
+          };
+          const [from, to] = [here(entry2.wallet), here(entry2.to)];
+          const [out, into] = [sums.investKind(from), sums.investKind(to)];
+          if (out && into) continue;
+          if (into) plus2(home2.put, into, sums.convertOn(entry2.date, sums.arrived(entry2), to.currency, currency));
+          if (out) plus2(home2.put, out, -sums.convertOn(entry2.date, entry2.amount, from.currency, currency));
+        }
+        continue;
+      }
+      const [home, amount] = [homeOf2(entry2.wallet), sums.worth(entry2)];
+      if (!home) continue;
+      if (entry2.type === "income") {
+        home.income += amount;
+        continue;
+      }
+      home.expenses += amount;
+      plus2(home.spent, entry2.category, amount);
+      const gift = givenAs(home.country, entry2.category);
+      if (gift) home.giving[gift] += amount;
+      if (amount > (home.most.get(entry2.category)?.amount ?? 0)) home.most.set(entry2.category, { amount, entry: entry2 });
+    }
+    const looks = (id) => ({ id, name: categoryOf(book, id)?.name ?? "Other", icon: categoryOf(book, id)?.icon ?? "tag.fill", color: lively(groupOf(book, id)?.color) });
+    const list = [...homes.values()].map((home) => {
+      const invested = [...home.put.values()].reduce((sum3, x) => sum3 + Math.max(0, x), 0);
+      const given = Object.values(home.giving).reduce((sum3, x) => sum3 + x, 0);
+      return {
+        country: home.country,
+        name: countryName(home.country),
+        color: placeColor(codes, home.country),
+        income: home.income,
+        expenses: home.expenses,
+        saved: home.income - home.expenses,
+        invested,
+        given,
+        giving: home.giving,
+        top: [...home.spent].map(([id, amount]) => ({ ...looks(id), amount })).filter((x) => x.amount > 4e-3).sort(big),
+        biggest: [...home.most].map(([id, { amount, entry: entry2 }]) => ({ ...looks(id), amount, entry: entry2, title: titleOf(book, entry2) || TYPES[entry2.type] })).filter((x) => x.amount > 4e-3 && !isRent({ category: x.id, label: x.name })).sort(big)
+      };
+    }).filter((x) => x.income || x.expenses || x.invested || codes.length === 1);
+    const add = (key) => list.reduce((sum3, x) => sum3 + x[key], 0);
+    const all = { income: add("income"), expenses: add("expenses"), saved: add("saved"), invested: add("invested"), given: add("given") };
+    const giving = Object.fromEntries(Object.keys(GIVEN).map((id) => [id, list.reduce((sum3, x) => sum3 + x.giving[id], 0)]));
+    return { ...all, left: all.saved - all.invested, giving, rates: ratesOf2(all), homes: list };
+  }
+  function changesIn(now, before) {
+    const empty = (x) => !x.income && !x.expenses && !x.invested;
+    const from = (a, b) => empty(now) || empty(before) ? null : changeFrom(a, b);
+    return {
+      invested: from(now.invested, before.invested),
+      given: from(now.given, before.given),
+      rates: Object.fromEntries(Object.keys(now.rates).map((id) => [id, now.rates[id] === null || before.rates[id] === null ? null : from(now.rates[id], before.rates[id])])),
+      giving: Object.fromEntries(Object.keys(GIVEN).map((id) => [id, from(now.giving[id], before.giving[id])]))
+    };
+  }
+
   // src/daily/report.js
   var WIDE = 1e3;
   var INK = "#0F2A2E";
   var SOFT = "#5A6B70";
   var LINE = "#E3EAE9";
-  var HUES = { income: "#2FB79A", expenses: "#E0664C", saved: "#3D7A9A", left: "#5F9A46", worth: "#8C6BB8" };
+  var HUES = { income: "#2FB79A", expenses: "#E0664C", invest: "#7B5CC4", saved: "#3D7A9A", left: "#2FB79A", giving: "#DDA033" };
   var SERIF = "ui-serif, Georgia, 'Times New Roman', serif";
   var SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   var say = (options) => {
@@ -6541,12 +7117,15 @@ ${styleBlock}</head>
     }
     return start === end ? full(start) : `${full(start)} – ${full(end)}`;
   }
-  function reportFigures(whole2, rates, today2, period, country = "") {
+  var showing = (given = {}) => ({ rates: true, countries: true, budget: true, wallets: false, list: true, kinds: null, ...given, worth: given.worth ?? given.wallets ?? false });
+  function reportFigures(given, rates, today2, period, country = "", { only = [] } = {}) {
+    const some = new Set(only.filter((id) => given.wallets.some((w) => w.id === id)));
+    const whole2 = some.size ? { ...given, entries: given.entries.filter((x) => some.has(x.wallet) || some.has(x.to)) } : given;
     const sums = dailySums(whole2, rates, today2, country);
     const { book } = sums;
     const count = (span) => {
-      const list = sums.entriesIn(span);
-      return { ...sums.totals(list), saved: list.reduce((sum3, x) => sum3 + sums.saved(x), 0), list };
+      const list = sums.entriesIn(span).filter(sums.hasCounted);
+      return { ...sums.totals(list), saved: list.reduce((sum3, x) => sum3 + sums.saved(x), 0), list, view: overviewOf(sums, list) };
     };
     const now = count(period);
     const [y, m, d] = partsOf(period.start);
@@ -6556,8 +7135,7 @@ ${styleBlock}</head>
     const reach = today2 >= period.start && today2 < period.end ? daysBetween(period.start, today2) : periodLength(period);
     const end = [addDays(start, reach), addDays(period.start, -1)].sort()[0];
     const before = count({ start, end });
-    const soFar = reach < periodLength(period) ? count({ start: period.start, end: today2 }) : now;
-    const change = (id) => before.list.length && Math.abs(before[id]) > 4e-3 ? (soFar[id] - before[id]) / Math.abs(before[id]) * 100 : null;
+    const change = (id) => before.list.length && Math.abs(before[id]) > 4e-3 ? (now[id] - before[id]) / Math.abs(before[id]) * 100 : null;
     const byMonth = periodLength(period) > 62;
     const steps = /* @__PURE__ */ new Map();
     if (byMonth) for (let [yy, mm] = [y, m]; yy < y2 || yy === y2 && mm <= m2; mm === 12 ? (yy += 1, mm = 1) : mm += 1) steps.set(makeDay(yy, mm, 1).slice(0, 7), { income: 0, expenses: 0 });
@@ -6570,12 +7148,21 @@ ${styleBlock}</head>
     const [spending, income] = ["expense", "income"].map((flow) => sums.slices(now.list, flow));
     const balances = sums.balances();
     const month = monthHolding(period.start, book.budget.startDay || 1);
-    const budget = month.start === period.start && month.end === period.end && book.budget.sections.some((s) => s.lines.length) ? sums.progress(period) : null;
+    const budget = !some.size && month.start === period.start && month.end === period.end && book.budget.sections.some((s) => s.lines.length) ? sums.progress(period) : null;
+    const years = sums.years.filter((year) => year <= y2).slice(0, 6).reverse().map((year) => {
+      const { income: income2, expenses, saved, invested, left } = overviewOf(sums, sums.entriesIn({ start: makeDay(year, 1, 1), end: makeDay(year, 12, 31) }));
+      return { year, income: income2, expenses, saved, invested, left };
+    }).filter((x) => x.income || x.expenses || x.invested);
+    const shown = book.wallets.filter((w) => !some.size || some.has(w.id));
+    const inWords = some.size ? `, ${some.size} wallet${some.size === 1 ? "" : "s"}` : "";
     return {
+      view: now.view,
+      years,
+      moved: changesIn(now.view, before.view),
       sums,
       book: whole2,
       period,
-      name: `${sums.country ? `${countryName(sums.country)}, ` : ""}${spanName(period)}`,
+      name: `${sums.country ? `${countryName(sums.country)}, ` : ""}${spanName(period)}${inWords}`,
       today: today2,
       now,
       before,
@@ -6585,23 +7172,24 @@ ${styleBlock}</head>
       income,
       change: { income: change("income"), expenses: change("expenses"), saved: change("saved") },
       steps: [...steps].map(([day, sum3]) => ({ day: byMonth ? `${day}-01` : day, ...sum3 })),
-      wallets: book.wallets.filter((w) => !w.archived).map((w) => ({ ...w, balance: balances.get(w.id) || 0 })),
-      worth: sums.netWorth(),
+      wallets: shown.filter((w) => !w.archived).map((w) => ({ ...w, balance: balances.get(w.id) || 0 })),
+      worth: some.size ? shown.filter((w) => w.inNetWorth).reduce((sum3, w) => sum3 + sums.convert(balances.get(w.id) || 0, w.currency, sums.currency), 0) : sums.netWorth(),
       biggest: now.list.filter((x) => x.type === "expense").sort((a, b) => sums.worth(b) - sums.worth(a) || (a.id < b.id ? -1 : 1)).slice(0, 8),
-      entries: [...now.list].sort((a, b) => `${b.date} ${b.id}` < `${a.date} ${a.id}` ? -1 : 1)
+      // Every transaction in it, with those still waiting for their day, which are marked and in no total.
+      entries: [...sums.entriesIn(period)].sort((a, b) => `${b.date} ${b.id}` < `${a.date} ${a.id}` ? -1 : 1)
     };
   }
-  var fit2 = (text2, room, size) => {
+  var fit3 = (text2, room, size) => {
     const most = Math.max(3, Math.floor(room / (size * 0.55)));
     const letters = [...String(text2)];
     return letters.length > most ? `${letters.slice(0, most - 1).join("").trimEnd()}…` : String(text2);
   };
-  var word2 = (x, y, text2, { size = 28, color = INK, bold = 400, end = false, middle = false, serif = false, room = 0, fade = 1 } = {}) => `<text x="${x}" y="${y}" font-family="${serif ? SERIF : SANS}" font-size="${size}" font-weight="${bold}" fill="${color}"${fade < 1 ? ` fill-opacity="${fade}"` : ""}${end ? ' text-anchor="end"' : middle ? ' text-anchor="middle"' : ""}>${escapeHtml(room ? fit2(text2, room, size) : text2)}</text>`;
+  var word2 = (x, y, text2, { size = 28, color = INK, bold = 400, end = false, middle = false, serif = false, room = 0, fade = 1 } = {}) => `<text x="${x}" y="${y}" font-family="${serif ? SERIF : SANS}" font-size="${size}" font-weight="${bold}" fill="${color}"${fade < 1 ? ` fill-opacity="${fade}"` : ""}${end ? ' text-anchor="end"' : middle ? ' text-anchor="middle"' : ""}>${escapeHtml(room ? fit3(text2, room, size) : text2)}</text>`;
   var box2 = (x, y, w, h, color, round = 0, more = "") => `<rect x="${x}" y="${y}" width="${Math.max(0, w).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" rx="${round}" fill="${color}" ${more}/>`;
   var safe = (color) => /^#[0-9a-f]{6}$/i.test(color) ? color : "#6B7FA8";
   var mark = (x, y, size, name, color) => `<circle cx="${x + size / 2}" cy="${y + size / 2}" r="${size / 2}" fill="${safe(color)}"/><svg x="${x + size * 0.25}" y="${y + size * 0.25}" width="${size / 2}" height="${size / 2}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPath(name)}"/></svg>`;
   var card = (title, high, body) => ({ high, label: title, draw: `${box2(0, 0, WIDE, high, "#fff", 36)}${title ? word2(44, 68, title, { size: 34, bold: 600, serif: true }) : ""}${body}` });
-  var percent = (share2) => share2 > 0 && share2 < 0.01 ? "under 1%" : `${Math.round(share2 * 100)}%`;
+  var percent = (share3) => share3 > 0 && share3 < 0.01 ? "under 1%" : `${Math.round(share3 * 100)}%`;
   var LOGO = brandTile().replace("<svg ", '<svg x="44" y="38" width="64" height="64" ');
   function changeWords(change) {
     if (change === null) return "";
@@ -6611,15 +7199,15 @@ ${styleBlock}</head>
   function heroBlock(f, page) {
     const { sums, now } = f;
     const left = now.left;
-    const parts = [["Income", now.income, f.change.income], ["Expenses", now.expenses, f.change.expenses], ["Moved to savings", now.saved, f.change.saved]];
-    const big = sums.total(left);
+    const parts = [["Income", now.income, f.change.income], ["Expenses", now.expenses, f.change.expenses], ["Invested", f.view.invested, f.moved.invested]];
+    const big2 = sums.total(left);
     return {
       high: 490,
       label: "Summary",
       draw: `${box2(0, 0, WIDE, 490, page, 44)}${LOGO}
       ${word2(122, 82, "Barakah Daily", { size: 32, color: "#fff", bold: 600, serif: true })}${word2(956, 80, f.name, { size: 28, color: "#fff", end: true, room: 560 })}
       ${word2(500, 164, left < 0 ? "Spent more than came in" : "Saved: income less spending", { size: 28, color: "#fff", middle: true, fade: 0.88 })}
-      ${word2(500, 258, big, { size: big.length > 13 ? 78 : 98, color: "#fff", middle: true, serif: true, bold: 500 })}
+      ${word2(500, 258, big2, { size: big2.length > 13 ? 78 : 98, color: "#fff", middle: true, serif: true, bold: 500 })}
       ${parts.map(([name, amount, change], i) => {
         const x = 44 + i * 311;
         return `${box2(x, 310, 290, 144, "#fff", 28, 'fill-opacity=".14"')}${word2(x + 145, 352, name, { size: 24, color: "#fff", middle: true, fade: 0.88 })}${word2(x + 145, 398, sums.total(amount), { size: 34, color: "#fff", middle: true, bold: 600, room: 268 })}${word2(x + 145, 434, changeWords(change), { size: 21, color: "#fff", middle: true, fade: 0.88 })}`;
@@ -6653,10 +7241,10 @@ ${styleBlock}</head>
     const [radius, around] = [128, 2 * Math.PI * 128];
     let from = 0;
     const arcs = shown.map((slice) => {
-      const share2 = slice.amount / total2;
-      const gap = shown.length > 1 ? Math.min(6e-3, share2 / 3) : 0;
-      const arc = `<circle cx="222" cy="262" r="${radius}" fill="none" stroke="${safe(slice.color)}" stroke-width="46" stroke-dasharray="${((share2 - gap) * around).toFixed(2)} ${around.toFixed(2)}" stroke-dashoffset="${(-from * around).toFixed(2)}" transform="rotate(-90 222 262)"/>`;
-      from += share2;
+      const share3 = slice.amount / total2;
+      const gap = shown.length > 1 ? Math.min(6e-3, share3 / 3) : 0;
+      const arc = `<circle cx="222" cy="262" r="${radius}" fill="none" stroke="${safe(slice.color)}" stroke-width="46" stroke-dasharray="${((share3 - gap) * around).toFixed(2)} ${around.toFixed(2)}" stroke-dashoffset="${(-from * around).toFixed(2)}" transform="rotate(-90 222 262)"/>`;
+      from += share3;
       return arc;
     });
     const step2 = Math.min(62, 330 / shown.length);
@@ -6669,6 +7257,51 @@ ${styleBlock}</head>
     return card(title, 450, `${arcs.join("")}${word2(222, 252, middle, { size: 23, color: SOFT, middle: true })}${word2(222, 288, sum3, { size: sum3.length > 11 ? 26 : 32, bold: 600, middle: true })}${names.join("")}`);
   }
   var rows2 = (title, list, high, draw) => list.length ? card(title, 104 + list.length * high + 12, list.map((x, i) => draw(x, 104 + i * high, i)).join("")) : null;
+  function ratesBlock(f) {
+    const dials = [["savings", "Savings rate", HUES.saved], ["expense", "Expense rate", HUES.expenses], ["invest", "Investment rate", HUES.invest], ["giving", "Giving rate", HUES.giving]];
+    const around = 2 * Math.PI * 62;
+    return card("Out of everything earned", 356, dials.map(([id, name, color], i) => {
+      const [value, x] = [f.view.rates[id], 158 + i * 228];
+      const part = value === null ? 0 : Math.max(0, Math.min(100, value)) / 100;
+      return `<circle cx="${x}" cy="178" r="62" fill="none" stroke="#EDF1F1" stroke-width="18"/>${part > 4e-3 ? `<circle cx="${x}" cy="178" r="62" fill="none" stroke="${color}" stroke-width="18"${part < 1 ? ` stroke-linecap="round" stroke-dasharray="${(part * around).toFixed(2)} ${around.toFixed(2)}"` : ""} transform="rotate(-90 ${x} 178)"/>` : ""}
+      ${word2(x, 189, value === null ? "–" : `${Math.round(value)}%`, { size: 32, bold: 600, middle: true })}${word2(x, 284, name, { size: 25, bold: 600, middle: true })}${word2(x, 318, changeWords(f.moved.rates[id]), { size: 21, color: SOFT, middle: true })}`;
+    }).join(""));
+  }
+  var GIVING_LOOKS = { zakat: ["moon.stars.fill", "#2E8B6F"], sadaqah: ["hands.sparkles.fill", "#DDA033"], mosque: ["moon.stars.fill", "#3A7BD5"], fitrah: ["hands.sparkles.fill", "#8C6BB8"], donations: ["heart.fill", "#C75F93"] };
+  function givingBlock(f) {
+    const { given, giving } = f.view;
+    const body = Object.entries(GIVEN).map(([id, name], i) => {
+      const x = 136 + i * 182;
+      return `${mark(x - 30, 96, 60, ...GIVING_LOOKS[id])}${word2(x, 192, name, { size: 24, color: SOFT, middle: true })}${word2(x, 230, f.sums.total(giving[id]), { size: 27, bold: 600, middle: true, room: 176 })}${word2(x, 262, changeWords(f.moved.giving[id]), { size: 20, color: SOFT, middle: true })}`;
+    }).join("");
+    return card("Giving", 290, `${body}${word2(956, 68, f.sums.total(given), { size: 30, bold: 600, end: true })}`);
+  }
+  function yearsBlock(f, title, series) {
+    if (f.years.length < 2) return null;
+    const [left, top2, wide, high] = [130, 134, 826, 250];
+    const all = f.years.flatMap((y2) => series.map(([, key2]) => y2[key2]));
+    const [most, least] = [Math.max(1, ...all), Math.min(0, ...all)];
+    const y = (value) => top2 + (most - value) / (most - least) * high;
+    const room = wide / f.years.length;
+    const width = Math.min(54, room * 0.72 / series.length);
+    const marks = [.../* @__PURE__ */ new Set([most, most / 2, 0, ...least < 0 ? [least] : []])].filter((v, i, list) => !i || Math.abs(y(v) - y(list[i - 1])) > 26);
+    const lines2 = marks.map((value) => `<path d="M${left} ${y(value).toFixed(1)}H${left + wide}" stroke="${value === 0 ? "#B9C7C6" : LINE}" stroke-width="2"/>${word2(left - 14, y(value) + 8, f.sums.short(value), { size: 22, color: SOFT, end: true })}`);
+    const bars2 = f.years.map((one, i) => {
+      const middle = left + (i + 0.5) * room;
+      return series.map(([, key2, color], n) => {
+        const [x2, from, to] = [middle + (n - series.length / 2) * width + 2, y(Math.max(0, one[key2])), y(Math.min(0, one[key2]))];
+        return Math.abs(one[key2]) > 4e-3 ? box2(x2, from, width - 4, Math.max(2, to - from), color, Math.min(8, width / 3)) : "";
+      }).join("") + word2(middle, top2 + high + 42, one.year, { size: 23, color: SOFT, middle: true });
+    });
+    let x = 956;
+    const key = [...series].reverse().map(([name, , color]) => {
+      x -= name.length * 12.5 + 10;
+      const drawn = `${box2(x - 32, 48, 22, 22, color, 6)}${word2(x, 67, name, { size: 23, color: SOFT })}`;
+      x -= 54;
+      return drawn;
+    }).join("");
+    return card(title, 450, `${key}${lines2.join("")}${bars2.join("")}`);
+  }
   function barsBlock(f, title, slices, most) {
     const list = slices.slice(0, most);
     const top2 = Math.max(1, ...list.map((x) => x.amount));
@@ -6686,26 +7319,53 @@ ${styleBlock}</head>
       ${box2(114, y + 38, 842, 10, "#EDF1F1", 5)}${box2(114, y + 38, Math.min(1, x.spent / x.planned) * 842, 10, over ? HUES.expenses : HUES.income, 5)}`;
     });
   }
-  function walletsBlock(f) {
+  var worthRow = (f, y) => `${word2(44, y, "Net worth today", { size: 29, bold: 600 })}${word2(956, y, f.sums.total(f.worth), { size: 31, bold: 600, end: true })}`;
+  function walletsBlock(f, { wallets, worth }) {
+    if (!wallets) return worth ? card("", 112, worthRow(f, 68)) : null;
     const list = rows2("Wallets today", f.wallets.slice(0, 16), 74, (w, y) => `${mark(44, y, 50, w.icon, w.color)}${word2(114, y + 23, w.name, { size: 27, room: 480 })}${word2(114, y + 49, KINDS2[w.kind] ?? "", { size: 21, color: SOFT })}${word2(956, y + 34, moneyText(w.currency, w.balance, f.book.settings.decimals), { size: 27, bold: 600, end: true })}`);
-    if (!list) return null;
-    return { ...list, high: list.high + 78, draw: `${box2(0, 0, WIDE, list.high + 78, "#fff", 36)}${list.draw}<path d="M44 ${list.high}H956" stroke="${LINE}" stroke-width="2"/>${word2(44, list.high + 46, "Net worth", { size: 29, bold: 600 })}${word2(956, list.high + 46, f.sums.total(f.worth), { size: 31, bold: 600, end: true })}` };
+    if (!list || !worth) return list;
+    return { ...list, high: list.high + 78, draw: `${box2(0, 0, WIDE, list.high + 78, "#fff", 36)}${list.draw}<path d="M44 ${list.high}H956" stroke="${LINE}" stroke-width="2"/>${worthRow(f, list.high + 46)}` };
   }
-  var biggestBlock = (f) => rows2("Biggest expenses", f.biggest, 74, (x, y) => `${mark(44, y, 50, categoryOf(f.book, x.category)?.icon, groupOf(f.book, x.category)?.color ?? "#6B7FA8")}${word2(114, y + 23, titleOf(f.book, x), { size: 27, room: 520 })}${word2(114, y + 49, full(x.date), { size: 21, color: SOFT })}${word2(956, y + 34, f.sums.entryText(x), { size: 27, bold: 600, end: true })}`);
-  function blocks(f, { mode, wallets, page }) {
+  var biggestBlock = (f, home, title) => rows2(title, home.biggest.slice(0, 8), 74, (x, y) => `${mark(44, y, 50, x.icon, x.color)}${word2(114, y + 23, x.name, { size: 27, room: 520 })}${word2(114, y + 49, x.title === x.name ? full(x.entry.date) : `${fit3(x.title, 380, 21)}, ${full(x.entry.date)}`, { size: 21, color: SOFT })}${word2(956, y + 34, f.sums.entryText(x.entry), { size: 27, bold: 600, end: true })}`);
+  function countryBlocks(f) {
+    const { homes } = f.view;
+    const title = (home, what) => f.sums.countries.length > 1 && !f.sums.country ? `${what} in ${inHome(home.country)}` : what;
+    const many2 = homes.length > 1;
+    return [
+      many2 && ringBlock(f, "Spending by country", homes.map((x) => ({ name: x.name, color: x.color, amount: x.expenses })).filter((x) => x.amount > 4e-3).sort((a, b) => b.amount - a.amount), "Spent"),
+      ...many2 ? homes.map((x) => barsBlock(f, title(x, "Most spent"), x.top, 5)) : [],
+      ...homes.map((x) => biggestBlock(f, x, `${title(x, "Biggest")}, by category`))
+    ];
+  }
+  var WEALTH = ["#2FB79A", "#7B5CC4", "#E09A2B", "#3A7BD5", "#C75F93", "#5F9A46", "#5B63A8", "#E0664C"];
+  var wealthBlock = (f) => ringBlock(f, "Wealth mix", f.view.homes.flatMap((x) => [{ name: `${x.name}, left`, amount: x.saved - Math.max(0, x.invested) }, { name: `${x.name}, invested`, amount: x.invested }]).filter((x) => x.amount > 4e-3).map((x, i) => ({ ...x, color: WEALTH[i % WEALTH.length] })), "Savings");
+  var flowBlock = (f) => ringBlock(f, "Where money goes", [["Expenses", f.view.expenses, HUES.expenses], ["Investments", f.view.invested, HUES.invest], ["Left", f.view.left, HUES.left]].filter(([, amount]) => amount > 4e-3).map(([name, amount, color]) => ({ name, amount, color })), "In all");
+  function blocks(f, { mode, page, show }) {
     const parts = f.spending.flatMap((g) => g.parts).sort((a, b) => b.amount - a.amount);
-    const list = [heroBlock(f, page), timeBlock(f), ringBlock(f, "Where money went", f.spending, "Spent")];
-    if (mode === "short") {
-      const top2 = parts.length > 1 ? barsBlock(f, "Top categories", parts, 4) : null;
-      return [...list, top2].filter(Boolean);
-    }
-    return [...list, budgetBlock(f), barsBlock(f, "Spending by category", parts, 14), barsBlock(f, "Where money came from", f.income.flatMap((g) => g.parts).sort((a, b) => b.amount - a.amount), 8), biggestBlock(f), wallets && walletsBlock(f)].filter(Boolean);
+    const groups = ringBlock(f, "Spending by group", f.spending, "Spent");
+    const start = [heroBlock(f, page), show.rates && ratesBlock(f)];
+    if (mode === "short") return [...start, timeBlock(f), groups, parts.length > 1 ? barsBlock(f, "Top categories", parts, 4) : null].filter(Boolean);
+    return [
+      ...start,
+      timeBlock(f),
+      flowBlock(f),
+      show.rates && givingBlock(f),
+      groups,
+      barsBlock(f, "Spending by category", parts, 14),
+      barsBlock(f, "Where money came from", f.income.flatMap((g) => g.parts).sort((a, b) => b.amount - a.amount), 8),
+      ...show.countries ? countryBlocks(f) : [],
+      show.countries && wealthBlock(f),
+      yearsBlock(f, "Year by year", [["Expenses", "expenses", HUES.expenses], ["Savings", "saved", HUES.income]]),
+      yearsBlock(f, "Savings over the years", [["Savings", "saved", HUES.income], ["Investments", "invested", HUES.invest], ["Left", "left", HUES.saved]]),
+      show.budget && budgetBlock(f),
+      walletsBlock(f, show)
+    ].filter(Boolean);
   }
   var pageColor = (book) => /^#[0-9a-f]{6}$/i.test(book.settings.overviewColor) ? book.settings.overviewColor : "#145C5F";
-  function reportPicture(f, { mode = "short", wallets = false } = {}) {
+  function reportPicture(f, { mode = "short", ...given } = {}) {
     const edge = 40;
     let y = edge;
-    const drawn = blocks(f, { mode, wallets, page: pageColor(f.book) }).map((b) => {
+    const drawn = blocks(f, { mode, show: showing(given), page: pageColor(f.book) }).map((b) => {
       const at2 = `<svg x="${edge}" y="${y}" width="${WIDE}" height="${b.high}" viewBox="0 0 ${WIDE} ${b.high}">${b.draw}</svg>`;
       y += b.high + 24;
       return at2;
@@ -6717,48 +7377,67 @@ ${styleBlock}</head>
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="${high}" viewBox="0 0 ${wide} ${high}">${box2(0, 0, wide, high, "#ECF2F1")}${drawn.join("")}${word2(wide / 2, y + 22, `Barakah Daily, made ${full(f.today)}`, { size: 22, color: SOFT, middle: true })}</svg>`
     };
   }
+  var KIND_WORDS = { expense: "Expenses", income: "Income", transfer: "Transfers" };
   var CSS = `@page{size:A4;margin:12mm}*{box-sizing:border-box}html{background:#fff}body{margin:0;color:${INK};font:12px/1.45 ${SANS};-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .block{display:block;width:100%;height:auto;margin:0 0 9px;break-inside:avoid;page-break-inside:avoid}.framed{border:1px solid ${LINE};border-radius:22px}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font:600 18px ${SERIF};margin:18px 0 8px;break-after:avoid}
-table{width:100%;border-collapse:collapse}th{text-align:left;color:#fff;background:var(--page);padding:6px 8px;font-weight:600}td{padding:5px 8px;border-bottom:1px solid ${LINE};vertical-align:top;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:#fff;background:var(--page);padding:6px 8px;font-weight:600}.cat{min-width:92px}td{padding:5px 8px;border-bottom:1px solid ${LINE};vertical-align:top;overflow-wrap:anywhere}
 tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}.amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.in{color:#177A63;font-weight:600}.day{white-space:nowrap}
 footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:820px;margin:0 auto}}`;
-  function reportPage(f, { wallets = true, list = true } = {}) {
-    const page = pageColor(f.book);
-    const drawn = blocks(f, { mode: "full", wallets, page }).map((b, i) => `<svg class="block${i ? " framed" : ""}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDE} ${b.high}" role="img" aria-label="${escapeHtml(b.label)}">${b.draw}</svg>`);
-    const rowsHtml = f.entries.map((x) => {
+  function reportPage(f, given = {}) {
+    const [page, show] = [pageColor(f.book), showing(given)];
+    const { wallets, list, kinds } = show;
+    const drawn = blocks(f, { mode: "full", show, page }).map((b, i) => `<svg class="block${i ? " framed" : ""}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDE} ${b.high}" role="img" aria-label="${escapeHtml(b.label)}">${b.draw}</svg>`);
+    const rowsHtml = f.entries.filter((x) => !kinds || kinds.includes(x.type)).map((x) => {
       const sign = x.type === "income" ? "+" : x.type === "expense" ? "-" : "";
       const place = wallets ? [walletOf(f.book, x.wallet)?.name, x.type === "transfer" && walletOf(f.book, x.to)?.name].filter(Boolean).join(" to ") : "";
-      return `<tr><td class="day">${full(x.date)}</td><td>${escapeHtml(titleOf(f.book, x))}</td><td>${escapeHtml(categoryOf(f.book, x.category)?.name ?? TYPES[x.type])}</td>${wallets ? `<td>${escapeHtml(place)}</td>` : ""}<td class="amount${x.type === "income" ? " in" : ""}">${sign}${f.sums.entryText(x)}</td></tr>`;
+      return `<tr><td class="day">${full(x.date)}</td><td>${escapeHtml(titleOf(f.book, x))}${f.sums.hasCounted(x) ? "" : " (scheduled)"}</td><td>${escapeHtml(categoryOf(f.book, x.category)?.name ?? TYPES[x.type])}</td>${wallets ? `<td>${escapeHtml(place)}</td>` : ""}<td class="amount${x.type === "income" ? " in" : ""}">${sign}${f.sums.entryText(x)}</td></tr>`;
     });
-    const table = list && rowsHtml.length ? `<h2>Every transaction</h2><table><thead><tr><th>Date</th><th>What</th><th>Category</th>${wallets ? "<th>Wallet</th>" : ""}<th class="amount">Amount</th></tr></thead><tbody>${rowsHtml.join("")}</tbody></table>` : "";
+    const table = list && rowsHtml.length ? `<h2>${kinds && kinds.length < Object.keys(TYPES).length ? kinds.map((x) => KIND_WORDS[x]).filter(Boolean).join(" and ") : "Every transaction"}</h2><table><thead><tr><th>Date</th><th>What</th><th class="cat">Category</th>${wallets ? "<th>Wallet</th>" : ""}<th class="amount">Amount</th></tr></thead><tbody>${rowsHtml.join("")}</tbody></table>` : "";
     return `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" /><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex,nofollow" />
 <title>Barakah Daily ${escapeHtml(f.name)}</title><style>${CSS.replace("var(--page)", page)}</style></head><body><h1>Barakah Daily, ${escapeHtml(f.name)}</h1>${drawn.join("")}${table}<footer>Barakah Daily, made ${full(f.today)}. Private to you.</footer></body></html>`;
   }
-  function reportSheets(f, { wallets = true } = {}) {
-    const { sums, book, now } = f;
+  function reportSheets(f, given = {}) {
+    const { sums, book, now, view } = f;
+    const { wallets, worth, rates, countries, budget, list, kinds } = showing(given);
+    const rate = (value) => value === null ? "" : Math.round(value * 10) / 10;
     const unit = `(${symbolOf(sums.currency)})`;
+    const cents2 = (value) => coins(sums.currency, value);
     const step2 = f.byMonth ? "Month" : "Day";
     const sheets = [
       ["Summary", [
         [`Barakah Daily, ${f.name}`, `Amount ${unit}`],
-        ["Income", cents(now.income)],
-        ["Expenses", cents(now.expenses)],
-        ["Saved: income less spending", cents(cents(now.income) - cents(now.expenses))],
-        ["Moved to savings wallets, for information", cents(now.saved)],
-        ...wallets ? [["Net worth today", cents(f.worth)]] : []
+        ["Income", cents2(now.income)],
+        ["Expenses", cents2(now.expenses)],
+        ["Saved: income less spending", cents2(cents2(now.income) - cents2(now.expenses))],
+        ["Invested", cents2(view.invested)],
+        ["Left after investing", cents2(view.left)],
+        ...rates ? [
+          ["Savings rate (%)", rate(view.rates.savings)],
+          ["Expense rate (%)", rate(view.rates.expense)],
+          ["Investment rate (%)", rate(view.rates.invest)],
+          ["Giving rate (%)", rate(view.rates.giving)],
+          ...Object.entries(GIVEN).map(([id, name]) => [name, cents2(view.giving[id])]),
+          ["All giving", cents2(view.given)]
+        ] : [],
+        ...worth ? [["Net worth today", cents2(f.worth)]] : []
       ]],
-      [f.byMonth ? "Months" : "Days", [[step2, `Income ${unit}`, `Expenses ${unit}`, `Left ${unit}`], ...f.steps.map((s) => [f.byMonth ? s.day.slice(0, 7) : s.day, cents(s.income), cents(s.expenses), cents(s.income - s.expenses)])]],
-      ["Categories", [["Type", "Group", "Category", `Amount ${unit}`, "Share (%)"], ...[["Expense", f.spending, now.expenses], ["Income", f.income, now.income]].flatMap(([type, groups, total2]) => groups.flatMap((g) => g.parts.map((p) => [type, g.name, p.name, cents(p.amount), Math.round(p.amount / total2 * 1e3) / 10])))]]
+      [f.byMonth ? "Months" : "Days", [[step2, `Income ${unit}`, `Expenses ${unit}`, `Left ${unit}`], ...f.steps.map((s) => [f.byMonth ? s.day.slice(0, 7) : s.day, cents2(s.income), cents2(s.expenses), cents2(s.income - s.expenses)])]],
+      ["Categories", [["Type", "Group", "Category", `Amount ${unit}`, "Share (%)"], ...[["Expense", f.spending, now.expenses], ["Income", f.income, now.income]].flatMap(([type, groups, total2]) => groups.flatMap((g) => g.parts.map((p) => [type, g.name, p.name, cents2(p.amount), Math.round(p.amount / total2 * 1e3) / 10])))]]
     ];
-    if (f.budget) {
-      sheets.push(["Budget", [["Section", "Category", `Planned ${unit}`, `Spent ${unit}`, `Left ${unit}`], ...f.budget.sections.flatMap((s) => s.lines.map((x) => [s.name, categoryOf(book, x.category)?.name ?? "Other", cents(x.planned), cents(x.spent), cents(x.left)]))]]);
+    if (countries && view.homes.length > 1) {
+      sheets.push(["Countries", [["Country", `Income ${unit}`, `Expenses ${unit}`, `Saved ${unit}`, `Invested ${unit}`, `Giving ${unit}`], ...view.homes.map((x) => [x.name, cents2(x.income), cents2(x.expenses), cents2(x.saved), cents2(x.invested), cents2(x.given)])]]);
+      sheets.push(["Most spent", [["Country", "Category", `Amount ${unit}`], ...view.homes.flatMap((x) => x.top.map((c) => [x.name, c.name, cents2(c.amount)]))]]);
     }
-    if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today"], ...f.wallets.map((w) => [w.name, KINDS2[w.kind] ?? "", w.currency, cents(w.balance)])]]);
-    sheets.push(["Transactions", [
+    if (f.years.length > 1) sheets.push(["Years", [["Year", `Income ${unit}`, `Expenses ${unit}`, `Saved ${unit}`, `Invested ${unit}`, `Left ${unit}`], ...f.years.map((x) => [x.year, ...[x.income, x.expenses, x.saved, x.invested, x.left].map(cents2)])]]);
+    if (budget && f.budget) {
+      sheets.push(["Budget", [["Section", "Category", `Planned ${unit}`, `Spent ${unit}`, `Left ${unit}`], ...f.budget.sections.flatMap((s) => s.lines.map((x) => [s.name, categoryOf(book, x.category)?.name ?? "Other", cents2(x.planned), cents2(x.spent), cents2(x.left)]))]]);
+    }
+    if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today"], ...f.wallets.map((w) => [w.name, KINDS2[w.kind] ?? "", w.currency, coins(w.currency, w.balance)])]]);
+    if (list) sheets.push(["Transactions", [
       ["Date", "Type", "What", "Category", "Group", ...wallets ? ["Wallet", "To wallet"] : [], "Currency", "Amount", `Worth ${unit}`],
-      ...[...f.entries].reverse().map((x) => [x.date, TYPES[x.type], titleOf(book, x), categoryOf(book, x.category)?.name ?? "", groupOf(book, x.category)?.name ?? "", ...wallets ? [walletOf(book, x.wallet)?.name ?? "", walletOf(book, x.to)?.name ?? ""] : [], sums.moneyOf(x.wallet), cents(x.type === "income" ? x.amount : -x.amount), x.type === "transfer" ? "" : cents(x.type === "income" ? sums.worth(x) : -sums.worth(x))])
+      ...f.entries.filter((x) => !kinds || kinds.includes(x.type)).reverse().map((x) => [x.date, TYPES[x.type], `${titleOf(book, x)}${sums.hasCounted(x) ? "" : " (scheduled)"}`, categoryOf(book, x.category)?.name ?? "", groupOf(book, x.category)?.name ?? "", ...wallets ? [walletOf(book, x.wallet)?.name ?? "", walletOf(book, x.to)?.name ?? ""] : [], sums.moneyOf(x.wallet), coins(sums.moneyOf(x.wallet), x.type === "income" ? x.amount : -x.amount), x.type === "transfer" || !sums.hasCounted(x) ? "" : cents2(x.type === "income" ? sums.worth(x) : -sums.worth(x))])
     ]]);
     return sheets;
   }
@@ -6790,6 +7469,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
   };
   var firstGuide = (page, canEdit) => FIRST_ON[page]?.[canEdit ? 0 : FIRST_ON[page].length - 1] || "";
 
+  // src/assistant/changes.js
+  var RELEASED = false;
+  function changesOn() {
+    const set = typeof process === "undefined" ? "" : process.env?.ASSISTANT_CHANGES || "";
+    return set ? set === "on" : RELEASED;
+  }
+  var CHANGE_GUIDES = /* @__PURE__ */ new Set(["assistant-ledger", "assistant-daily"]);
+
   // src/guides.js
   var TEAL = "#145C5F";
   var SKY = "#2C5C78";
@@ -6819,7 +7506,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
   var ask = (title, value, color = MINT) => ({ kind: "ask", title, value, color });
   var tap = (block) => ({ ...block, tap: true });
   var step = (web, scene, ios) => ({ web, ios: ios || web, scene });
-  var ALL = ["owner", "editor", "viewer"];
+  var ALL = ["owner", "editor", "contributor", "viewer"];
   var EDIT = ["owner", "editor"];
   var OWNER = ["owner"];
   var GUIDES = [
@@ -6856,7 +7543,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("In Family, open the ••• menu at the top.", [top("Family", "2026"), tap(row("dots", GREY2, "More actions"))], "Open More, then Years and categories."),
         step("Choose Add a year.", [row("calendar", GOLD, "2026"), row("calendar", GOLD, "2025"), tap(btns("Add a year", "Add 2027"))], "Tap Add 2027."),
-        step("Change year with the arrows below the homes.", [top("Family", "2027"), tap(pick(["‹", "2027", "›"], 1)), done("Fixed costs are copied, without amounts")], "Tap a year to show it, or use the arrows below the homes in Family.")
+        step("Change year with the arrows below the homes.", [top("Family", "2027"), tap(pick(["‹", "2027", "›"], 1)), done("Fixed costs are copied, with their amounts")], "Tap a year to show it, or use the arrows below the homes in Family.")
       ]
     },
     {
@@ -6866,14 +7553,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "person.2.fill",
       color: BLUE,
       title: "Who can do what",
-      about: "The Owner runs the household, Editors keep the family's money up to date, and Viewers look. Everyone has their own private Daily.",
+      about: "The Household owner runs it, Editors change Family, a Contributor's Daily counts in it, and Viewers look.",
       good: ["Nobody changes something by mistake", "Your Daily is yours alone until you share it"],
       web: "settings/profile",
       ios: "page/people",
       steps: [
         step("Open Settings, then Profile to see your role.", [top("Settings", "", "Sara, Editor", SLATE), tap(row("person", MINT, "Profile", "Editor"))], "Open More, then People to see your role."),
-        step("Editors add and change transactions. Viewers look and export.", [row("pencil", GOLD, "Editor", "Can change"), row("search", BLUE, "Viewer", "Can look")]),
-        step("Need more? Ask the Owner to change your role.", [me("Could I be an Editor?"), it("Done, you can add transactions now.")])
+        step("Editors change Family. A Contributor's Daily counts in Family. Viewers only look.", [row("pencil", GOLD, "Editor", "Can change"), row("person", VIOLET, "Contributor", "Daily counts"), row("search", BLUE, "Viewer", "Can look")]),
+        step("Need more? Ask the household owner to change your role.", [me("Could I be an Editor?"), it("Done, you can add transactions now.")])
       ]
     },
     {
@@ -6883,12 +7570,12 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "house.fill",
       color: MINT,
       title: "Start a household from an invite",
-      about: "A new household starts from a private link the App owner sends. Whoever opens it becomes the Owner.",
+      about: "A new household starts from a private link the Barakah admin sends. Whoever opens it becomes the Owner.",
       good: ["Other households cannot see yours", "You choose who joins, and what they can do"],
       web: "settings/recovery",
       ios: "page/security",
       steps: [
-        step("Open the start link from the App owner. It works once, for 7 days.", [top("Start the Rivera household"), field("Your email", "ana@example.com")]),
+        step("Open the start link from the Barakah admin. It works once, for 7 days.", [top("Start the Rivera household"), field("Your email", "ana@example.com")]),
         step("Use the email it was sent to, and choose a password.", [field("Choose a password", "••••••••"), tap(btn("Start the household"))]),
         step("Then make your recovery key and invite your family.", [tap(row("key", GOLD, "Recovery key")), row("person.2.fill", BLUE, "Invite someone"), done("Your household is ready")])
       ]
@@ -6960,7 +7647,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("Open the new year in Transactions, choose Fixed, then click the Bring from button. It names the earlier year.", [top("Transactions", "2027", "", SKY), tap(btn("Bring from 2026"))], "Open the new year in Transactions, choose Fixed, then tap the clock at the top."),
         step("Tick what to copy.", [sw("Rent"), sw("School fees"), tap(sw("Holiday", false))]),
-        step("Choose if the amounts come too, then bring them in.", [sw("Include amounts from 2026"), tap(btn("Bring 2 fixed costs")), done("2 fixed costs added from 2026")])
+        step("Choose if the amounts come too, then bring them in.", [sw("Copy the amounts too"), tap(btn("Bring 2 fixed costs")), done("2 fixed costs added from 2026")])
       ]
     },
     {
@@ -6984,7 +7671,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
     {
       id: "exchange-rate",
       group: "Family",
-      for: EDIT,
+      for: OWNER,
       icon: "arrow.left.arrow.right",
       color: GOLD,
       title: "Set the year's exchange rates",
@@ -7011,7 +7698,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       ios: "page/activity",
       steps: [
         step("Open Activity.", [top("Activity", "", "", SLATE), tap(row("clock", BLUE, "Activity"))], "Open More, then Activity."),
-        step("Each row shows what changed, who did it and when.", [row("banknote.fill", MINT, "Sara added Groceries", "2 min"), row("lock.fill", BLUE, "Omar signed in", "1 hr"), row("hands.sparkles.fill", GOLD, "App owner saw yearly totals", "Today")]),
+        step("Each row shows what changed, who did it and when.", [row("banknote.fill", MINT, "Sara added Groceries", "2 min"), row("lock.fill", BLUE, "Omar signed in", "1 hr"), row("hands.sparkles.fill", GOLD, "Barakah admin saw yearly totals", "Today")]),
         step("Choose a kind to see only that.", [tap(pick(["All", "Money", "Security"], 1)), row("banknote.fill", MINT, "Omar changed Rent", "1 hr")]),
         step("Choose Me or Others to see your own changes or everyone else's.", [tap(pick(["Everyone", "Me", "Others"], 1)), row("banknote.fill", MINT, "You added Groceries", "2 min")])
       ]
@@ -7023,13 +7710,13 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "export",
       color: CORAL,
       title: "Make a report to print or share",
-      about: "Turn the year into a designed PDF, an Excel file, a CSV or a picture.",
+      about: "Turn the year into a designed PDF with the Dashboard's figures, rates and charts, an Excel file, a CSV or a picture.",
       good: ["Ready for an accountant or a family talk", "Send it with WhatsApp, Messages or email"],
       web: "dashboard",
       ios: "page/exports",
       steps: [
         step("In Family, click the Export arrow at the top.", [top("Family", "2026"), tap(row("export", CORAL, "Export"))], "Open More, then Reports and backup."),
-        step("Choose PDF, Excel, CSV or a picture.", [tap(pick(["PDF", "Excel", "CSV"], 0)), row("doc", GREY2, "Barakah 2026")]),
+        step("Choose PDF, Excel, CSV or a picture. Turn off any part of the PDF you don't need.", [tap(pick(["PDF", "Excel", "CSV"], 0)), sw("Rates and giving", true), sw("Every transaction", false)]),
         step("Check the preview, then save or share.", [ring(58, "Preview"), tap(btn("Share"))])
       ]
     },
@@ -7066,7 +7753,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("In Zakat, click Add something you own.", [top("Zakat", "", "", NIGHT), tap(btn("+ Add something you own", INDIGO))], "In Zakat, tap Add something you own or owe."),
         step("Choose what it is.", [row("banknote.fill", MINT, "Savings"), tap(row("rise", BLUE, "Shares")), row("house.fill", CORAL, "Property to sell")]),
-        step("Type the amount and save.", [field("Amount", "$9,500"), field("How much counts", "30%"), tap(btn("Save", INDIGO))]),
+        step("Type the amount and save.", [field("Amount", "$9,500"), field("How much of it counts", "30%"), tap(btn("Save", INDIGO))]),
         step("For a 401(k), IRA, pension or NPS, add the tax and penalty you would pay to cash it out today.", [field("Tax if cashed out", "22%"), field("Early withdrawal penalty", "10%"), row("building.columns.fill", BLUE, "Counts after tax", "$6,460")])
       ]
     },
@@ -7100,9 +7787,9 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       ios: "zakat",
       steps: [
         step("In Zakat, go down to Your rules.", [top("Zakat", "", "", NIGHT), tap(row("gear", VIOLET, "Your rules"))]),
-        step("Choose the least amount (nisab), how much of long-term shares counts, and a lunar or solar year.", [tap(pick(["Gold minimum", "Silver minimum"], 1)), pick(["Lunar year", "Solar year"], 0)]),
-        step("Choose the weights: Hanafi (87.48 g gold, 612.36 g silver) or rounded (85 g, 595 g).", [tap(pick(["Hanafi", "Rounded"], 0)), row("sparkles", GOLD, "Silver minimum", "612.36 g")]),
-        step("The amount due changes at once. Ask a scholar if unsure.", [top("Zakat due", "$640", "Silver minimum", NIGHT), done("Rules saved")])
+        step("Choose the least amount (nisab), how much of long-term shares counts, and a lunar or solar year.", [tap(pick(["87.48 g of gold", "612.36 g of silver"], 1)), pick(["Lunar year", "Solar year"], 0)]),
+        step("Choose the weights: Hanafi (87.48 g gold, 612.36 g silver) or rounded (85 g, 595 g).", [tap(pick(["Hanafi", "Rounded"], 0)), row("sparkles", GOLD, "Least amount", "612.36 g of silver")]),
+        step("The amount due changes at once. Ask a scholar if unsure.", [top("Zakat due", "$640", "Above 612.36 g of silver", NIGHT), done("Rules saved")])
       ]
     },
     {
@@ -7215,15 +7902,15 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       for: ALL,
       icon: "person.2.fill",
       color: MINT,
-      title: "Share your Daily with the household",
-      about: "Let everyone in the household open your Daily. It is off until you turn it on.",
-      good: ["Keep any wallet private", "Turn it off again at any time"],
+      title: "Choose who sees your Daily",
+      about: "Share your Daily with the people you choose, or with everyone. Only you see it until you do.",
+      good: ["Each person can view, or view and edit", "Keep any wallet private, and stop at any time"],
       web: "daily/tools",
       ios: "page/tools",
       steps: [
         step("Open Daily tools, then Sharing.", [top("Daily tools"), tap(row("person.2.fill", MINT, "Sharing", "Only you can see it"))], "Open More, Daily tools, then Sharing."),
-        step("Turn on Share my Daily with the household. The Owner and Editors can add and change transactions. Viewers only look.", [tap(sw("Share my Daily with the household"))]),
-        step("Turn on the wallets to keep under Private wallets, then save.", [sw("Rainy day fund"), sw("Everyday bank", false), tap(btn("Save"))]),
+        step("Choose People I choose and add someone, or choose Everyone. Then pick Can view, or Can view and edit. Viewers can only view.", [pick(["Only me", "People I choose", "Everyone"], 1), row("person", VIOLET, "Omar", "Contributor"), tap(pick(["Can view", "Can view and edit"], 0))]),
+        step("Turn on the wallets to keep under Private wallets, then save. To end it later, choose Stop beside a name.", [sw("Rainy day fund"), sw("Everyday bank", false), tap(btn("Save"))]),
         step("To open a Daily someone shared with you, choose their name at the top of Daily.", [tap(pick(["My Daily", "Omar's Daily"], 1))])
       ]
     },
@@ -7387,13 +8074,13 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "export",
       color: CORAL,
       title: "Save or share your Daily",
-      about: "A designed PDF, a short or full picture, Excel or CSV, for any dates.",
-      good: ["Keep your own records", "Share a neat summary, with wallets left out if you like"],
+      about: "A designed PDF or picture with the same cards as the Dashboard, or Excel or CSV that Barakah can import again, for any dates.",
+      good: ["Savings, expense, investment and giving rates", "You choose what goes in: transactions, wallets, net worth"],
       web: "daily/tools",
       ios: "page/tools",
       steps: [
         step("Open Daily tools, then Export.", [tap(row("export", CORAL, "Export")), row("import", BLUE, "Import")], "Open More, Daily tools, then Export."),
-        step("Choose the kind and the dates.", [tap(pick(["PDF", "Picture", "Excel"], 0)), pick(["Month", "Year", "Days"], 0), sw("Include wallets", false)]),
+        step("Choose the kind, the dates and what to include. Wallets and net worth are off until you turn them on.", [tap(pick(["PDF", "Picture", "Excel"], 0)), pick(["Month", "Year", "Days"], 0), sw("Transactions", true), sw("Net worth", false)]),
         step("Check it, then save or share.", [ring(46, "December"), tap(btn("Share"))])
       ]
     },
@@ -7403,13 +8090,13 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       for: ALL,
       icon: "import",
       color: GREEN,
-      title: "Bring in another app's data",
-      about: "Import a CSV or Excel file from another money app, your bank or a spreadsheet. Its wallets come too.",
+      title: "Bring in a file",
+      about: "Import the CSV or Excel file Barakah exported, or one from another money app, your bank or a spreadsheet. Its wallets come too.",
       good: ["Keep your history", "Check everything before it is added"],
       web: "daily/tools",
       ios: "page/tools",
       steps: [
-        step("Make a file with Date and Amount, and if you have them, Type, Wallet and Category.", [row("doc.text.fill", GREY2, "Date, Type, Amount, Wallet, Category"), done("A sample file is under What the file needs")]),
+        step("Export from Barakah as CSV or Excel, and choose Everything. Or make a file with Date and Amount, and if you have them, Type, Wallet and Category.", [row("doc.text.fill", GREY2, "Date, Type, Amount, Wallet, Category"), done("Import explains every column and has a sample file")]),
         step("Open Daily tools, then Import, and choose the file.", [tap(row("import", GREEN, "Import"))], "Open More, Daily tools, then Import."),
         step("Check what will be added and the wallets it sets up.", [top("Will be added", "214", "Wallets set up: 3"), row("basket.fill", MINT, "Groceries", "$62"), row("fuelpump.fill", BLUE, "Fuel", "$40")]),
         step("Removing or replacing an earlier import asks for your password first.", [tap(sw("Replace earlier imports")), btn("Import"), done("What you typed in stays")], "Removing or replacing an earlier import asks for Face ID or your passcode first.")
@@ -7432,6 +8119,28 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         step("Type a question.", [me("What did we spend on food this year?"), it("Food came to $4,210, 19% of everything.")]),
         step("Ask what to do next, such as where you could spend less. Say yes to see each transaction.", [me("Analyse my last 3 months and show where I can save"), it("Restaurants went up by $120 a month."), ring(74, "Spent")])
       ]
+    },
+    {
+      id: "plan-ahead",
+      group: "Assistant",
+      for: ALL,
+      icon: "chart.bar.fill",
+      color: GOLD,
+      title: "Plan ahead and save more",
+      about: "Ask what next month or next year may cost, for a budget, or how to reach a goal.",
+      good: ["Worked out from your own past months", "Says how sure it is, and never guesses growth"],
+      web: "assistant",
+      ios: "assistant",
+      steps: [
+        step("Ask how you are doing.", [me("How am I doing with my money?"), it("You keep 24% of what comes in."), ring(24, "Kept")]),
+        step("Give it a goal and a date. It says what to put aside, and whether that fits.", [me("I want to save 12000 for Hajj in 2 years"), it("Put aside $500 a month. This fits.")]),
+        step("Ask for a budget. Check the card, then confirm to save it in your Daily.", [me("Create a budget from my last 6 months"), ask("Save this budget", "$2,450"), tap(btn("Confirm"))])
+      ],
+      off: { steps: [
+        step("Ask how you are doing.", [me("How am I doing with my money?"), it("You keep 24% of what comes in."), ring(24, "Kept")]),
+        step("Give it a goal and a date. It says what to put aside, and whether that fits.", [me("I want to save 12000 for Hajj in 2 years"), it("Put aside $500 a month. This fits.")]),
+        step("Ask for a budget, then set it under Budget in your Daily.", [me("Create a budget from my last 6 months"), it("$2,450 a month would fit.")])
+      ] }
     },
     {
       id: "assistant-ledger",
@@ -7479,6 +8188,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       good: ["Hands stay free", "Changes still wait for your confirmation"],
       web: "assistant",
       ios: "assistant",
+      off: { good: ["Hands stay free", "The same answers as typing"] },
       steps: [
         step("In the assistant, click Talk.", [top("What would you like to know?"), tap(btn("Talk"))], "In the assistant, tap Ask aloud or Talk live. The waves move while it listens."),
         step("Push to talk: hold, speak, let go.", [tap(btns("Hold to talk", "Ask aloud", CORAL)), me("How much zakat is due?")], "Ask aloud: speak, then tap Send."),
@@ -7486,18 +8196,36 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       ]
     },
     {
+      id: "understand",
+      group: "Assistant",
+      for: ALL,
+      icon: "sparkles",
+      color: VIOLET,
+      title: "Let the assistant understand you better",
+      about: "An AI service reads most of what you ask, to understand it better. It is off until you turn it on.",
+      good: ["Say it in your own words", "Your transactions, balances and answers are not sent by this"],
+      web: "settings/understand",
+      ios: "page/understand",
+      steps: [
+        step("Open Settings, then Understand me better.", [top("Settings", "", "", SLATE), tap(row("sparkles", VIOLET, "Understand me better"))], "Open More, then Understand me better."),
+        step("Read what is sent and what is hidden first.", [row("chat", BLUE, "What is sent"), row("shield", MINT, "What is hidden first"), row("lock.fill", CORAL, "What this never sends")]),
+        step("Turn it on at the bottom. It is only for you.", [tap(sw("Understand me better")), done("Turned on for you")]),
+        step("Turn it off here at any time. If the notice changes, you are asked again.", [tap(sw("Understand me better", false))])
+      ]
+    },
+    {
       id: "ask-person",
       group: "Assistant",
-      for: ["editor", "viewer"],
+      for: ["editor", "contributor", "viewer"],
       icon: "person",
       color: GOLD,
-      title: "Ask the Owner for help",
+      title: "Ask the household owner for help",
       about: "When the assistant is not enough, start a chat with the Owner.",
       good: ["A real person answers", "The Owner is told straight away"],
       web: "assistant",
       ios: "assistant",
       steps: [
-        step("In the assistant, choose Talk to the owner.", [it("I can't change that for you."), tap(btn("Talk to the owner"))], "In the assistant, tap the person at the top."),
+        step("In the assistant, choose Ask the household owner.", [it("I can't change that for you."), tap(btn("Ask the household owner"))], "In the assistant, tap the person at the top."),
         step("Write your question and send it.", [me("Could you check March's rent?"), row("clock", GREY2, "Waiting for the owner")]),
         step("The answer comes in the same chat.", [me("Could you check March's rent?"), it("Fixed it, thank you!")])
       ]
@@ -7579,7 +8307,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "export",
       color: GOLD,
       title: "Export everything, and bring it back",
-      about: "Every year and your Daily in one locked Excel file, and one Import for any file Barakah makes.",
+      about: "Every year and your Daily in one locked Excel file, and one Import for any file Barakah makes. Receipt photos stay with your account.",
       good: ["Opens in Excel or Numbers with your password", "You tick what comes back in"],
       web: "settings/backup",
       ios: "page/exports",
@@ -7665,6 +8393,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       about: "Barakah asks for your face, fingerprint or passcode when it opens.",
       good: ["Private even if someone holds your phone", "Also checks you before the assistant saves a change"],
       ios: "more",
+      off: { good: ["Private even if someone holds your phone", "Opens with a look"] },
       steps: [
         step("Open More.", [top("More", "", "Sara", SLATE), sw("Lock with Face ID", false)]),
         step("Turn on Lock with Face ID.", [tap(sw("Lock with Face ID"))]),
@@ -7720,25 +8449,25 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         step("When a change waits for your OK, hold the island and tap Confirm. Barakah opens and Face ID checks it is you.", [ask("Waiting for your OK", "", CORAL), tap(btn("Confirm")), btn("Cancel", BLUE)])
       ]
     },
-    // ---- For the owner ----
+    // ---- Manage household ----
     {
       id: "owner-overview",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "grid",
       color: MINT,
       title: "See what needs you",
-      about: "For the owner starts with what waits for you, most urgent first.",
+      about: "Manage household starts with what waits for you, most urgent first.",
       good: ["Nothing important is missed", "Each one opens the page that settles it"],
       web: "owner/overview",
       steps: [
-        step("Open For the owner.", [top("For the owner", "", "2 things need you"), tap(row("key", TEAL, "For the owner"))]),
+        step("Open Manage household.", [top("Manage household", "", "2 things need you"), tap(row("key", TEAL, "Manage household"))]),
         step("Click one to deal with it.", [tap(row("person.2.fill", BLUE, "1 person asks to join")), row("chat", GOLD, "1 message waits")])
       ]
     },
     {
       id: "invite",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "person.2.fill",
       color: BLUE,
@@ -7748,14 +8477,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       web: "owner/people/invites",
       ios: "page/people",
       steps: [
-        step("Open For the owner, People, then Invites.", [top("People"), tap(pick(["Members", "Requests", "Invites"], 2))], "Open More, People, then Invite someone."),
-        step("Type their email and choose Editor or Viewer.", [field("Email", "omar@example.com"), tap(pick(["Editor", "Viewer"], 1))], "Type their email and choose Read, or Read and change."),
+        step("Open Manage household, People, then Invites.", [top("People"), tap(pick(["Members", "Requests", "Invites"], 2))], "Open More, People, then Invite someone."),
+        step("Type their email and choose Contributor, Editor or Viewer. Each one shows what it can do.", [field("Email", "omar@example.com"), tap(pick(["Contributor", "Editor", "Viewer"], 0))], "Type their email and tap the role that fits. Each one shows what it can do."),
         step("Send it. The link works once and runs out.", [tap(btns("Send invite email", "Send")), done("Invite sent to Omar")], "Tap Send. If the email can't go out, share the link yourself.")
       ]
     },
     {
       id: "manage-people",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "person",
       color: VIOLET,
@@ -7765,14 +8494,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       web: "owner/people/members",
       ios: "page/people",
       steps: [
-        step("Open For the owner, then People.", [top("People"), tap(row("person", VIOLET, "Omar", "Viewer"))], "Open More, then People, and tap ••• beside a person."),
-        step("Choose a role and save it.", [tap(pick(["Editor", "Viewer"], 0)), btns("Save role", "Save")], "Choose Make editor or Make viewer, then confirm."),
+        step("Open Manage household, then People.", [top("People"), tap(row("person", VIOLET, "Omar", "Viewer"))], "Open More, then People, and tap ••• beside a person."),
+        step("Choose a role and save it.", [tap(pick(["Contributor", "Editor", "Viewer"], 1)), btns("Save role", "Save")], "Choose Make Contributor, Make Editor or Make Viewer, then confirm."),
         step("You can also sign out their devices, or remove them from the household.", [row("person", VIOLET, "Omar", "Editor"), tap(btns("Sign out devices", "Sign out their devices")), btns("Remove", "Remove from the household", CORAL)], "The same menu signs out their devices, or removes them from the household.")
       ]
     },
     {
       id: "secure-share",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "send",
       color: VIOLET,
@@ -7789,7 +8518,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
     },
     {
       id: "shared-files",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "lock.fill",
       color: CORAL,
@@ -7799,30 +8528,31 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       web: "owner/shares",
       ios: "page/shares",
       steps: [
-        step("Open For the owner, then Shared files.", [top("Shared files"), row("lock.fill", VIOLET, "Barakah 2026.pdf", "Opened")], "Open More, then Shared files."),
+        step("Open Manage household, then Shared files.", [top("Shared files"), row("lock.fill", VIOLET, "Barakah 2026.pdf", "Opened")], "Open More, then Shared files."),
         step("Choose Stop sharing. The link ends at once.", [row("lock.fill", VIOLET, "Barakah 2026.pdf"), tap(btn("Stop sharing", CORAL)), done("Stopped")])
       ]
     },
     {
       id: "app-owner-help",
-      group: "For the owner",
-      for: OWNER,
+      group: "Manage household",
+      for: ALL,
       icon: "hands.sparkles.fill",
       color: GOLD,
-      title: "Let the App owner help with money",
-      about: "When you ask the App owner for help, let them see your yearly totals for a while.",
-      good: ["Only totals, never single transactions or anyone's Daily", "It ends by itself, or the moment you stop it"],
-      web: "owner/apphelp",
+      title: "Let the Barakah admin help you",
+      about: "Need help? Choose what the Barakah admin may see, whether they may change it, and for how long. They can ask, but only you can say yes.",
+      good: ["Your Daily is yours to give. Only the Household owner gives Family and Zakat", "It ends by itself or when you stop it, and Activity lists what they opened"],
+      web: "settings/apphelp",
+      ownerWeb: "owner/apphelp",
       ios: "page/appOwner",
       steps: [
-        step("Open For the owner, then App owner.", [top("App owner"), row("hands.sparkles.fill", GOLD, "Help with money", "Off")], "Open More, then App owner."),
-        step("Choose for how long: 1 hour, 1 day or 7 days.", [tap(btn("1 day")), done("On until tomorrow")], "Choose For 1 hour, For 1 day or For 7 days, then Allow."),
-        step("Everyone in the household sees the banner. Choose Stop now to end it early.", [row("hands.sparkles.fill", GOLD, "The App owner can see your yearly totals"), tap(btn("Stop now", CORAL))])
+        step("Open Settings, then Barakah admin. Choose Give access beside what you want help with.", [top("Barakah admin"), row("calendar", VIOLET, "Your Daily", "Closed"), tap(btn("Give access"))], "Open More, then Barakah admin. Choose Give access under what you want help with."),
+        step("Choose View only, or View and edit. Then choose for how long, and Allow.", [pick(["View only", "View and edit"], 0), tap(pick(["1 hour", "24 hours", "7 days"], 1)), done("On until tomorrow")]),
+        step("A banner shows while it is on. Choose Stop to end it at once.", [row("hands.sparkles.fill", GOLD, "The Barakah admin can look at your Daily"), tap(btn("Stop", CORAL))])
       ]
     },
     {
       id: "messages",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "chat",
       color: GOLD,
@@ -7832,31 +8562,31 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       web: "owner/messages",
       ios: "page/chats",
       steps: [
-        step("Open For the owner, then Chats with you.", [top("Chats with you"), tap(row("chat", GOLD, "Sara", "New"))], "Open More, then Chats with you."),
+        step("Open Manage household, then Chats with you.", [top("Chats with you"), tap(row("chat", GOLD, "Sara", "New"))], "Open More, then Chats with you."),
         step("Write your answer and send it.", [it("Could you check March's rent?"), me("Fixed it, thank you!"), tap(btn("Send"))]),
         step("Close the chat when it is settled.", [tap(btn("Close chat", GREY2)), done("Closed")])
       ]
     },
     {
       id: "assistant-controls",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "sparkles",
       color: CORAL,
       title: "Choose who uses the assistant",
-      about: "Choose what each role in your family may do with the assistant. The App owner sets its features and limits.",
+      about: "Choose what each role in your family may do with the assistant. The Barakah admin sets its features and limits.",
       good: ["Let viewers ask but not change", "Make an exception for one person"],
       web: "owner/assistant",
       ios: "page/assistant",
       steps: [
-        step("Open For the owner, then Assistant access.", [top("Assistant access"), tap(pick(["People", "Options"], 0))], "Open More, then Assistant access."),
+        step("Open Manage household, then Assistant access.", [top("Assistant access"), tap(pick(["People", "Options"], 0))], "Open More, then Assistant access."),
         step("Set what each role may do.", [sw("Editors can add transactions"), sw("Viewers can change transactions", false)]),
         step("Save.", [tap(btn("Save")), done("Everyone gets the new settings")])
       ]
     },
     {
       id: "owner-emails",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "shield",
       color: CORAL,
@@ -7865,14 +8595,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       good: ["Hear about it without opening the app", "Choose which ones you get"],
       web: "owner/safety",
       steps: [
-        step("Open For the owner, then Alerts.", [top("Alerts"), tap(row("shield", CORAL, "Alerts"))]),
+        step("Open Manage household, then Alerts.", [top("Alerts"), tap(row("shield", CORAL, "Alerts"))]),
         step("Choose which emails you want.", [sw("Someone asks for me"), sw("Someone reaches a limit"), sw("A change could not be saved", false)]),
         step("Save.", [tap(btn("Save")), done("Saved")])
       ]
     },
     {
       id: "health",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "lock.fill",
       color: CORAL,
@@ -7882,13 +8612,13 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       web: "owner/safety/sign-ins",
       ios: "page/signins",
       steps: [
-        step("Open For the owner, then Alerts, then Sign-in activity.", [top("Alerts"), tap(pick(["Emails", "Sign-in activity"], 1))], "Open More, then Sign-in activity."),
+        step("Open Manage household, then Alerts, then Sign-in activity.", [top("Alerts"), tap(pick(["Emails", "Sign-in activity"], 1))], "Open More, then Sign-in activity."),
         step("Look at failed sign-ins.", [row("lock.fill", CORAL, "Failed sign-in", "3 hr ago")])
       ]
     },
     {
       id: "recovery-key",
-      group: "For the owner",
+      group: "Manage household",
       for: OWNER,
       icon: "key",
       color: GOLD,
@@ -7908,7 +8638,8 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
     const [h1 = "USA", h2 = homes.length === 1 ? "" : "India"] = homes.filter(Boolean);
     const named = (text2) => typeof text2 === "string" ? text2.replaceAll("{H1}", h1).replaceAll("{H2}", h2 || h1) : text2;
     const items = (block) => block.items ? { ...block, items: [...new Set(block.items.map(named))] } : block;
-    return GUIDES.filter((g) => g[app] && (g[`${app}For`] || g.for).includes(role)).map((g) => ({
+    const off = !changesOn();
+    return GUIDES.filter((g) => !(off && CHANGE_GUIDES.has(g.id))).map((g) => off && g.off ? { ...g, ...g.off, steps: g.off.steps || g.steps } : g).filter((g) => g[app] && (g[`${app}For`] || g.for).includes(role)).map((g) => ({
       id: g.id,
       group: g.group,
       icon: g.icon,
@@ -7916,7 +8647,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       title: g.title,
       about: g.about,
       good: g.good,
-      open: g[app],
+      open: app === "web" && role === "owner" && g.ownerWeb || g[app],
       steps: g.steps.map((s) => ({
         words: s[app],
         scene: s.scene.map(({ ios, ...block }) => items(Object.fromEntries(Object.entries(app === "ios" && ios ? { ...block, title: ios } : block).map(([k, v]) => [k, named(v)]))))
@@ -8141,7 +8872,8 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         priorYears,
         previousYear: priorYears.at(-1) || state.years[available.at(-1)] || null,
         customCategories: state.customCategories?.zakat || [],
-        displayCurrency: currency
+        displayCurrency: currency,
+        homes: homesOf(state)
       });
       const money = moneyIn(currency);
       const own = (row2) => row2.manual && (year.zakatAssets || []).find((a) => a.id === row2.id) || {};
@@ -8198,6 +8930,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
             // an empty one is read back as 0.
             percent: saved.adjustedRatePerGram == null ? 100 : saved.adjustPercent || (percentOfLiveRate(saved.liveRatePerGram, saved.adjustedRatePerGram) ?? 100),
             karat: String(saved.karat || "24"),
+            fills: zakatFillsItself(row2.category),
             afterTax: AFTER_TAX.has(row2.category),
             taxPct: saved.taxPct ?? null,
             penaltyPct: saved.penaltyPct ?? null
@@ -8330,15 +9063,18 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
     dailyWaiting: (json) => JSON.stringify([...new Set(waitingSends(state, JSON.parse(json).asks).map((x) => `${countryName(x.country)} ${x.period}`))]),
     /** Daily's PDF page, picture or spreadsheet pages, the same as the website's. */
     dailyReport(json) {
-      const { kind, book, rates: now, months = {}, years = {}, country, today: today2, start, end, wallets, list } = JSON.parse(json);
+      const { kind, book, rates: now, months = {}, years = {}, country, today: today2, start, end, only = [], show = {} } = JSON.parse(json);
       const rates = Object.defineProperties({ ...now }, { months: { value: months, enumerable: false }, years: { value: years, enumerable: false } });
-      const figures = reportFigures(book, rates, today2, { start, end }, country);
-      if (kind === "excel") return JSON.stringify(reportSheets(figures, { wallets }).map(([name, rows3]) => ({ name, rows: rows3 })));
-      if (kind === "pdf") return reportPage(figures, { wallets, list });
-      return JSON.stringify(reportPicture(figures, { mode: kind, wallets }));
+      const figures = reportFigures(book, rates, today2, { start, end }, country, { only });
+      if (kind === "excel") return JSON.stringify(reportSheets(figures, show).map(([name, rows3]) => ({ name, rows: rows3 })));
+      if (kind === "pdf") return reportPage(figures, show);
+      return JSON.stringify(reportPicture(figures, { ...show, mode: kind }));
     },
     /** How to use the app: only what this person's role can do. `typed` narrows it down. */
     guides: (role, typed, homes) => JSON.stringify(findGuides(guidesFor("ios", role, Array.isArray(homes) ? homes : []), typed)),
+    /** Roles, rules and limits, in the website's words. */
+    goodToKnow: () => JSON.stringify({ roles: ROLE_IDS.map((id) => ({ id, ...ROLES[id], given: GIVEN_ROLES.includes(id), lines: roleChart(id) })), given: GIVEN_ROLES, limits: LIMIT_LINES, rules: RULE_LINES }),
+    roleChangeNote: (from, to, name) => roleChangeNote(from, to, name),
     firstGuide: (page, canEdit) => firstGuide(page, canEdit),
     dailySpanName: (start, end) => spanName({ start, end }).replaceAll(",", ""),
     /** The same checks and edits as the website's assistant; changes the loaded copy only. */
@@ -8450,6 +9186,9 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       applyWriteIntent(state, intent).then(
         (res) => {
           if (res.ok) state = res.ledger;
+          if (res.ok && intent.action === "zakat_asset_add") {
+            for (const row2 of state.years[intent.yearId]?.zakatAssets ?? []) if (row2.category === "investments") row2.apart = true;
+          }
           applied = { ok: res.ok, message: res.ok ? res.summary : res.error };
         },
         () => applied = { ok: false, message: "That change could not be made." }

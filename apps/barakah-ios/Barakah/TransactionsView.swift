@@ -148,7 +148,7 @@ struct TransactionsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(switching == true
-                    ? "Daily stops working out investments in \(home.inName). The transactions it worked out are deleted, in every year. Then add what you invested, or pick transfers from Daily."
+                    ? "Daily stops working out investments in \(home.inName). The transactions it worked out are deleted, in every year. Any you added before come back. Then add what you invested, or pick transfers from Daily."
                     : "Daily works out investments in \(home.inName) again. Investments you added step aside.")
             }
             .task(id: "\(store.year)|\(country)|\(type)|\(data?.chosen == true)|\(store.revision)") {

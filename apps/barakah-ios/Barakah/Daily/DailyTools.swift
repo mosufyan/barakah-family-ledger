@@ -38,7 +38,7 @@ struct DailyTools: View {
         DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, adds: false) {
             VStack(spacing: 6) {
                 Text("Set Daily up your way").font(.system(.title2, design: .serif).weight(.medium))
-                Text(daily.sharing.on ? "The household can see your Daily, without the wallets you keep private." : "Only you can see your Daily, not the rest of the household.").font(.callout).opacity(0.85)
+                Text("\(daily.seenBy) can see your Daily\(daily.sharing.on ? ", without the wallets you keep private" : "").").font(.callout).opacity(0.85)
             }
             .multilineTextAlignment(.center).padding(.vertical, 10)
         } content: {
@@ -49,7 +49,7 @@ struct DailyTools: View {
                 link("Widgets", "On your Home Screen", "square.stack.fill", "#5F9A46") { DailyWidgetHelp() }
             }
             card {
-                Button { sharing = true } label: { row("Sharing", daily.sharing.on ? "The household can see it" : "Only you can see it", "person.2.fill", "#2FB79A") }.buttonStyle(.plain)
+                Button { sharing = true } label: { row("Sharing", "\(daily.seenBy) can see it", "person.2.fill", "#2FB79A") }.buttonStyle(.plain)
             }
             card {
                 Button { importing = true } label: { row("Import", "Bring transactions from another app", "square.and.arrow.down.fill", "#2FB79A") }.buttonStyle(.plain)
@@ -307,7 +307,11 @@ struct DailyImportView: View {
     @State private var name = ""
     @State private var result: DailyImport.Result?
     @State private var working = false
+    /// The book `result` was made from. While it is still the newest, that work is not done twice.
+    @State private var counted: DailyBook?
     @State private var forgetting: DailyImport.Earlier?
+    /// The sample as a real file, so saving it keeps its name.
+    @State private var sample: URL?
     @StateObject private var run = Runner()
 
     var body: some View {
@@ -316,9 +320,8 @@ struct DailyImportView: View {
                 SwiftUI.Group {
                     if let file { check(file) } else {
                         Section {
-                            Text("Choose a CSV or Excel file that Barakah, another budget app, a bank or a spreadsheet made.")
                             Button("Choose a file", systemImage: "folder") { choosing = true }
-                        } footer: { Quiet { Text("In your other app, look for Export, usually under Tools or Settings, and save the file to Files. Nothing is added until you have checked it here.") } }
+                        } footer: { Quiet { Text("A CSV or Excel file.") } }
                         guide
                         earlier
                     }
@@ -328,12 +331,13 @@ struct DailyImportView: View {
             .page("Import")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                if file != nil { ToolbarItem(placement: .confirmationAction) { Button("Import", action: save).fontWeight(.semibold).disabled(result.map { $0.added == 0 && $0.removed == 0 && $0.setUp.isEmpty } ?? true || working) } }
+                if file != nil { ToolbarItem(placement: .confirmationAction) { Button("Import", action: save).fontWeight(.semibold).disabled(result.map { !$0.full.isEmpty || ($0.added == 0 && $0.removed == 0 && $0.setUp.isEmpty && $0.newCategories.isEmpty) } ?? true || working) } }
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, .excel]) { picked in
-                run { try read(try picked.get()); return nil }
+                run { try await read(try picked.get()); return nil }
             }
             .task {
+                sample = sample ?? (try? Files.write(Data(("\u{FEFF}" + DailyImport.sample).utf8), "barakah-import-sample.csv"))
                 guard let start, file == nil else { return }
                 run {
                     name = start.name
@@ -353,36 +357,44 @@ struct DailyImportView: View {
         }
     }
 
-    /// What a file needs, the same as on the website.
-    private var guide: some View {
+    private static let steps = [
+        ("square.and.arrow.up.fill", "#3D7A9A", "1. Export from Barakah", "Open Daily tools, then Export. Choose CSV or Excel, and Everything."),
+        ("doc.text.fill", "#DDA033", "2. Choose that file here", "Leave its column names as they are. A file from another app, a bank or a spreadsheet works too."),
+        ("checkmark", "#2FB79A", "3. Check, then import", "You see what will be added first. Nothing is saved until you press Import."),
+    ]
+
+    /// Which file, and how, the same as on the website.
+    @ViewBuilder private var guide: some View {
         Section {
-            DisclosureGroup("What the file needs") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("One transaction on each line, with a first line of column names. Barakah reads these columns:").font(.footnote).foregroundStyle(Color.soft)
-                    ForEach(Self.columns, id: \.0) { column in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(column.0).font(.subheadline.weight(.semibold))
-                            Text(column.1).font(.footnote).foregroundStyle(Color.soft)
-                        }
-                    }
-                    ShareLink(item: Self.sample, preview: SharePreview("barakah-import-sample.csv")) { Label("Share a sample file", systemImage: "doc.text") }
+            ForEach(Self.steps, id: \.2) { step in told(step.0, step.1, step.2, step.3) }
+        } header: { Text("The best file is Barakah's own").foregroundStyle(Color.soft) } footer: { Quiet { Text("It comes back with every transaction, wallet, category and colour, and importing it twice adds nothing twice.") } }
+        Section {
+            DisclosureGroup("Every column, and what it means") {
+                Text("Only Date and Amount are needed. The first row holds the names, in any order, and each row after it is one transaction.").font(.footnote).foregroundStyle(Color.soft)
+                ForEach(DailyImport.guide) { column in
+                    told(column.icon, column.color, column.name, column.words, need: column.need, example: column.example)
                 }
-                .padding(.vertical, 4)
+            }
+            if let sample { ShareLink(item: sample) { Label("Save a sample file", systemImage: "square.and.arrow.down") } }
+            DisclosureGroup("What a file does not hold") {
+                Text("A PDF or a photo is for reading only and can't be imported. Repeating transactions, your budget, settings and receipt photos are not in a CSV or Excel file from Daily. To keep the first three, use Export everything in Reports and backup.").font(.footnote).foregroundStyle(Color.soft)
             }
         }
     }
 
-    private static let columns = [
-        ("Date", "Needed. 2026-03-15, 15/03/2026 or 3/15/2026"),
-        ("Amount", "Needed. A number, such as 42.50. A minus sign means money spent when there is no Type column"),
-        ("Type", "Expense, Income or Transfer"),
-        ("Wallet", "The account it came from, such as Chase checking"),
-        ("Category", "Such as Groceries. New ones are made for you"),
-        ("Note", "Anything that helps you remember it"),
-        ("To wallet", "Only for a transfer: where the money went"),
-        ("Currency", "USD, INR and so on. Your usual one if left out"),
-    ]
-    private static let sample = "Date,Type,Amount,Currency,Category,Wallet,To wallet,Note\n2026-03-01,Income,5000,USD,Salary,Checking,,March pay\n2026-03-02,Expense,42.50,USD,Groceries,Checking,,Weekly shop\n2026-03-05,Transfer,500,USD,Transfer,Checking,Savings,To savings\n"
+    private func told(_ icon: String, _ color: String, _ title: String, _ words: String, need: String = "", example: String = "") -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Badge(icon: icon, color: color, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if !need.isEmpty { Text(need).font(.caption.weight(.semibold)).foregroundStyle(need == "Needed" ? Color.brand : Color.soft) }
+                Text(words).font(.footnote).foregroundStyle(Color.soft)
+                if !example.isEmpty { Text("Example: \(Text(example).monospaced())").font(.footnote).foregroundStyle(Color.soft) }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
 
     /// Each earlier import, to take out on its own.
     @ViewBuilder private var earlier: some View {
@@ -420,6 +432,8 @@ struct DailyImportView: View {
     @ViewBuilder private func check(_ file: DailyImport) -> some View {
         Section(name) {
             if working { ProgressView() } else if let result {
+                if !result.full.isEmpty { Label { Text(result.full) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad")) } }
+                if result.added == 0, result.known > 0, result.skipped.isEmpty { Text("Everything in this file is already here.") }
                 figure("Will be added", result.added)
                 if result.known > 0 { figure("Already here", result.known) }
                 if result.removed > 0 { figure("Earlier imports taken out", result.removed) }
@@ -434,8 +448,9 @@ struct DailyImportView: View {
                     } icon: { Image(systemName: "scissors").foregroundStyle(Color("Bad")) }
                 }
                 if !result.skipped.isEmpty {
-                    DisclosureGroup("\(result.skipped.count) left out") {
-                        ForEach(result.skipped.prefix(50), id: \.row) { Text("Line \($0.row): \($0.reason)").font(.footnote).foregroundStyle(Color.soft) }
+                    DisclosureGroup("\(result.skipped.count) left out, and how to fix \(result.skipped.count == 1 ? "it" : "them")") {
+                        ForEach(result.skipped.prefix(50), id: \.row) { Text("Row \($0.row). \($0.reason)").font(.footnote).foregroundStyle(Color.soft) }
+                        if result.skipped.count > 50 { Text("And \(result.skipped.count - 50) more.").font(.footnote).foregroundStyle(Color.soft) }
                     }
                 }
             }
@@ -481,25 +496,27 @@ struct DailyImportView: View {
         VStack(alignment: .leading, spacing: 2) { Text("\(title): \(list.count)"); Text(list.formatted()).font(.footnote).foregroundStyle(Color.soft) }
     }
 
-    private func read(_ url: URL) throws {
+    private func read(_ url: URL) async throws {
+        // Off the main thread: a large file takes a while to open and to read.
+        let made = try await Task.detached { try Self.opened(url) }.value
+        (name, file) = (made.name, made)
+        count()
+    }
+
+    nonisolated private static func opened(_ url: URL) throws -> DailyImport {
         let open = url.startAccessingSecurityScopedResource()
         defer { if open { url.stopAccessingSecurityScopedResource() } }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= DailyImport.mostBytes else { throw DailyProblem("This file is too big. Export a shorter time and import it in parts.") }
         let data = try Data(contentsOf: url)
-        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        guard let text = data.starts(with: [0x50, 0x4B]) ? try Self.excelText(data) : LedgerCore.isLockedExcel(data) ? nil
-                : wide ? String(data: data, encoding: .utf16) : String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
-            throw DailyProblem(LedgerCore.isLockedExcel(data) ? "This file is locked. Open More, Reports and backup, then Import a file." : "This file can't be read as text. Export it as CSV.")
-        }
-        name = url.lastPathComponent
-        file = try DailyImport(text)
-        file?.name = name
-        count()
+        let text = data.starts(with: [0x50, 0x4B]) ? try excelText(data) : try DailyImport.text(data)
+        var file = try DailyImport(text)
+        file.name = url.lastPathComponent
+        return file
     }
 
     /// The page of an Excel file that holds transactions, as CSV: Barakah's own page first, then the first page.
-    static func excelText(_ data: Data) throws -> String {
+    nonisolated static func excelText(_ data: Data) throws -> String {
         let core = LedgerCore()
         _ = try core.load("{}")
         let read = try core.readExcel(data)
@@ -514,25 +531,30 @@ struct DailyImportView: View {
     /// Off the main thread, because a file can hold years.
     private func count() {
         guard let file else { return }
-        let book = daily.book
+        let (book, today, rates) = (daily.book, daily.sums.today, daily.sums.rates)
         working = true
         Task {
-            let made = await Task.detached { file.into(book) }.value
+            let made = await Task.detached { file.into(book, today: today, rates: rates) }.value
             guard self.file?.columns == file.columns, self.file?.dayFirst == file.dayFirst, self.file?.replace == file.replace else { return }
-            result = made
+            (result, counted) = (made, book)
             working = false
         }
     }
 
     private func save() {
-        guard let file, let added = result?.added else { return }
-        let removing = result?.removed ?? 0
+        guard let file, let result, let counted else { return }
+        let added = result.added, removing = result.removed
         run {
             if removing > 0, !(await AppLock.shared.ask("Take out \(removing) earlier imported transactions")) {
                 throw DailyProblem("Nothing was imported. Taking out earlier imports needs \(Biometry.now == .passcode ? "your passcode" : Biometry.now.orPasscode).")
             }
             // Read again onto the newest book, so nothing from another phone is lost.
-            try await daily.change { $0 = file.into($0).book }
+            let (today, rates) = (daily.sums.today, daily.sums.rates)
+            try await daily.change { book in
+                let made = book == counted ? result : file.into(book, today: today, rates: rates)
+                guard made.full.isEmpty else { throw DailyProblem(made.full) }
+                book = made.book
+            }
             daily.month = 0
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dismiss() }
             return added == 1 ? "1 transaction added" : "\(added) transactions added"

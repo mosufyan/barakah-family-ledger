@@ -2,11 +2,13 @@ import { CHAT_VOICE_LOCALES } from "../../lib/assistant/policy.js";
 import { listPublicVoiceLocales } from "../../lib/assistant/voiceLocales.js";
 import { plural } from "../words.js";
 import { APP_BRAND, brandMarkHtml } from "../brand.js";
+import { changesOn } from "./changes.js";
 import { intentWithEdits, renderAssistantConfirmCard } from "./confirmCard.js";
 import { icon as pageIcon } from "../daily/icons.js";
 import { applyDataCss } from "../domCss.js";
 import { formatAssistantReplyHtml, mountAssistantMermaid } from "./formatReply.js";
 import { assistantIcons } from "./icons.js";
+import { offerHtml } from "./understandOffer.js";
 import { renderLiveAgentEscalatePanel, wireLiveAgentPanel } from "./liveAgent.js";
 import { wireVoicePtt } from "./voicePtt.js";
 import {
@@ -196,7 +198,7 @@ export function renderAssistantWidgetShell({
     <footer class="assistant-widget-footer" data-assistant-footer="1"${voiceMode || lockdownActive ? " hidden" : ""}>
       <div class="assistant-widget-suggestions" data-assistant-suggestions="1"${chips ? "" : " hidden"}>${chips}</div>
       <form class="assistant-widget-composer" data-assistant-composer="1">
-        <textarea name="message" rows="1" placeholder="Ask, or say what to add" aria-label="Message" maxlength="4000" required></textarea>
+        <textarea name="message" rows="1" placeholder="${changesOn() ? "Ask, or say what to add" : "Ask about your money"}" aria-label="Message" maxlength="4000" required></textarea>
         <button type="submit" class="assistant-widget-send" data-assistant-send="1" aria-label="Send">
           ${assistantIcons.send({ size: 16, className: "assistant-icon" })}
           <span class="assistant-widget-send-label">Send</span>
@@ -205,7 +207,7 @@ export function renderAssistantWidgetShell({
       <div class="assistant-live-start" data-assistant-live-start="1"${liveActive ? " hidden" : ""}>
         <button type="button" class="assistant-live-request" data-assistant-live-request="1">
           ${assistantIcons.user({ size: 14, className: "assistant-icon" })}
-          <span>Talk to the owner</span>
+          <span>Ask the household owner</span>
         </button>
       </div>
     </footer>
@@ -264,6 +266,7 @@ function isNarrowViewport() {
  *   escapeAttr: (s: string) => string,
  *   getTheme: () => WidgetTheme,
  *   me?: () => string, the signed-in person's picture
+ *   understand?: ReturnType<typeof import("./understandOffer.js").understandOffer>,
  * }} deps
  */
 export function mountAssistantWidget(deps) {
@@ -303,6 +306,14 @@ export function mountAssistantWidget(deps) {
   let pendingWrite = "";
   /** What the last answer was about, so "yes" and "break it down" have something to lean on. */
   let about = "";
+  /** Whether "Understand me better" is offered: asked once, the first time the panel opens. */
+  let offering = false;
+  let offerAsked = false;
+  /** What they asked lately, sent along so that no chip repeats it. */
+  let recent = [];
+  const noteAsked = (text) => {
+    recent = [...recent, String(text).slice(0, 300)].slice(-10);
+  };
   /** @type {{ role: "user"|"assistant", text: string }[]} */
   let voiceCaptions = [];
   /** @type {Awaited<ReturnType<typeof deps.getStatus>> | null} */
@@ -575,7 +586,9 @@ export function mountAssistantWidget(deps) {
     const list = hostEl?.querySelector('[data-assistant-messages="1"]');
     if (!list) return;
     if (!messages.length) {
-      const emptyCopy = canWriteFromStatus()
+      const emptyCopy = !status?.changes
+        ? "Ask about your family's money or your own Daily, or for a plan. To add something, use + in Daily."
+        : canWriteFromStatus()
         ? "Ask about your family's money or your own Daily, or say what to add. Nothing is saved until you confirm."
         : "Ask about your family's money, or say what to add to your own Daily. Nothing is saved until you confirm.";
       const ideas = syncSuggestions().slice(0, 5);
@@ -583,6 +596,7 @@ export function mountAssistantWidget(deps) {
         <canvas class="assistant-waveform" data-assistant-waveform="1" aria-hidden="true"></canvas>
         <p class="assistant-empty-title">What would you like to know?</p>
         <p class="assistant-empty-copy">${emptyCopy}</p>
+        ${offering ? offerHtml() : ""}
         ${ideas.length ? `<div class="assistant-ideas">${ideas.map(ideaRow).join("")}</div>` : ""}
         <button type="button" class="ghost assistant-guide" data-assistant-guide>Watch how it works</button>
       </div>`;
@@ -688,7 +702,7 @@ export function mountAssistantWidget(deps) {
     if (panel && deps.voiceTurn && voiceEnabled() && voiceMode) {
       pttTeardown = wireVoicePtt({
         panelRoot: panel,
-        submitTurn: (turn) => deps.voiceTurn({ ...turn, pendingWrite, before: about }),
+        submitTurn: (turn) => deps.voiceTurn({ ...turn, pendingWrite, before: about, recent }),
         getLocale: () => locale,
         muted: () => voiceMuted,
         onMutedChange: (next) => {
@@ -698,11 +712,13 @@ export function mountAssistantWidget(deps) {
         onStatus: setHeaderStatus,
         onUserTranscript: (text) => {
           appendUser(text);
+          noteAsked(text);
           pushVoiceCaption("user", text);
           paintMessages();
           paintSuggestions();
         },
         onAssistantAnswer: (text, res) => {
+          if (Array.isArray(res?.suggestions)) status = { ...status, suggestions: res.suggestions };
           appendAssistant(formatAssistantReplyHtml(text, esc.escapeHtml));
           takeWriteResult(res);
           pushVoiceCaption("assistant", text);
@@ -742,7 +758,13 @@ export function mountAssistantWidget(deps) {
         startSession: deps.voiceS2sSession,
         updateLocale: deps.voiceS2sLocale,
         endSession: deps.voiceS2sEndSession,
-        callTool: deps.voiceS2sTool,
+        callTool: async (given) => {
+          const res = await deps.voiceS2sTool({ ...given, pendingWrite, before: about, recent });
+          if (Array.isArray(res?.suggestions)) status = { ...status, suggestions: res.suggestions };
+          pendingWrite = typeof res?.pendingWrite === "string" ? res.pendingWrite : "";
+          about = typeof res?.about === "string" ? res.about : "";
+          return res;
+        },
         logCaption: deps.voiceS2sLog,
         getLocale: () => locale,
         onStatus: setHeaderStatus,
@@ -751,6 +773,7 @@ export function mountAssistantWidget(deps) {
         },
         onUserTranscript: (text) => {
           appendUser(text);
+          noteAsked(text);
           pushVoiceCaption("user", text);
           paintMessages();
           paintSuggestions();
@@ -940,6 +963,18 @@ export function mountAssistantWidget(deps) {
   function togglePanel() {
     open = !open;
     paint({ forceShell: true });
+    if (open) void offerUnderstanding();
+  }
+
+  /** Comes in beside what is there, so nothing being typed or read is drawn again. */
+  async function offerUnderstanding() {
+    if (offerAsked || !deps.understand) return;
+    offerAsked = true;
+    offering = await deps.understand.wanted();
+    const copy = hostEl?.querySelector(".assistant-empty-copy");
+    if (!offering || !copy || hostEl.querySelector("[data-assistant-understand]")) return;
+    copy.insertAdjacentHTML("afterend", offerHtml());
+    applyDataCss(copy.parentElement);
   }
 
   async function sendMessage(text) {
@@ -952,7 +987,8 @@ export function mountAssistantWidget(deps) {
     paintMessages();
     paintSuggestions();
     try {
-      const res = await deps.ask({ message, locale, pendingWrite, before: about });
+      const res = await deps.ask({ message, locale, pendingWrite, before: about, recent });
+      noteAsked(message);
       if (res?.answer) {
         appendAssistant(formatAssistantReplyHtml(String(res.answer), esc.escapeHtml));
       }
@@ -996,7 +1032,7 @@ export function mountAssistantWidget(deps) {
       paintMessages();
     }
     try {
-      const res = await deps.confirmDraft({ id, checksum, typedConfirm });
+      const res = await deps.confirmDraft({ id, checksum, typedConfirm, recent });
       if (res?.ok) {
         await deps.onLedgerUpdated?.(res);
       }
@@ -1067,7 +1103,7 @@ export function mountAssistantWidget(deps) {
     const id = card.getAttribute("data-assistant-draft-id") || "";
     busy = true;
     try {
-      const res = await deps.cancelDraft({ id });
+      const res = await deps.cancelDraft({ id, recent });
       if (Array.isArray(res?.suggestions)) {
         status = { ...status, suggestions: res.suggestions };
       }
@@ -1142,6 +1178,19 @@ export function mountAssistantWidget(deps) {
         voicePath = next;
         voiceCaptions = [];
         paint({ forceShell: true });
+      }
+      return;
+    }
+    if (t.closest("[data-assistant-understand-open], [data-assistant-understand-no]")) {
+      offering = false;
+      const opens = Boolean(t.closest("[data-assistant-understand-open]"));
+      hostEl?.querySelector("[data-assistant-understand]")?.remove();
+      if (opens) {
+        closePanel();
+        deps.understand.open();
+      } else {
+        deps.understand.dismiss();
+        hostEl?.querySelector("textarea[name=message]")?.focus();
       }
       return;
     }

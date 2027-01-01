@@ -1,10 +1,10 @@
 /**
- * What the App owner decides about the assistant. Two layers, and households can change neither:
+ * What the Barakah admin decides about the assistant. Two layers, and households can change neither:
  *  - the whole app: which AI service and models answer, the voices, and the pause switches;
  *  - each household: which assistant features it has, the languages it speaks, and how much each
- *    person may use. These are the App owner's alone; a household's owner chooses only who in the
+ *    person may use. These are the Barakah admin's alone; a household's owner chooses only who in the
  *    family may use the assistant and what it may change for each of them.
- * Households with nothing set of their own follow the App owner's defaults for every household.
+ * Households with nothing set of their own follow the Barakah admin's defaults for every household.
  */
 import { DEFAULT_ASSISTANT_POLICY, CHAT_PROVIDERS, CHAT_VOICE_LOCALES, ASSISTANT_POLICY_CONSTRAINTS as C, sanitizeAssistantPolicy } from "./assistant/policy.js";
 import { household, sql, insideHousehold } from "./db.js";
@@ -12,7 +12,7 @@ import { household, sql, insideHousehold } from "./db.js";
 const KEY = "app_owner";
 export const PER_DAY_MAX = 500;
 
-/** Settings that only the App owner sets, for every household at once. */
+/** Settings that only the Barakah admin sets, for every household at once. */
 export const APP_ONLY_KEYS = [
   "chatProvider", "chatFallbackEnabled", "chatLlmModel", "chatClaudeModel",
   "voiceSttModel", "voiceTtsVoiceId", "voiceRealtimeModel",
@@ -22,7 +22,7 @@ export const APP_ONLY_KEYS = [
 /** The features a household may have, and the household's own switch for each. */
 export const FEATURES = { assistant: "enableAssistant", smart: "enableChatLlm", aloud: "enableVoicePtt", live: "enableVoiceS2s" };
 
-/** Daily limits the App owner caps, and the household's own number for each. */
+/** Daily limits the Barakah admin caps, and the household's own number for each. */
 export const LIMITS = {
   questions: ["chatMaxQuestionsPerMember", C.chatMaxQuestionsPerMemberMax],
   smart: ["chatMaxLlmPerMember", C.chatMaxLlmPerMemberMax],
@@ -57,7 +57,7 @@ export function cleanAllowance(input, { sparse = false } = {}) {
   return out;
 }
 
-/** Why the App owner's change cannot be used as sent, or null when every part of it can. */
+/** Why the Barakah admin's change cannot be used as sent, or null when every part of it can. */
 export function allowanceProblem(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Say what this household may have";
   const known = new Set([...Object.keys(FEATURES), "shares", "perDay", "limits", "languages"]);
@@ -86,7 +86,7 @@ const sameValue = (a, b) => {
 };
 
 /**
- * Only what the App owner really changed, put onto the settings as they are now. A form holds every setting, so one
+ * Only what the Barakah admin really changed, put onto the settings as they are now. A form holds every setting, so one
  * opened earlier would otherwise put back what was changed since, such as switching off a pause.
  * @param {object} now the settings as they are
  * @param {object} was what the form showed when it was opened
@@ -145,7 +145,7 @@ export async function saveAppAssistant(partial) {
   return saved;
 }
 
-/** What every household may have, unless the App owner sets one apart. */
+/** What every household may have, unless the Barakah admin sets one apart. */
 export async function householdDefaults() {
   return cleanAllowance(await appValue("household_defaults"));
 }
@@ -161,13 +161,13 @@ async function ownAllowance(home) {
   return cleanAllowance(rows[0]?.value, { sparse: true });
 }
 
-/** What this household may have: its own settings from the App owner over the defaults for every household. */
+/** What this household may have: its own settings from the Barakah admin over the defaults for every household. */
 export async function appOwnerSettings(home = household()) {
   const [defaults, own] = await Promise.all([householdDefaults(), ownAllowance(home)]);
   return { ...defaults, ...own, limits: { ...defaults.limits, ...(own.limits || {}) } };
 }
 
-/** Only what the App owner set for this household itself, so the console can show what differs. */
+/** Only what the Barakah admin set for this household itself, so the console can show what differs. */
 export const appOwnerOwn = ownAllowance;
 
 /** Only what differs from the defaults, so the household keeps following the defaults for the rest. */
@@ -185,7 +185,7 @@ export function differences(allowance, defaults) {
 }
 
 /**
- * Saves what the App owner set for this household. With `replace`, what is sent becomes the whole of
+ * Saves what the Barakah admin set for this household. With `replace`, what is sent becomes the whole of
  * it (the console sends only what differs from the defaults); otherwise it is laid over what was there.
  */
 export async function saveAppOwnerSettings(home, partial, { replace = false } = {}) {
@@ -200,7 +200,7 @@ export async function saveAppOwnerSettings(home, partial, { replace = false } = 
   return appOwnerSettings(home);
 }
 
-/** The most this household may set for each daily limit, given what the App owner allows. */
+/** The most this household may set for each daily limit, given what the Barakah admin allows. */
 export function limitCaps(settings) {
   const caps = {};
   for (const [name, [key, max]] of Object.entries(LIMITS)) {
@@ -212,15 +212,15 @@ export function limitCaps(settings) {
 }
 
 /**
- * The household's own assistant settings, inside what the App owner allows, with the app-wide
+ * The household's own assistant settings, inside what the Barakah admin allows, with the app-wide
  * settings on top. This is what every part of the assistant reads.
  */
 export function withinAppOwner(stored, settings, defaults, app = {}) {
   const out = { ...stored };
   for (const key of APP_ONLY_KEYS) if (key in app) out[key] = app[key];
-  // The App owner's choice, not the household's: a feature is on unless the App owner turned it off.
+  // The Barakah admin's choice, not the household's: a feature is on unless the Barakah admin turned it off.
   for (const [name, key] of Object.entries(FEATURES)) out[key] = settings[name] !== false;
-  // Each limit is the App owner's number, or the app's usual one when the App owner set none.
+  // Each limit is the Barakah admin's number, or the app's usual one when the Barakah admin set none.
   for (const [name, [key, max]] of Object.entries(LIMITS)) {
     let n = settings.limits?.[name] ?? (Number(defaults[key]) || 0);
     if (settings.perDay !== null && settings.perDay !== undefined) n = Math.min(n, settings.perDay);
@@ -239,13 +239,13 @@ export function withinAppOwner(stored, settings, defaults, app = {}) {
   return out;
 }
 
-/** Per household, but the App owner's to set: the main features, every limit, and the languages. */
+/** Per household, but the Barakah admin's to set: the main features, every limit, and the languages. */
 export const APP_OWNER_HOUSEHOLD_KEYS = [
   ...Object.values(FEATURES), ...Object.values(LIMITS).map(([key]) => key),
   "chatRateWindowHours", "chatVoiceLocalesEnabled", "chatVoiceLocaleDefault",
 ];
 
-/** Takes out of a household owner's change anything that is the App owner's to set. */
+/** Takes out of a household owner's change anything that is the Barakah admin's to set. */
 export function householdPart(patch) {
   const src = patch && typeof patch === "object" && !Array.isArray(patch) ? { ...patch } : {};
   for (const key of [...APP_ONLY_KEYS, ...APP_OWNER_HOUSEHOLD_KEYS]) delete src[key];

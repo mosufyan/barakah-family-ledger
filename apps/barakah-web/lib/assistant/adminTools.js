@@ -1,5 +1,5 @@
 import {
-  createInvite,
+  createInvite, whenFull,
   destroyAllSessionsForMember,
   normalizeEmail,
 } from "../auth.js";
@@ -27,6 +27,8 @@ import { buildCsvExport } from "../../src/exportFormats.js";
 import { buildPdfHtml, normalizePdfExportOpts } from "../../src/pdfReport.js";
 import { buildShareText } from "../../src/report.js";
 import { resolveLedgerYearId } from "./ledgerTools.js";
+import { GIVEN_ROLES, givenRole, roleChangeNote, ROLES } from "../../src/roles.js";
+import { changeMemberRole } from "../memberRole.js";
 
 export const ADMIN_INTENT_ACTIONS = new Set([
   "backup_download",
@@ -41,7 +43,6 @@ export const ADMIN_INTENT_ACTIONS = new Set([
   "export_trigger",
 ]);
 
-const MEMBER_ROLES = new Set(["editor", "viewer"]);
 const EXPORT_FORMATS = new Set(["pdf", "csv", "excel", "share"]);
 
 function normalizePayload(intent) {
@@ -118,7 +119,7 @@ export function validateAdminIntent(intent, { member, ledger = {} } = {}) {
     if (!emailCheck.ok) return { ok: false, error: emailCheck.message };
     const nameCheck = validateName(payload.name);
     if (!nameCheck.ok) return { ok: false, error: nameCheck.message };
-    const role = payload.role === "editor" ? "editor" : "viewer";
+    const role = givenRole(payload.role) || GIVEN_ROLES[0];
     return {
       ok: true,
       preview: `Invite ${emailCheck.email} as ${role}`,
@@ -138,7 +139,7 @@ export function validateAdminIntent(intent, { member, ledger = {} } = {}) {
     const id = String(payload.id || "").trim();
     const role = String(payload.role || "").trim();
     if (!id) return { ok: false, error: "Something went wrong sending that. Try again." };
-    if (!MEMBER_ROLES.has(role)) return { ok: false, error: "Choose Editor or Viewer" };
+    if (!givenRole(role)) return { ok: false, error: "Choose Contributor, Editor or Viewer" };
     if (member?.id && id === member.id) {
       return { ok: false, error: "Cannot change your own role" };
     }
@@ -178,15 +179,12 @@ async function findMemberById(id) {
   return found && { id: found.id, email: found.email, role: found.role, name: found.name };
 }
 
-const ROLE_OPTIONS = [
-  { id: "viewer", label: "Viewer (can only look)" },
-  { id: "editor", label: "Editor (can make changes)" },
-];
+const ROLE_OPTIONS = GIVEN_ROLES.map((id) => ({ id, label: `${ROLES[id].name} (${ROLES[id].short[0].toLowerCase()}${ROLES[id].short.slice(1)})` }));
 const ROLE_LABEL = Object.fromEntries(ROLE_OPTIONS.map((r) => [r.id, r.label]));
 const FORMAT_LABEL = { pdf: "PDF", excel: "Excel", csv: "CSV", share: "Text summary" };
 
 /** The confirm card for an owner action: names and emails, never internal ids. */
-export async function describeAdminIntent(intent, { ledger = {} } = {}) {
+export async function describeAdminIntent(intent, { ledger = {}, member = null } = {}) {
   const payload = normalizePayload(intent);
   const roleField = (value) => ({ name: "role", label: "Role", type: "select", value, options: ROLE_OPTIONS });
 
@@ -228,12 +226,12 @@ export async function describeAdminIntent(intent, { ledger = {} } = {}) {
       };
     }
     case "invite_create": {
-      const role = payload.role === "editor" ? "editor" : "viewer";
+      const role = givenRole(payload.role) || GIVEN_ROLES[0];
       const email = String(payload.email || "").trim().toLowerCase();
       const name = String(payload.name || "").trim();
       return {
         ok: true,
-        preview: `Invite ${name ? `${name}, ${email},` : email} as ${role === "editor" ? "an Editor" : "a Viewer"}`,
+        preview: `Invite ${name ? `${name}, ${email},` : email} as ${ROLES[role].a}`,
         details: {
           title: "Invite to the household",
           rows: [
@@ -257,12 +255,12 @@ export async function describeAdminIntent(intent, { ledger = {} } = {}) {
       )).map((row) => withDetails("request", row));
       if (!rows[0]) return { ok: false, error: "Access request not found or already reviewed" };
       const approve = intent.action === "access_approve";
-      const role = payload.role === "editor" ? "editor" : "viewer";
+      const role = givenRole(payload.role) || GIVEN_ROLES[0];
       const name = `${rows[0].first_name || ""} ${rows[0].last_name || ""}`.trim() || rows[0].email;
       return {
         ok: true,
         preview: approve
-          ? `Approve ${name}'s access request as ${role === "editor" ? "an Editor" : "a Viewer"}`
+          ? `Approve ${name}'s access request as ${ROLES[role].a}`
           : `Deny ${name}'s access request`,
         details: {
           title: approve ? "Approve access request" : "Deny access request",
@@ -292,13 +290,13 @@ export async function describeAdminIntent(intent, { ledger = {} } = {}) {
         const value = ROLE_LABEL[payload.role];
         return {
           ok: true,
-          preview: `Make ${name} ${payload.role === "editor" ? "an Editor" : "a Viewer"}`,
+          preview: `Make ${name} ${ROLES[payload.role]?.a}`,
           details: {
             title: "Change role",
             rows: [
               ...who,
               { label: "Role", value, ...(was && was !== value ? { was } : {}) },
-              { label: "Effect", value: "They will need to sign in again" },
+              { label: "Effect", value: `${roleChangeNote(target.role, payload.role, name)} They will need to sign in again.`.trim() },
             ],
             form: [roleField(payload.role)],
           },
@@ -311,9 +309,12 @@ export async function describeAdminIntent(intent, { ledger = {} } = {}) {
           preview: `Take ${name} out of the household`,
           details: {
             title: "Take out of household",
-            rows: [...who, { label: "Effect", value: "They lose access now. Their transactions stay." }],
+            rows: [...who, { label: "Effect", value: "They lose access now. Their own Daily and its receipts are deleted for good. The totals it sent to Family stay." }],
           },
         };
+      }
+      if (target.id === member?.id) {
+        return { ok: true, preview: "Sign out your other devices", details: { title: "Sign out other devices", rows: [...who, { label: "Effect", value: "Every other device is signed out. This one stays signed in." }] } };
       }
       return {
         ok: true,
@@ -333,7 +334,7 @@ async function applyInviteCreate(payload, member) {
   const nameCheck = validateName(payload.name);
   if (!nameCheck.ok) return { ok: false, error: nameCheck.message };
   const name = nameCheck.name;
-  const role = payload.role === "editor" ? "editor" : "viewer";
+  const role = givenRole(payload.role) || GIVEN_ROLES[0];
 
   if (await emailHasAccount(email)) {
     return { ok: false, error: "That email already has an account. Ask them to sign in, or use another email.", status: 409 };
@@ -345,7 +346,8 @@ async function applyInviteCreate(payload, member) {
     role,
     name,
     invitedBy: member.id,
-  });
+  }).catch(whenFull);
+  if (invite.full) return { ok: false, error: invite.full, status: 409 };
 
   const origin = publicAppOrigin();
   const link = `${origin}/#invite=${encodeURIComponent(invite.token)}`;
@@ -414,7 +416,7 @@ async function applyInviteCreate(payload, member) {
 
 async function applyAccessReview(action, payload, member) {
   const id = String(payload.id || "").trim();
-  const role = payload.role === "editor" ? "editor" : "viewer";
+  const role = givenRole(payload.role) || GIVEN_ROLES[0];
   const rows = await sql(
     `select * from access_requests where household_id = $2 and id = $1 and status = 'pending' limit 1`,
     [id, household()]
@@ -529,7 +531,7 @@ function buildExportDownload(state, payload) {
  *   ledger: Record<string, unknown>,
  * }} ctx
  */
-export async function applyAdminIntent(intent, { member, ledger } = {}) {
+export async function applyAdminIntent(intent, { member, ledger, keepSession = null } = {}) {
   const checked = validateAdminIntent(intent, { member, ledger });
   if (!checked.ok) return { ok: false, error: checked.error };
 
@@ -580,7 +582,8 @@ export async function applyAdminIntent(intent, { member, ledger } = {}) {
 
   if (action === "member_set_role") {
     const id = String(payload.id || "").trim();
-    const role = String(payload.role || "").trim();
+    const role = givenRole(payload.role);
+    if (!role) return { ok: false, error: "Choose Contributor, Editor or Viewer", status: 400 };
     const target = await findMemberById(id);
     if (!target) return { ok: false, error: "Member not found", status: 404 };
     if (target.role === "owner") {
@@ -589,15 +592,15 @@ export async function applyAdminIntent(intent, { member, ledger } = {}) {
     if (role === target.role) {
       return {
         ok: true,
-        summary: `${target.email} is already a ${role}`,
+        summary: `${target.email} is already ${ROLES[role].a}`,
         member: { id: target.id, email: target.email, role },
       };
     }
-    await sql(`update household_members set role = $2, updated_at = now() where household_id = $3 and id = $1`, [id, role, household()]);
-    await destroyAllSessionsForMember(id);
+    const done = await changeMemberRole(target, role);
+    if (!done.ok) return { ok: false, error: done.message, status: 409 };
     return {
       ok: true,
-      summary: `${target.email} is now a ${role}`,
+      summary: done.message,
       member: { id: target.id, email: target.email, role },
     };
   }
@@ -606,12 +609,14 @@ export async function applyAdminIntent(intent, { member, ledger } = {}) {
     const id = String(payload.id || "").trim();
     const target = await findMemberById(id);
     if (!target) return { ok: false, error: "Member not found", status: 404 };
-    await destroyAllSessionsForMember(id);
     const self = id === member.id;
+    // The device that confirmed the card stays signed in, and only when it is the person's own.
+    await destroyAllSessionsForMember(id, { keepSession: self ? keepSession : null });
     return {
       ok: true,
+      keptSession: self && Boolean(keepSession),
       summary: self
-        ? "Your other sessions were signed out."
+        ? "Your other devices were signed out."
         : `Signed out all sessions for ${target.email}.`,
     };
   }

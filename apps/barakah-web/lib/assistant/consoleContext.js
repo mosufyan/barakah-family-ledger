@@ -1,5 +1,5 @@
 /**
- * What the App owner's assistant knows: household facts and app totals, and the money totals
+ * What the Barakah admin's assistant knows: household facts and app totals, and the money totals
  * of households that have granted help right now. Nothing else.
  */
 import { appTotals, householdFacts } from "../consoleFacts.js";
@@ -32,7 +32,7 @@ export async function consoleFacts() {
     granted.push({ id: f.id, grant: grant.id });
     const years = await withHousehold(f.id, async () => yearTotals((await readLedgerRow()).payload));
     for (const y of years) {
-      lines.push(`  ${f.name} money in ${y.year} (shared until ${day(grant.until)}): income ${usd(y.income)}, expenses ${usd(y.expenses)}, investments ${usd(y.investments)}, left ${usd(y.left)}.`);
+      lines.push(`  ${f.name} money in ${y.year} (shared until ${grant.until ? day(grant.until) : "they turn it off"}): income ${usd(y.income)}, expenses ${usd(y.expenses)}, investments ${usd(y.investments)}, left ${usd(y.left)}.`);
     }
   }
   return { text: lines.join("\n"), names: names.filter(Boolean), granted };

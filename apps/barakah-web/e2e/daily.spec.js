@@ -151,10 +151,27 @@ signedIn("Daily exports as a PDF, pictures, Excel and CSV", async ({ page }) => 
     await page.locator(".d-body").getByRole("button", { name: /^Export/ }).click();
     await form.locator(".d-option", { hasText: kind }).first().click();
   };
+  // The page may not read its own pictures back, so each is kept as it is made.
+  await page.evaluate(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => { if (blob.type === "image/svg+xml") void blob.text().then((text) => (window.lastDrawn = text)); return make(blob); };
+  });
   await open("PDF");
   await expect(form.getByAltText(/^The report for/)).toBeVisible();
+  // What goes in is chosen here. Wallets and net worth stay out until they are asked for.
+  const drawn = () => page.evaluate(() => window.lastDrawn);
+  for (const [part, on] of [["Rates and giving", true], ["Each country", true], ["Transactions", true], ["Wallets and balances", false], ["Net worth", false]]) await expect(form.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toBeChecked({ checked: on });
+  await expect.poll(drawn).toContain("Savings rate");
+  expect(await drawn()).not.toMatch(/Net worth|Moved to savings/);
+  await form.locator(".d-option", { hasText: /^\s*Net worth/ }).click();
+  await expect.poll(drawn).toContain("Net worth");
+  await form.locator(".d-option", { hasText: /^\s*Rates and giving/ }).click();
+  await expect.poll(drawn).not.toContain("Savings rate");
+  await form.locator(".d-option", { hasText: wallet }).click();
+  await expect.poll(drawn).toContain("1 wallet");
   await accessible(page, "dialog.daily-sheet");
   await expectNoSidewaysScroll(page);
+  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/export-${page.viewportSize().width}.png` });
   await form.getByRole("button", { name: "Cancel" }).click();
   // How each kind of file begins.
   for (const [kind, end, bytes] of [["Short photo", "png", "89504e47"], ["Full photo", "png", "89504e47"], ["Excel", "xlsx", "504b0304"], ["CSV", "csv", "efbbbf44"]]) {
@@ -206,4 +223,15 @@ signedIn("typing in a transaction is not scrambled when its receipts arrive late
   await expect(amount).toHaveValue("20");
   await form.locator('[type="submit"]').click();
   await expect(page.locator(".d-day .d-row", { hasText: note })).toContainText("20.00");
+});
+
+signedIn("the list shows what came in, went out and is left, with nothing covering the figures", async ({ page }) => {
+  await openDaily(page);
+  await list(page);
+  const figures = page.locator(".d-hero .d-strip strong");
+  await expect(figures).toHaveCount(3);
+  for (const one of await figures.all()) {
+    await expect(one).toHaveText(/\d/);
+    await expect(one).toBeInViewport({ ratio: 1 });
+  }
 });

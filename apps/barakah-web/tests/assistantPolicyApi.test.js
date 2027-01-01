@@ -26,7 +26,7 @@ describe("owner assistant policy API", () => {
     expect(route).toMatch(/household_settings/);
   });
 
-  it("only the App owner can test the chat services, a few times, without sending family data", () => {
+  it("only the Barakah admin can test the chat services, a few times, without sending family data", () => {
     const route = readFileSync(join(root, "api/console/assistant.js"), "utf8");
     expect(route).toMatch(/requireAppOwner\(request\)/);
     expect(route).toMatch(/rejectCrossOrigin/);

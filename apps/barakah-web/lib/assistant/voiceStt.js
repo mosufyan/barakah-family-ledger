@@ -41,7 +41,7 @@ export async function transcribeAudioWithGrok(audio, options = {}) {
   const started = Date.now();
   const apiKey = resolveGrokApiKey(options.apiKey);
   if (!apiKey) {
-    return { ok: false, latencyMs: Date.now() - started, error: "This isn't available yet. Ask the App owner." };
+    return { ok: false, latencyMs: Date.now() - started, error: "This isn't available yet. Ask the Barakah admin." };
   }
   if (!audio?.length) {
     return { ok: false, latencyMs: Date.now() - started, error: "Empty audio payload." };

@@ -41,11 +41,11 @@ const NO_RULE = {
   household_members: "read by email to sign in; an email is one person in the whole app",
   households: "the list of households itself",
   push_subscriptions: "one browser has one row, and the next member to sign in on it takes it over",
-  app_owners: "the App owner, outside every household",
-  app_owner_sessions: "the App owner, outside every household",
-  app_console_log: "the App owner, outside every household",
-  console_devices: "the App owner's remembered devices, outside every household",
-  app_starts: "the App owner's start links, before a household exists",
+  app_owners: "the Barakah admin, outside every household",
+  app_owner_sessions: "the Barakah admin, outside every household",
+  app_console_log: "the Barakah admin, outside every household",
+  console_devices: "the Barakah admin's remembered devices, outside every household",
+  app_starts: "the Barakah admin's start links, before a household exists",
   app_settings: "one setting for the whole app",
   rate_limit_buckets: "counters keyed by a hash, used before sign-in",
   form_challenges: "one-time form tokens, used before sign-in",
@@ -105,7 +105,7 @@ describe("every table", () => {
        from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 1`
     ));
     const before = ["household_ledger", "daily_books", "daily_receipts", "assistant_audit", "assistant_live_messages", "assistant_drafts",
-      "household_settings", "household_grants", "assistant_live_sessions", "ownership_handovers", "data_recovery"];
+      "household_settings", "household_grants", "grant_requests", "assistant_live_sessions", "ownership_handovers", "data_recovery"];
     const ruled = [...before, ...Object.keys(STRICT), ...Object.keys(SIGNED_IN)].sort();
     expect(tables.filter((t) => t.ruled).map((t) => t.name)).toEqual(ruled);
     expect(tables.filter((t) => !t.ruled).map((t) => t.name)).toEqual(Object.keys(NO_RULE).sort());

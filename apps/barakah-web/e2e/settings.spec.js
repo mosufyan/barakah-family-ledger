@@ -52,10 +52,10 @@ signedIn("only the owner gets the console; others see their own pages", async ({
   await openPlace(page, "settings/people");
   for (const action of ["invite", "remove-member", "set-role"]) await expect(page.locator(`[data-action="${action}"]`)).toHaveCount(0);
   await openPlace(page, "settings/profile");
-  await expect(page.getByText("You can see and export everything", { exact: false })).toBeVisible();
+  await expect(page.getByText("isn't counted in Family", { exact: false })).toBeVisible();
 });
 
-signedIn("the owner chooses only family options; features, limits and languages are the App owner's", async ({ page }) => {
+signedIn("the owner chooses only family options; features, limits and languages are the Barakah admin's", async ({ page }) => {
   const saved = [];
   await page.route("**/api/owner/assistant/policy", async (route) => {
     const res = route.request().method() === "PUT" ? null : await route.fetch();
@@ -66,12 +66,12 @@ signedIn("the owner chooses only family options; features, limits and languages 
   });
   await openApp(page);
   await openPlace(page, "owner/assistant/features");
-  // The App owner's settings are never offered to a household.
+  // The Barakah admin's settings are never offered to a household.
   await expect(page.getByRole("button", { name: "Test connections" })).toHaveCount(0);
   for (const key of ["enableAssistant", "enableChatLlm", "enableVoicePtt", "enableVoiceS2s"]) await expect(page.locator(`[data-assistant-toggle="${key}"]`)).toHaveCount(0);
   await expect(page.locator("[data-assistant-site-controls] [data-assistant-quota]")).toHaveCount(0);
   await expect(page.locator("[data-assistant-site-controls] [data-assistant-locale]")).toHaveCount(0);
-  await expect(page.getByText("The App owner decides", { exact: false })).toBeVisible();
+  await expect(page.getByText("The Barakah admin decides", { exact: false })).toBeVisible();
   const suggestions = page.locator('[data-assistant-toggle="chatShowSuggestions"]');
   await suggestions.setChecked(!(await suggestions.isChecked()));
   await page.locator('[data-action="assistant-policy-save"]').click();

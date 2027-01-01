@@ -1,5 +1,5 @@
 /** Which book each question is answered from, and that no role reaches another person's Daily. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { LEDGER } from "../e2e/household.js";
 import { answerAssistantQuestion } from "../lib/assistant/ask.js";
@@ -37,6 +37,9 @@ function madeUp() {
 }
 
 const today = "2026-12-29";
+// A day is only taken from the page when it is near the server's own, so the server stands on the same day.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T18:00:00Z`) }); });
+afterAll(() => { vi.useRealTimers(); });
 const people = {};
 let ledger;
 beforeEach(async () => {
@@ -203,4 +206,11 @@ describe("adding to Family by name, and a Daily not started", () => {
       expect(made.draft.intent).toMatchObject({ action: "txn_add", payload: { label: "Gym", amount: 48 } });
     });
   });
+});
+
+it("says a wallet is not there, and never gives Family's figure for it", async () => {
+  for (const said of ["what is the balance of Hidden Falcon", "what is the balance of my travel card?"]) {
+    const daily = await handleDailyRequest({ ...given("owner"), message: said });
+    expect(JSON.stringify(daily), said).toMatch(/no wallet called/);
+  }
 });

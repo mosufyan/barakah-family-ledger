@@ -6,12 +6,13 @@ import { error, json, rateLimited } from "../lib/http.js";
 import { columns, withDetails } from "../lib/personal.js";
 import { takeToken } from "../lib/rateLimit.js";
 import { applyCookies } from "../lib/responseHeaders.js";
+import { editsFamily, ROLE_IDS } from "../src/roles.js";
 
 /** Sign-ins, security and sharing, as the signed-in person's role allows. Reading only. */
 async function getHandler(request) {
   let rlCookie = "";
   try {
-    const auth = await requireMember(request, { roles: ["owner", "editor", "viewer"] });
+    const auth = await requireMember(request, { roles: ROLE_IDS });
     if (auth.error) return error(auth.error.status, auth.error.message);
     const me = auth.member;
 
@@ -33,7 +34,7 @@ async function getHandler(request) {
       sql(`select member_id, created_at from household_sessions
            where member_id in (select id from household_members where household_id = $1) and created_at > ${since} ${own} order by created_at desc limit 200`, args),
       sql(`select kind, member_id, subject_hash, created_at from security_events where household_id = $1 and created_at > ${since} order by created_at desc limit 400`, [home]),
-      me.role === "viewer"
+      !editsFamily(me.role)
         ? []
         : sql(`select role, invited_by, created_at, revoked_at, ${columns("invite")} from household_invites where household_id = $1 and created_at > ${since} order by created_at desc limit 100`, [home])
           .then((rows) => rows.map((row) => withDetails("invite", row))),

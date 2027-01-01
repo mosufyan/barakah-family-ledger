@@ -46,7 +46,7 @@ async function postHandler(request) {
     // Require Turnstile before rate-limit / email work so bots cannot burn
     // Resend quota or reset tokens without a human check.
     if (turnstileRequired() && !turnstileConfigured()) {
-      return error(503, "This isn't available yet. Ask the App owner.");
+      return error(503, "This isn't available yet. Ask the Barakah admin.");
     }
     if (turnstileConfigured()) {
       const bot = await verifyTurnstileToken(body.turnstileToken, {
@@ -82,7 +82,7 @@ async function postHandler(request) {
 
     if (!emailConfigured()) {
       return applyCookies(
-        error(503, "This isn't available yet. Ask the App owner."),
+        error(503, "This isn't available yet. Ask the Barakah admin."),
         rlCookie
       );
     }

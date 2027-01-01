@@ -1,4 +1,5 @@
 /** Fields about people, data, categories and the exchange rate → a draft intent. */
+import { CLEAR_FAMILY } from "./permissions.js";
 import { CUSTOM_CATEGORY_BUCKETS, builtinCategoriesForKind } from "../../src/categories.js";
 import { normalizeState } from "../../src/model.js";
 import { household, sql } from "../db.js";
@@ -7,6 +8,7 @@ import { canConfirmAdminIntent } from "./adminTools.js";
 import { meantYearId } from "./ledgerTools.js";
 import { canConfirmWriteIntent } from "./ledgerWrite.js";
 import { tokens } from "./writeParse.js";
+import { GIVEN_ROLES, givenRole, ROLES } from "../../src/roles.js";
 
 const ADMIN = {
   backup: ["backup_download", "download a backup"],
@@ -68,12 +70,12 @@ async function pendingRequests() {
  */
 export async function intentFromOwnerFields(fields, { ledger, caps, member, members = [] }) {
   if (fields.action === "blocked") {
-    return no("For safety, resetting, restoring or deleting everything can't be done through the assistant. Please use Settings.");
+    return no("For safety, resetting, restoring or deleting everything can't be done through the assistant. " + CLEAR_FAMILY);
   }
   const admin = Boolean(ADMIN[fields.action]);
   const [action, what] = ADMIN[fields.action] || LEDGER[fields.action];
   if (admin ? !canConfirmAdminIntent(caps, action) : !canConfirmWriteIntent(caps, action)) {
-    return no(admin ? `Only the Owner can ${what}.` : `Your account can't ${what} through the assistant. The Owner can allow it in **For the owner › Assistant access**.`);
+    return no(admin ? `Only the Owner can ${what}.` : `Your account can't ${what} through the assistant. The Owner can allow it in **Manage household › Assistant access**.`);
   }
   const done = (payload, extra = {}) => ({ ok: true, admin, intent: { action, ...extra, payload } });
 
@@ -124,9 +126,9 @@ export async function intentFromOwnerFields(fields, { ledger, caps, member, memb
     }
     case "invite": {
       if (!fields.email) return ask(`What is ${fields.person ? `${fields.person}'s` : "their"} email address?`);
-      if (fields.role === "owner") return no("I can invite someone as a Viewer or an Editor, not as an Owner.");
+      if (fields.role === "owner") return no("I can invite someone as a Contributor, an Editor or a Viewer, not as the Household owner.");
       if (matchPeople(members, fields).length) return no(`${fields.email} is already a household member.`);
-      return done({ email: fields.email, name: fields.person, role: fields.role || "viewer" });
+      return done({ email: fields.email, name: fields.person, role: fields.role || GIVEN_ROLES[0] });
     }
     case "approve_request":
     case "deny_request": {
@@ -138,7 +140,7 @@ export async function intentFromOwnerFields(fields, { ledger, caps, member, memb
       if (!pick.ok) return pick;
       return done(
         fields.action === "approve_request"
-          ? { id: pick.person.id, role: fields.role === "editor" ? "editor" : "viewer" }
+          ? { id: pick.person.id, role: givenRole(fields.role) || GIVEN_ROLES[0] }
           : { id: pick.person.id }
       );
     }
@@ -152,9 +154,9 @@ export async function intentFromOwnerFields(fields, { ledger, caps, member, memb
       const { person } = pick;
       if (person.role === "owner" && fields.action !== "sign_out_member") return no(`${nameOf(person)} is an Owner, so that can't be changed here.`);
       if (fields.action !== "set_role") return done({ id: person.id });
-      if (!fields.role) return ask(`Should ${nameOf(person)} be a Viewer or an Editor?`);
-      if (fields.role === "owner") return no("A member can be a Viewer or an Editor, not an Owner.");
-      if (person.role === fields.role) return no(`${nameOf(person)} is already ${fields.role === "editor" ? "an Editor" : "a Viewer"}.`);
+      if (!fields.role) return ask(`Should ${nameOf(person)} be a Contributor, an Editor or a Viewer?`);
+      if (fields.role === "owner") return no("A member can be a Contributor, an Editor or a Viewer, not the Household owner.");
+      if (person.role === fields.role) return no(`${nameOf(person)} is already ${ROLES[fields.role].a}.`);
       return done({ id: person.id, role: fields.role });
     }
   }

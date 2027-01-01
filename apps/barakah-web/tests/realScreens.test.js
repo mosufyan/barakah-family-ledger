@@ -50,7 +50,7 @@ describe("Try it on the iPhone", () => {
 
   it("goes to the top of More from a page inside it, and waits for the Guide to close", () => {
     expect(swift("LedgerStore")).toMatch(/place == "more" \{[\s\S]{0,200}moreHome \+= 1/);
-    expect(swift("MoreView")).toContain(".onChange(of: store.moreHome) { path = [] }");
+    expect(swift("MoreView")).toMatch(/\.onChange\(of: store\.moreHome\) \{ path = NavigationPath\(\) \}/);
     expect(swift("GuidesView")).toContain(".onDisappear { if let after { store.tryOut(after) } }");
   });
 });

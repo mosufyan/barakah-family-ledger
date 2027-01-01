@@ -12,7 +12,8 @@ struct YearRates: View {
         guard store.revision > 0, !store.year.isEmpty else { return nil }
         return try? store.core.total(store.year)
     }
-    private var canEdit: Bool { store.member?.canEdit == true }
+    /// Only the household owner sets, freezes or frees a year's rates. The server holds to it too.
+    private var canEdit: Bool { store.member?.isOwner == true }
 
     var body: some View {
         SwiftUI.Group {
@@ -104,8 +105,14 @@ struct YearRates: View {
     }
 
     private func note(_ data: LedgerCore.Total) -> String {
+        if !canEdit { return data.live && !data.frozen ? "Follows today's rate until the household owner freezes it. Every total in \(store.year) uses it." : "\(store.year) keeps this rate in Family, Daily and Zakat. Only the household owner can change it." }
         if data.frozen { return "Frozen for \(store.year), so nothing changes it by accident." }
-        if !data.live { return "\(store.year) keeps its rate from 15 November." }
+        if !data.live { 
+            // Its rates may come from any day, so no day is named. The website says the same.
+            let several = data.rates.count > 1
+            return "\(store.year) is over, so \(several ? "its rates stay as they are. You can still type others." : "its rate stays as it is. You can still type another.")"
+                + (data.rates.contains { !$0.typed } ? " One nobody has set is only close." : "")
+        }
         return "Follows today's rate until you freeze it or type your own. Every total in \(store.year) uses it."
     }
 

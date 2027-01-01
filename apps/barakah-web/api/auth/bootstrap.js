@@ -20,14 +20,24 @@ import { seal } from "../../lib/personal.js";
 import {
   LEDGER_MAX_BYTES,
   ledgerPayloadBytes,
+  tooManyCountries,
+  tooManyLines,
   prepareLedgerForCloud,
 } from "../../lib/ledgerCloud.js";
+import { LIMITS } from "../../src/limits.js";
 import { logEvent } from "../../lib/observability.js";
 import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
 import { validateName, validatePassword } from "../../lib/validate.js";
 import { sealed } from "../../lib/vault.js";
 import { wrapApi } from "../../lib/apiRoute.js";
+
+/** The most this route is sent. The router takes little from everyone else, as it reads before the sign-in is checked. */
+export const BODY_MAX_BYTES = JSON_BODY_MAX_LEDGER_BYTES;
+/** Once somebody lives here this route is closed, so nothing large is read for it. */
+export const BEFORE_LARGE_BODY = wrapApi(async () => (await countMembers()) > 0
+  ? error(409, "Household already has an owner. Use an invite link to join.")
+  : json({ ok: true }), { route: "/api/auth/bootstrap" });
 
 /**
  * Require proof of ownership before creating the sole household owner.
@@ -41,7 +51,7 @@ async function assertBootstrapAuthorized(_request, { token, signupEmail }) {
     return {
       error: error(
         503,
-        "This isn't available yet. Ask the App owner."
+        "This isn't available yet. Ask the Barakah admin."
       ),
     };
   }
@@ -98,7 +108,7 @@ async function postHandler(request) {
       );
     }
 
-    const body = await readJson(request, { maxBytes: JSON_BODY_MAX_LEDGER_BYTES });
+    const body = await readJson(request, { maxBytes: BODY_MAX_BYTES });
     if (!body) return applyCookies(error(400, "Something went wrong sending that. Try again."), rlCookie);
 
     // Validate a setup token without creating the owner (token stays out of query strings).
@@ -154,6 +164,13 @@ async function postHandler(request) {
     // Do not embed real household finances in the app — import via Settings backup.
     let seedLedger = null;
     if (body.ledger && typeof body.ledger === "object") {
+      // Refused, never cut short: a backup must arrive whole or not at all.
+      if (tooManyLines(body.ledger)) {
+        return applyCookies(error(413, "One list in that backup has more lines than a year can hold. Remove old lines first, or start with an empty household."), rlCookie);
+      }
+      if (tooManyCountries({}, body.ledger)) {
+        return applyCookies(error(413, `That backup has more countries than a household can have, which is ${LIMITS.countries}.`), rlCookie);
+      }
       seedLedger = prepareLedgerForCloud(body.ledger);
       const bytes = ledgerPayloadBytes(seedLedger);
       if (bytes > LEDGER_MAX_BYTES) {
@@ -169,7 +186,7 @@ async function postHandler(request) {
 
     const id = newId();
     const email = authz.email;
-    // The very first owner starts the founding household. Later households start from the App owner's links.
+    // The very first owner starts the founding household. Later households start from the Barakah admin's links.
     adoptHousehold(FOUNDING);
     try {
       const seedPayload = seedLedger ? await sealed("ledger", seedLedger) : null;

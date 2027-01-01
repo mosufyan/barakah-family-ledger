@@ -285,6 +285,8 @@ struct AnswerView: View {
                                     Text(row.label).fontWeight(total ? .semibold : .regular)
                                     Gap(least: 10)
                                     Text(Self.styled(row.value)).fontWeight(.semibold).monospacedDigit().multilineTextAlignment(.trailing)
+                                        // A figure shrinks rather than breaks. Longer words may wrap.
+                                        .lineLimit(row.value.count < 20 ? 1 : nil).minimumScaleFactor(0.5)
                                 }
                             }
                             .font(.subheadline)

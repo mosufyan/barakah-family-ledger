@@ -76,12 +76,12 @@ struct ConsoleOverviewPage: View {
         .task { await load() }
     }
 
-    /// Owners, editors and viewers as parts of one bar, each named with its number.
+    /// Owners, editors, contributors and viewers as parts of one bar, each named with its number.
     private struct PeopleBar: View {
         let people: ConsoleMetrics.People
 
         var body: some View {
-            let parts = [("Owners", people.owners, "#2F8F83"), ("Editors", people.editors, "#4A7FB5"), ("Viewers", people.viewers, "#C27A2C")]
+            let parts = [("Owners", people.owners, "#2F8F83"), ("Editors", people.editors, "#4A7FB5"), ("Contributors", people.contributors ?? 0, "#7A5BB5"), ("Viewers", people.viewers, "#C27A2C")]
             VStack(alignment: .leading, spacing: 10) {
                 if people.total > 0 {
                     GeometryReader { box in

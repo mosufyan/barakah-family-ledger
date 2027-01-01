@@ -91,16 +91,16 @@ near(DailySums(book, rate: 0, today: now).worth(of: .savings), 8900, "no rate do
 
 // Overview
 let december = sums.entries(in: calendarMonth)
-same(sums.totals(december), .init(income: 3000, expenses: 1920), "transfers are neither income nor expense")
+same(sums.totals(december), .init(income: 3000, expenses: 1850), "transfers are neither income nor expense, and the 31st has not come")
 let slices = sums.slices(december, .expense)
 same(slices.map(\.name), ["Housing", "Lifestyle", "Food and drinks"], "biggest group first")
-near(slices[0].amount, 1270, "group total")
-same(slices[0].parts.map(\.id), ["rent", "electricity"], "categories inside")
+near(slices[0].amount, 1200, "group total")
+same(slices[0].parts.map(\.id), ["rent"], "categories inside")
 same(sums.slices(december, .income).map(\.amount), [3000], "income slices")
 same(sums.slices(december, .savings).count, 0, "Saved is a summary, not slices")
 let line = sums.running(calendarMonth)
 same(line.count, 31, "a point a day")
-near(line[1], 1200, "after rent"); near(line[30], 1920, "by the end")
+near(line[1], 1200, "after rent"); near(line[30], 1850, "by the end")
 same(sums.usual(calendarMonth, [calendarMonth.moved(-1)]), [], "no average before the first month")
 entry("nov", .expense, 90, "2026-11-10", "groceries"); entry("oct", .expense, 30, "2026-10-31", "groceries")
 sums = DailySums(book, rate: 85, today: now)
@@ -113,17 +113,17 @@ book.budget.savings = true; book.budget.debt = true
 sums = DailySums(book, rate: 85, today: now)
 var plan = sums.progress(calendarMonth)
 near(plan.income, 3000, "income"); near(plan.savings, 400, "savings go to both savings wallets"); near(plan.debt, 200, "debt payment")
-near(plan.other, 1420, "without a plan everything is other, except what is left out")
-near(plan.left, 3000 - 400 - 200 - 1420, "left"); same(plan.daysLeft, 12, "today counts")
-near(plan.perDay, 980 / 12, "per day"); near(plan.projection, plan.left, "no plan, same result")
+near(plan.other, 1350, "without a plan everything is other, except what is left out")
+near(plan.left, 3000 - 400 - 200 - 1350, "left"); same(plan.daysLeft, 12, "today counts")
+near(plan.perDay, 1050 / 12, "per day"); near(plan.projection, plan.left, "no plan, same result")
 book.budget.sections = [
     .init(id: "f", name: "Bills", fixed: true, lines: [.init(category: "rent", amount: 1200), .init(category: "internet", amount: 60)]),
     .init(id: "v", name: "Living", lines: [.init(category: "groceries", amount: 400)]),
 ]
 plan = DailySums(book, rate: 85, today: now).progress(calendarMonth)
-near(plan.planned, 1660, "planned"); near(plan.fixed, 1200, "fixed"); near(plan.variable, 150, "variable"); near(plan.other, 70, "other")
-near(plan.stillToPay, 60, "internet is not paid yet"); near(plan.left, 920, "left after bills to come")
-near(plan.projection, 920 - 250, "if all the food money is used")
+near(plan.planned, 1660, "planned"); near(plan.fixed, 1200, "fixed"); near(plan.variable, 150, "variable"); near(plan.other, 0, "the 31st has not come")
+near(plan.stillToPay, 60, "internet is not paid yet"); near(plan.left, 990, "left after bills to come")
+near(plan.projection, 990 - 250, "if all the food money is used")
 same(plan.sections[1].lines[0].left, 250, "left in a category")
 book.budget.other = false; book.budget.savings = false; book.budget.debt = false
 plan = DailySums(book, rate: 85, today: now).progress(calendarMonth)
@@ -136,11 +136,11 @@ same(book.budget.insights, [.projection, .daily, .breakdown], "every insight onc
 // Removing a wallet leaves the others as they were
 let before = DailySums(book, rate: 85, today: now).balances()
 var smaller = book
-smaller.remove(wallet: "pot"); smaller.remove(wallet: "pot")
+for _ in 1...2 { smaller.remove(wallet: "pot", today: now, rates: Rates(rupees: 85)) }
 let after = DailySums(smaller, rate: 85, today: now).balances()
 near(after["bank"]!, before["bank"]!, "bank keeps its balance")
 check(after["pot"] == nil && !smaller.entries.contains { $0.wallet == "pot" || $0.to == "pot" }, "nothing left of it")
-smaller.remove(wallet: "bank")
+smaller.remove(wallet: "bank", today: now, rates: Rates(rupees: 85))
 near(DailySums(smaller, rate: 85, today: now).balances()["loan"]!, -300, "loan keeps its balance")
 
 // Bills
@@ -222,6 +222,14 @@ do {
     let bank = try DailyImport("Date,Amount,Note\n2026-01-05,\"50,000.00 CR\",salary\n2026-01-06,\"1,200.00 DR\",power\n").into(.fresh())
     same(bank.book.entries.sorted { $0.date < $1.date }.map { "\($0.type) \($0.amount)" }, ["income 50000.0", "expense 1200.0"], "CR is money in and DR money out when there is no Type column")
     let only = try DailyImport("Date,Amount,Note\n2026-01-05,\"50,000.00 CR\",salary\n").into(.fresh())
+    // Money out and money in in columns of their own, whichever comes first (tests/bankColumns.test.js in the website).
+    for (heads, out, into) in [("Credit Amount,Debit Amount", ",20.50", "100.00,"), ("Paid out,Paid in", "20.50,0.00", ",100.00"), ("Withdrawal Amt.,Deposit Amt.", "-20.50,", "0,$100.00")] {
+        let sides = try DailyImport("Date,Description,\(heads),Balance\n2026-03-01,Pay,\(into),900.00\n2026-03-02,Shop,\(out),879.50\n").into(.fresh())
+        check(sides.book.entries.map { "\($0.type) \($0.amount) \($0.note)" } == ["income 100.0 Pay", "expense 20.5 Shop"] && sides.skipped.isEmpty, "a bank's \(heads) become one amount")
+    }
+    let both = try DailyImport("Date,Note,Debit,Credit\n2026-03-01,a,5,6\n2026-03-02,b,,\n2026-03-03,c,(4.00),\n").into(.fresh())
+    check(both.book.entries.map(\.amount) == [4] && both.skipped.count == 2, "a line with both sides, or neither, is left out and said")
+    check(try DailyImport("Date,Note,Credit Amount\n2026-03-01,a,5\n").columns[.amount] == nil && DailyImport("Date,Sum,Debit card,Credit card\n2026-03-01,-5,Visa Blue,\n").heads[2] == "Debit card", "one side alone, or a kind of card, is not taken for the amount")
     same(only.book.entries.map { "\($0.type)" }, ["income"], "a file of credits alone is income")
     let plain = try DailyImport("Date,Amount,Note\n2026-01-05,500/-,a\n2026-01-06,700,b\n").into(.fresh())
     same(plain.book.entries.map(\.amount).sorted(), [500, 700], "500/- is 500")
@@ -257,6 +265,37 @@ near(imported.balances()[made.book.wallets[1].id]!, 2910.50, "salary and transfe
 let again = reader.into(made.book)
 check(again.added == 0 && again.known == 6 && again.book == made.book, "a second import adds nothing")
 
+// Another app's groups and categories, the same file as the website's test.
+do {
+    let file = try DailyImport("""
+    Date,Type,Amount,Category,Head category,Wallet
+    2026-12-01,Expense,-9,Uber,Transportation,Bank
+    2026-12-01,Expense,-8,Meals,Food & drinks,Bank
+    2026-12-01,Expense,-7,Restaurant,Food & drinks,Bank
+    2026-12-01,Expense,-6,Hair cut,Miscellaneous,Bank
+    2026-12-01,Expense,-5,Parcels,Miscellaneous,Bank
+    2026-12-01,Income,4,Prize,Miscellaneous,Bank
+    2026-12-01,Expense,-3,Vet,Pets,Bank
+    """)
+    let start = DailyBook.fresh()
+    var book = file.into(start).book
+    func groupOf(_ name: String) -> String? { book.categories.first { $0.name == name }?.group }
+    same(book.groups.dropFirst(start.groups.count).map(\.name), ["Pets"], "only a group that is really new is made")
+    same([groupOf("Uber"), groupOf("Meals"), groupOf("Parcels"), groupOf("Prize")], ["transport", "food", "misc", "income"], "other names for the groups already here")
+    same(file.into(start).newCategories, ["Uber", "Meals", "Parcels", "Prize", "Vet"], "Restaurant and Hair cut are already here")
+    same(book.entries.map(\.category)[2...3].map { $0 }, ["restaurant", "haircut"], "filed under the ones already here")
+    same(book.categories.first { $0.name == "Uber" }?.icon, "car.fill", "an icon from its name")
+    let pets = book.groups.last!.color
+    check(pets != "#6B7FA8" && book.groups.filter { $0.color == pets }.count == 1, "a new group has a colour of its own")
+    let uber = book.categories.first { $0.name == "Uber" }!.id
+    for i in book.entries.indices where book.entries[i].category == uber { book.entries[i].category = "taxi" }
+    book.categories.removeAll { $0.id == uber }
+    check(file.into(book).book == book, "importing again after a tidy-up changes nothing")
+    let apart = try DailyImport("Date,Type,Amount,Category,Head category,Wallet\n2026-12-01,Income,4,Subscription,Income,Bank\n2026-12-01,Expense,-4,Gift,Lifestyle,Bank\n2026-12-01,Expense,-4,زكاة,Giving,Bank\n")
+    same(apart.into(.fresh()).newCategories, ["Subscription", "Gift", "زكاة"], "names that only look alike stay apart")
+    same([DailyIcons.lively("#7A868C"), DailyIcons.lively(nil), DailyIcons.lively("#DDA033")], ["#6B7FA8", "#6B7FA8", "#DDA033"], "no grey slices")
+}
+
 reader = try DailyImport("Date;Amount;Category;Account\n01/02/2026;-12,50;Groceries;Bank\n03/02/2026;100,00;Salary;Bank\n")
 check(reader.dayUnsure, "asks which comes first")
 reader.dayFirst = true
@@ -268,7 +307,7 @@ do {
     // Junk amounts are left out, never guessed; the same file as the website's test.
     let junk = try DailyImport("Date,Amount,Note\n2026-01-05,1e12,a\n2026-01-06,1.2.3,b\n2026-01-07,9999999999999,c\n2026-01-08,,d\n2026-01-09,-7.25,e\n2026-01-10,1000000000000,f\n").into(.fresh())
     same(junk.skipped.map(\.row), [2, 3, 4, 5], "junk amounts are left out")
-    same(Set(junk.skipped.map(\.reason)), ["No amount"], "and said to have no amount")
+    same(Set(junk.skipped.map(\.reason)), Set(["Amount is empty. Write a plain number, like 42.50."] + ["1e12", "1.2.3", "9999999999999"].map { "Amount: \"\($0)\" is not an amount. Write a plain number, like 42.50." }), "and each says why")
     same(junk.added, 2, "the two real amounts are added")
     // A note too long to keep is counted, so the preview can say so.
     let long = String(repeating: "n", count: 230)
@@ -401,6 +440,129 @@ do {
     same(sums.csv(Period(start: day("2026-01-01"), end: day("2026-12-31")), keep: { $0.type == .expense }).components(separatedBy: "\r\n").count, 3, "only the kinds chosen")
 }
 
+// Every file Barakah exports from Daily comes back with nothing lost or changed. The made-up files are the
+// website's own (tests/fixtures), so both apps are held to the same words, figures and columns.
+do {
+    let folder = URL(fileURLWithPath: "../barakah-web/tests/fixtures", isDirectory: true)
+    func fixture(_ name: String) throws -> Data { try Data(contentsOf: folder.appendingPathComponent(name)) }
+    var mine = try JSONDecoder().decode(DailyBook.self, from: fixture("daily-book.json"))
+    // With any category that books have come to start with since it was written down.
+    mine.categories += DailyBook.fresh().categories.filter { mine.category($0.id) == nil }
+    let shared = String(decoding: try fixture("daily-export.csv"), as: UTF8.self)
+    let now = day("2026-12-21"), year = Period(start: day("2026-01-05"), end: day("2026-12-31"))
+    var rates = Rates(["INR": 85, "KWD": 0.3, "JPY": 150])
+    func bring(_ text: String, _ book: DailyBook = .fresh(), replace: Bool = false) throws -> DailyImport.Result {
+        var file = try DailyImport(text)
+        (file.name, file.replace) = ("made-up.csv", replace)
+        return file.into(book, today: now, rates: rates)
+    }
+    func write(_ book: DailyBook, _ period: Period) -> String { DailySums(book, rates: rates, today: now).csv(period, wallets: book.wallets) }
+    func balances(_ book: DailyBook) -> [Double] { let all = DailySums(book, rates: rates, today: now).balances(); return book.wallets.map { ((all[$0.id] ?? 0) * 1000).rounded() / 1000 } }
+    /// A book without its ids: what a person would see. The second of two wallets with one name is numbered.
+    func seen(_ book: DailyBook) -> [String] {
+        func wallet(_ id: String?) -> String { id == "us3" ? "Cash (2) USD" : book.wallet(id).map { "\($0.name) \($0.currency.rawValue)" } ?? "" }
+        func category(_ id: String) -> String { "\(book.category(id)?.name ?? "") in \(book.group(of: id)?.name ?? "")" }
+        return book.wallets.map { w in var w = w; let name = wallet(w.id); w.id = ""; w.name = name; return "\(w)" }
+            + book.groups.map { "\($0.name) \($0.type) \($0.color)" }.sorted() + book.categories.map { "\(category($0.id)) \($0.icon) \($0.removed == true)" }.sorted()
+            + book.entries.map { "\($0.date) \($0.type) \($0.amount) \(wallet($0.wallet)) \(wallet($0.to)) \($0.toAmount ?? 0) \(category($0.category)) \($0.note.debugDescription) \($0.off == true) \($0.now == true)" }
+    }
+    check("\u{FEFF}" + write(mine, year) == shared, "the iPhone writes the same file as the website, letter for letter")
+    let back = try bring(shared)
+    same([back.added, back.known, back.skipped.count, back.shortened], [mine.entries.count, 0, 0, 0], "every transaction comes back")
+    same(seen(back.book), seen(mine), "wallets, looks, groups, hidden categories, notes and both amounts come back the same")
+    same(balances(back.book), balances(mine), "to the cent")
+    check("\u{FEFF}" + write(back.book, year) == shared, "and out once more it is the same file")
+    let twice = try bring(shared, back.book), home = try bring(shared, mine)
+    check(twice.added == 0 && twice.known == mine.entries.count && twice.setUp.isEmpty && twice.book == back.book, "a second import adds nothing")
+    check(home.added == 0 && home.known == mine.entries.count && home.book == mine, "nor does it in the book it came from")
+    let wide = Data([0xFF, 0xFE]) + shared.replacingOccurrences(of: "\u{FEFF}", with: "").data(using: .utf16LittleEndian)!
+    same(seen(try bring(DailyImport.text(wide)).book), seen(mine), "as Excel's Unicode text too")
+    same(try DailyImport.text(Data("Date,Amount\n2026-01-01,-5\n".utf16.flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] })), "Date,Amount\n2026-01-01,-5\n", "UTF-16 without its mark")
+    // Saved again by a spreadsheet that uses semicolons, comma decimals and its own dates.
+    func quote(_ text: String) -> String { text.unicodeScalars.contains { ";\"\n\t".unicodeScalars.contains($0) } ? "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : text }
+    let euro = DailyImport.table(shared).enumerated().map { place, row in
+        row.enumerated().map { at, cell in
+            var cell = cell
+            if place > 0, at == 0, let on = Day(cell) { cell = String(format: "%02d.%02d.%04d", on.day, on.month, on.year) }
+            if place > 0, [2, 8, 19, 20].contains(at), cell.contains(".") { while cell.hasSuffix("0") { cell.removeLast() }; cell = (cell.hasSuffix(".") ? String(cell.dropLast()) : cell).replacingOccurrences(of: ".", with: ",") }
+            return quote(cell)
+        }.joined(separator: ";")
+    }.joined(separator: "\r\n")
+    same(seen(try bring(euro).book), seen(mine), "a spreadsheet's own copy comes back the same")
+    same(seen(try bring("sep=;\r\n" + euro).book), seen(mine), "with Excel's sep line")
+    let turned = DailyImport.table(shared).map { $0.reversed().map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ",") }.joined(separator: "\n")
+    same(seen(try bring(turned).book), seen(mine), "columns in another order")
+
+    // One month of a longer book.
+    var bank = DailyBook.fresh()
+    bank.wallets = [DailyBook.Wallet(id: "a", name: "Bank", opening: 1000)]
+    bank.entries = [.init(id: "x", amount: 900, wallet: "a", category: "groceries", date: day("2026-11-01")), .init(id: "y", amount: 10, wallet: "a", category: "groceries", date: day("2026-12-05"))]
+    let december = write(bank, Period(start: day("2026-12-01"), end: day("2026-12-31"))), all = write(bank, Period(start: day("2026-11-01"), end: day("2026-12-31")))
+    let month = try bring(december), longer = try bring(all, month.book)
+    same(balances(month.book), [90], "one month brings the balance there is")
+    same(balances(longer.book) + [longer.book.wallets[0].opening], [90, 1000], "and a longer file later still does")
+    same(balances(DailyImport.remove(longer.book.imports!.last!.id, from: longer.book).book), [90], "taking it out puts the start back")
+    let instead = try bring(all, month.book, replace: true)
+    same([instead.added, instead.removed], [1, 0], "in place of an earlier import"); same(balances(instead.book), [90], "with the right balance")
+    let saved = try JSONDecoder().decode(DailyBook.self, from: JSONEncoder().encode(longer.book))
+    check(saved == longer.book, "what an import made survives a save")
+
+    // Transfers and wallets of one name.
+    var two = DailyBook.fresh()
+    two.wallets = [.init(id: "u", name: "Cash"), .init(id: "r", name: "Cash", currency: .inr), .init(id: "b", name: "Bank")]
+    func lands(_ line: String) throws -> String { let e = try bring("Date,Type,Amount,Currency,Wallet,To wallet,To amount,To currency\n\(line)\n", two).book.entries[0]; return "\(e.wallet) \(e.to ?? "") \(e.toAmount ?? 0)" }
+    same(try lands("2026-12-01,Transfer,10,USD,Bank,Cash,850,INR"), "b r 850.0", "To currency tells two wallets apart")
+    same(try lands("2026-12-01,Transfer,10,USD,Bank,Cash,850,"), "b r 850.0", "so does what arrived")
+    same(try lands("2026-12-01,Transfer,10,USD,Bank,Cash,,"), "b u 0.0", "otherwise the same currency")
+    same(try lands("2026-12-01,Transfer,10,USD,Bank,Cash,,INR"), "b r 850.0", "100 dollars are never 100 rupees")
+    rates.months = ["2025-03": ["INR": 80]]
+    same(try lands("2025-03-01,Transfer,100,USD,Bank,Cash,,INR"), "b r 8000.0", "at the rate of its own month")
+    let kept = try bring("Date,Type,Amount,Currency,Wallet,Category,Category group,Wallet kind\n,Wallet,5,USD,Bank,,,savings\n2026-12-01,Expense,-2,USD,Bank,Bowling,Odd things,\n", two)
+    check(kept.book.wallets == two.wallets && kept.setUp.isEmpty, "a wallet already here is never changed")
+    var out = DailyImport.remove(kept.book.imports![0].id, from: kept.book).book
+    out.imports = two.imports
+    check(out == two, "taking an import out leaves the book as it was, groups too")
+
+    // Entries the file has, left out of its rows, are never taken out.
+    var had = two
+    had.entries = [.init(id: "iaaa-1", amount: 10, wallet: "b", category: "rent", note: "Rent", date: day("2026-12-01")), .init(id: "iccc-1", amount: 9, wallet: "b", category: "rent", note: "Old", date: day("2026-12-01"))]
+    var bread = try DailyImport("Date,Type,Amount,Currency,Wallet,Note\n2026-12-02,Expense,-3,USD,Bank,Bread\n")
+    bread.replace = true
+    same(bread.into(had, today: now, rates: rates, keep: ["iaaa-1"]).book.entries.map(\.note), ["Rent", "Bread"], "only what the file does not have goes")
+
+    for text in ["=1+1", "+ tip", "-tea", "@x", "'=x", "''-x", "＝wide", "\tx", "\r\nx"] { check(DailyImport.guarded(text) == "'" + text && DailyImport.unguarded("'" + text) == text, "\(text.debugDescription) is safe and comes back") }
+    for text in ["-5", "-5.25", "'quote", "tea", ""] { check(DailyImport.guarded(text) == text && DailyImport.unguarded(text) == text, "\(text.debugDescription) needs nothing") }
+    same([DailyImport.amount("12,500"), DailyImport.amount("12,500", decimal: ","), DailyImport.amount("1.234", decimal: ","), DailyImport.amount("1.234")], [12500, 12.5, 1234, 1.234], "decimals as the rest of the file writes them")
+    same(["46096", "46096.5", "15-Mar-26", "15-Mar-2026", "15 Mar 2026"].map { DailyImport.day($0, dayFirst: false) }, Array(repeating: day("2026-03-15"), count: 5), "Excel's own dates")
+    let kinds = try bring("Date,Type,Amount,Category\n2026-12-01,Expense,3,Cashback\n2026-12-01,Expense,4,Refund\n2026-12-01,Income,5,Other\n2026-12-01,Income,6,Refund\n").book
+    same(kinds.entries.map { kinds.group(of: $0.category)!.type }, [.expense, .expense, .income, .income], "an expense goes in an expense category")
+    same(["Business", "Cable TV", "Shared expenses", "Workout", "Rental car", "Bus", "Movies", "Haircuts", "Rent"].map(DailyImport.icon), ["briefcase.fill", "tv.fill", "tag.fill", "dumbbell.fill", "car.fill", "tram.fill", "popcorn.fill", "scissors", "house.fill"], "icons by whole words")
+    for (one, many) in [("Movie", "Movies"), ("Tax", "Taxes"), ("Bus", "Buses"), ("Utility", "Utilities")] { same(DailyImport.key(many), DailyImport.key(one), "\(many) is \(one)") }
+
+    let wrong = try bring("Date,Type,Amount,Currency,Wallet,To wallet,To amount\n31/31/2026,Expense,1,USD,A,,\n\n2026-01-01,Expense,1e5,USD,A,,\n2026-01-01,Expense,,USD,A,,\n2026-01-01,Expense,1,XYZ,A,,\n2026-01-01,Transfer,1,USD,A,,\n2026-01-01,Transfer,1,USD,A,B,abc\n,Wallet,1,USD,,,\n2026-01-01,Expense,1,USD,A,,\n").skipped
+    same(wrong.map(\.row), [2, 4, 5, 6, 7, 8, 9], "rows as a spreadsheet numbers them")
+    same(wrong.map(\.reason), [
+        "Date: \"31/31/2026\" is not a day Barakah can read. Write it like 2026-03-15.", "Amount: \"1e5\" is not an amount. Write a plain number, like 42.50.", "Amount is empty. Write a plain number, like 42.50.",
+        "Currency: \"XYZ\" is not one Barakah knows. Use three letters, like USD or INR.", "To wallet is empty, and no other row shows where this transfer arrived. Name the wallet it went to.",
+        "To amount: \"abc\" is not an amount. Write a plain number, like 42.50, or leave it empty.", "Wallet is empty. Give this wallet a name.",
+    ], "each says its column and how to fix it")
+    func problem(_ work: () throws -> Void) -> String { do { try work(); return "" } catch { return error.localizedDescription } }
+    check(problem { _ = try DailyImport.text(Data("%PDF-1.7".utf8)) }.contains("reading and printing only"), "a PDF is refused, and why")
+    check(problem { _ = try DailyImport.text(Data([0x89, 0x50, 0x4E, 0x47])) }.contains("photo"), "a photo too")
+    check(problem { _ = try DailyImport.text(Data([0xD0, 0xCF, 0x11, 0xE0])) }.contains("locked or very old Excel"), "a locked Excel file too")
+    check(problem { _ = try DailyImport("{\"ledger\":{},\"daily\":1}") }.contains("backup"), "a backup")
+    check(problem { _ = try DailyImport("\u{FEFF}# Summary\nMetric,Value\nIncome,5\n") }.contains("whole year"), "a year's CSV")
+    var most = two
+    most.entries = (0..<DailyImport.most.entries).map { .init(id: "e\($0)", amount: 1, wallet: "b", category: "rent", date: day("2026-01-01")) }
+    same(try bring("Date,Amount,Note\n2026-12-01,-1,one more\n", most).full, "Daily holds up to 20,000 transactions, and this would make 20,001. Export a shorter time, or take rows out of the file.", "more than Daily can hold")
+
+    let example = try bring(DailyImport.sample)
+    same([example.added, example.skipped.count, example.newCategories.count], [6, 0, 0], "the sample imports as it is"); same(balances(example.book).suffix(3), [3309.5, 750, 8300], "with the balances it says")
+    check(DailyImport.sample == String(decoding: try fixture("daily-sample.csv"), as: UTF8.self), "the same sample as the website's")
+    same(DailyImport.guide.map { [$0.name, $0.need, $0.words, $0.example, $0.icon, $0.color] }, try JSONDecoder().decode([[String]].self, from: fixture("daily-columns.json")), "every column explained in the website's words")
+    same(DailyImport.guide.map(\.name).sorted(), DailyImport.columnNames.sorted(), "and none left out")
+}
+
 // Each ended month at its own rate, balances at today's
 do {
     var book = DailyBook.fresh()
@@ -426,7 +588,7 @@ do {
     near(fixed.worth(), before.worth(), "or net worth")
 }
 
-// The App owner
+// The Barakah admin
 do {
     let base = URL(string: "https://example.test/")!
     func cookie(_ name: String) -> HTTPCookie { HTTPCookie(properties: [.name: name, .value: "v", .domain: "example.test", .path: "/"])! }
@@ -460,16 +622,20 @@ do {
     same(AppOwnerRules.consoleCodeReady("ab12c9f00e"), true, "with or without its dash")
     same(AppOwnerRules.consoleCodeReady("12345-67890"), true, "a recovery code of digits alone")
     _ = base
-    same(AppOwnerRules.paused(status: 423, message: "This household is paused. Ask the App owner."), "This household is paused. Ask the App owner.", "423 is a pause, with the server's words")
-    same(AppOwnerRules.paused(status: 423, message: nil), "This household is paused. Ask the App owner.", "a pause without words")
+    same(AppOwnerRules.paused(status: 423, message: "This household is paused. Ask the Barakah admin."), "This household is paused. Ask the Barakah admin.", "423 is a pause, with the server's words")
+    same(AppOwnerRules.paused(status: 423, message: nil), "This household is paused. Ask the Barakah admin.", "a pause without words")
     same(AppOwnerRules.paused(status: 401, message: "Sign in required"), nil, "401 is not a pause")
     same(AppOwnerRules.paused(status: 403, message: "x"), nil, "403 is not a pause")
     same(AppOwnerRules.pausedTitle("Your account is paused."), "Your account is paused", "one person paused")
-    same(AppOwnerRules.pausedTitle("This household is paused. Ask the App owner."), "This household is paused", "the household paused")
+    same(AppOwnerRules.pausedTitle("This household is paused. Ask the Barakah admin."), "This household is paused", "the household paused")
     let now = Date(timeIntervalSince1970: 1_000_000)
     same(AppOwnerRules.left(until: now.addingTimeInterval(899), now: now), "14:59", "time left in a console sign-in")
     same(AppOwnerRules.left(until: now.addingTimeInterval(-5), now: now), "0:00", "never below nothing")
-    same(AppOwnerRules.grantHours, [1, 24, 168], "an hour, a day or a week")
+    same(AppOwnerRules.lengths(edit: false).map(\.hours), [24, 1, 168, 720, 0], "looking: a day first, and until turned off last")
+    same(AppOwnerRules.lengths(edit: true).map(\.hours), [1, 24, 168], "changing: an hour first, and never without an end")
+    same(AppOwnerRules.canWords(daily: true, can: "edit"), "can look at and change your Daily", "what an access allows, in words")
+    same(AppOwnerRules.canWords(daily: false, can: "totals"), "can see your yearly totals", "an older access to totals")
+    same(AppOwnerRules.endWords(nil), "Until you turn it off.", "an access without an end")
     same(AppOwnerRules.bytes(13_517), "13.2 KB", "storage in words")
 }
 
@@ -672,7 +838,7 @@ do {
     same(link("zakat"), .page("zakat"), "the Zakat widget")
     same(link("activity"), .page("activity"), "Siri's Activity")
     same(link("page/security"), .page("security"), "a guide's page")
-    same(link("page/appOwner"), .page("appOwner"), "the App owner's guide")
+    same(link("page/appOwner"), .page("appOwner"), "the Barakah admin's guide")
     same(link("more"), .more, "More")
     same(link("open?url=https%3A%2F%2Fexample.com%2F%3Finvite%3Dabc"), .web(URL(string: "https://example.com/?invite=abc")), "an invite link from an email")
     same(link("nowhere"), .web(nil), "an unknown link opens nothing")
@@ -766,7 +932,7 @@ do {
 same([Money(rawValue: "INR")!.short(-496.5), Money.usd.short(497.5), Money.usd.short(2250), Money.usd.short(12_500), Money.usd.short(3), Money.usd.short(1.49)],
      ["-₹497", "$498", "$2.3K", "$13K", "$3", "$1"], "short amounts round halves up")
 
-// The App console's words, answers and checks
+// The Admin console's words, answers and checks
 do {
     func read<T: Decodable>(_ type: T.Type, _ text: String) -> T? { try? JSONDecoder().decode(type, from: Data(text.utf8)) }
     same(ConsoleRules.action("pause"), "Paused the household", "a logged action in words")
@@ -824,6 +990,133 @@ do {
     // The Assistant card.
     let use = read(ConsoleMetrics.Assistant.self, #"{"today":1,"last30":9,"liveTalksLast30":2,"byKind":[{"kind":"draft_confirmed","count":9},{"kind":"odd_kind","count":3}],"usedToday":[{"kind":"live","count":1},{"kind":"question","count":7}]}"#)!
     same(ConsoleRules.useFacts(use).map { "\($0.0): \($0.1)" }, ["Confirmed changes today: 1", "Confirmed changes this month: 9", "Odd kind this month: 3", "Chats with the owner this month: 2", "Questions asked today: 7"], "use in words, as on the website")
+}
+
+// One figure for one period on every page, with money that has passed, was added now for a later day, or waits for its day.
+do {
+    let today = day("2026-12-21"), month = Period(start: day("2026-12-01"), end: day("2026-12-31")), rates = Rates(rupees: 85)
+    var book = DailyBook.fresh()
+    book.wallets = [.init(id: "bank", name: "Bank", opening: 1000), .init(id: "vault", name: "Vault", kind: .savings)]
+    func add(_ id: String, _ type: DailyBook.EntryKind, _ amount: Double, _ date: String, wallet: String = "bank", to: String? = nil, now: Bool? = nil) {
+        book.entries.append(.init(id: id, type: type, amount: amount, wallet: wallet, to: to, category: type == .income ? "salary" : type == .transfer ? "transfer" : "groceries", note: id, date: day(date), now: now))
+    }
+    add("past pay", .income, 500, "2026-12-02"); add("pay now", .income, 50, "2026-12-30", now: true); add("later pay", .income, 9, "2026-12-30")
+    add("past food", .expense, 60, "2026-12-05"); add("now food", .expense, 40, "2026-12-28", now: true); add("later food", .expense, 7, "2026-12-29")
+    add("now move", .transfer, 20, "2026-12-27", to: "vault", now: true); add("later move", .transfer, 5, "2026-12-29", to: "vault")
+    book.budget.sections = [.init(id: "s", name: "Living", lines: [.init(category: "groceries", amount: 300)])]
+    var sums = DailySums(book, rates: rates, today: today)
+    let list = sums.entries(in: month), plan = sums.progress(month)
+    same(list.count, 8, "the list still shows what waits")
+    same(sums.totals(list), .init(income: 550, expenses: 100), "Spending and List")
+    near(sums.running(month)[20], 100, "Overview"); near(sums.running(month).last!, 100, "the end of Overview's line")
+    near(sums.year(2026, .expense).months.reduce(0, +), 100, "Year"); same(sums.slices(list, .expense).map(\.amount), [100], "categories")
+    same(sums.slices(list, .income).map(\.amount), [550], "income by category")
+    same([plan.income, plan.spent, plan.sections[0].lines[0].left, plan.left, plan.toSavings], [550, 100, 200, 450, 20], "Budget")
+    near(sums.balances()["bank"]!, 1430, "the wallet"); same(sums.sendLines(.expense, in: "US", year: 2026, month: 12).map(\.amount), [100], "what Family is sent")
+    same(sums.upcoming(days: 45).map(\.id), ["later food", "later move", "later pay"], "what waits is coming up")
+    same(book.entries.filter { !sums.hasCounted($0) }.count, 3, "three are marked as scheduled")
+    sums = DailySums(book, rates: rates, today: day("2026-12-31"))
+    same([sums.totals(list).expenses, sums.running(month).last!, sums.progress(month).spent, sums.year(2026, .expense).months.reduce(0, +)], [107, 107, 107, 107], "all of it on the last day")
+
+    // The same with several countries, together and one at a time.
+    book.wallets.append(.init(id: "india", name: "India", currency: .inr))
+    add("ip", .expense, 850, "2026-12-03", wallet: "india"); add("in", .expense, 1700, "2026-12-26", wallet: "india", now: true); add("il", .expense, 8500, "2026-12-27", wallet: "india")
+    for (country, amount) in [(nil, 130.0), ("IN", 2550), ("US", 100)] as [(String?, Double)] {
+        let sums = DailySums(book, rates: rates, today: today, country: country), list = sums.entries(in: month)
+        for figure in [sums.totals(list).expenses, sums.running(month)[20], sums.progress(month).spent, sums.year(2026, .expense).months.reduce(0, +), sums.slices(list, .expense)[0].amount] { near(figure, amount, "every page in \(country ?? "all")") }
+    }
+
+    // Added now for next month: in next month's pages, and nothing scheduled there.
+    var ahead = DailyBook.fresh()
+    ahead.wallets = [.init(id: "bank", name: "Bank", opening: 100)]
+    ahead.entries = [.init(id: "a", amount: 30, wallet: "bank", category: "groceries", date: day("2027-01-05"), now: true), .init(id: "b", amount: 4, wallet: "bank", category: "groceries", date: day("2027-01-06"))]
+    let next = DailySums(ahead, rates: rates, today: today), january = month.moved(1)
+    same([next.totals(next.entries(in: month)).expenses, next.totals(next.entries(in: january)).expenses, next.running(january).last!, next.progress(january).spent], [0, 30, 30, 30], "January")
+}
+
+// Deleting a wallet
+do {
+    let today = day("2026-12-21"), rates = Rates(rupees: 85)
+    func left(_ gone: String, _ kept: String, _ entry: DailyBook.Entry, _ other: DailyBook.Wallet) -> Double {
+        var book = DailyBook.fresh()
+        book.wallets = [.init(id: "bank", name: "Bank", opening: 1000), other]
+        book.entries = [entry]
+        book.remove(wallet: gone, today: today, rates: rates)
+        same(book.entries.count, 0, "its transfers go too")
+        return DailySums(book, rates: rates, today: today).balances()[kept]!
+    }
+    let vault = DailyBook.Wallet(id: "vault", name: "Vault", kind: .savings), india = DailyBook.Wallet(id: "india", name: "India", currency: .inr)
+    func move(_ amount: Double, _ to: String, _ date: String, arrived: Double? = nil, now: Bool? = nil) -> DailyBook.Entry { .init(id: "t", type: .transfer, amount: amount, wallet: "bank", to: to, toAmount: arrived, category: "transfer", date: day(date), now: now) }
+    near(left("vault", "bank", move(300, "vault", "2026-12-28"), vault), 1000, "a transfer that has not happened")
+    near(left("bank", "vault", move(300, "vault", "2026-12-28"), vault), 0, "nor on the other side")
+    near(left("vault", "bank", move(300, "vault", "2026-12-28", now: true), vault), 700, "one added now has happened")
+    near(left("bank", "india", move(100, "india", "2026-12-01"), india), 8500, "dollars arrive as rupees")
+    near(left("bank", "india", move(100, "india", "2026-12-01", arrived: 8300), india), 8300, "the amount that arrived")
+}
+
+// A wallet that becomes a debt: what the form shows, then what it saves. Nothing leaves the wallet as it is.
+for (was, kind, now, shows, saves) in [(.spending, .debt, 500, 500, -500), (.spending, .debt, -500, 500, nil), (.debt, .debt, -500, 500, nil), (.debt, .debt, 20, -20, nil), (.debt, .spending, -500, -500, nil), (.spending, .savings, 500, 500, nil), (.spending, .debt, 0, 0, nil)] as [(DailyBook.Kind, DailyBook.Kind, Double, Double, Double?)] {
+    same(kind.shown(now, was: was), shows, "\(was) to \(kind), \(now)")
+    same(kind.wanted(shows, now: now), saves, "\(was) to \(kind), \(now), saved")
+}
+same(DailyBook.Kind.debt.wanted(80, now: nil), -80, "a new debt")
+
+// The widget's figures are for one month, and say so once it is over.
+do {
+    let until = Period.month(holding: day("2026-12-21"), startDay: 1).over
+    same(until, day("2027-01-01").local, "a month is over at the next midnight")
+    var daily = Snapshot.Daily(title: "Left to spend", amount: "$5", detail: "", used: 0, until: until)
+    same(daily.isOver(until.addingTimeInterval(-1)), false, "the last second of the month"); same(daily.isOver(until), true, "the first of the next")
+    daily.until = nil
+    same(daily.isOver(until), false, "a file from an earlier version")
+}
+
+// The admin changing a line: each currency's own digits, and an amount left alone goes back as it was.
+do {
+    let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE")
+    for (amount, money, shown) in [(12.345, "KWD", "12.345"), (12.345, "BHD", "12.345"), (12.345, "OMR", "12.345"), (12.347, "USD", "12.35"), (1500, "JPY", "1500"), (40, "USD", "40"), (1234.5, "XXX", "1234.5")] {
+        same(ConsoleRules.shown(amount, money, us), shown, "\(amount) \(money)")
+        same(ConsoleRules.amount(shown, first: shown, kept: amount, us), amount, "\(money) left alone keeps every digit")
+    }
+    same(ConsoleRules.amount("12.346", first: "12.345", kept: 12.345, us), 12.346, "a changed amount is the new one")
+    same(ConsoleRules.shown(12.345, "KWD", german), "12,345", "a comma where the phone writes one")
+    same(ConsoleRules.amount("12,346", first: "12,345", kept: 12.345, german), 12.346, "and it is read back as one")
+    same(ConsoleRules.amount("", first: "", kept: 0, us), nil, "a new line needs an amount")
+    same(ConsoleRules.amount("-5", first: "5", kept: 5, us), nil, "never below nothing")
+}
+
+// The first day of a year, before anything is in it.
+do {
+    let new = day("2027-01-01")
+    same(new.newest(of: ["2026", "2024", "2025"]), "2026", "no 2027 yet: the newest one, not the one last opened")
+    same(new.newest(of: ["2027", "2026"]), "2027", "2027 once it is there")
+    same(new.newest(of: ["2028", "2026"]), "2026", "never one that has not begun")
+    same(new.newest(of: ["2028"]), nil, "nor the only one")
+    var old = DailyBook.fresh()
+    old.settings.currency = .usd
+    old.wallets = [.init(id: "in", name: "India", kind: .spending, icon: "creditcard.fill", color: "#3D7A9A", currency: .inr, opening: 0)]
+    old.entries = [DailyBook.Entry(id: "d", type: .expense, amount: 8800, wallet: "in", category: "groceries", date: day("2026-12-31")), DailyBook.Entry(id: "j", type: .expense, amount: 9000, wallet: "in", category: "groceries", date: new)]
+    var rates = Rates(["INR": 90]); rates.years = [2026: ["INR": 88]]; rates.months = ["2026-12": ["INR": 80]]
+    let sums = DailySums(old, rates: rates, today: new)
+    same(sums.years, [2027, 2026], "both years can be looked at")
+    same(sums.year(2026, .expense, only: nil).months[11], 100, "last year keeps the rate set for it")
+    same(sums.year(2027, .expense, only: nil).months[0], 100, "this year uses today's")
+    let january = Period.month(holding: new, startDay: 1)
+    same(january.start, new, "January begins")
+    same(sums.progress(january).spent, 100, "and counts only its own")
+    same(january.moved(-1), Period(start: day("2026-12-01"), end: day("2026-12-31")), "December is one step back")
+}
+
+// What the assistant's conversation leans on, kept and sent back as the website does
+do {
+    var thread = AssistantThread()
+    same(thread.sent, ["pendingWrite": "", "before": ""], "a new conversation leans on nothing")
+    thread.take(["output": "Which country?", "pendingWrite": "suggest a grocery budget"])
+    same(thread.sent, ["pendingWrite": "suggest a grocery budget", "before": ""], "a question of ours is kept for \u{201C}usa\u{201D}")
+    thread.take(["about": "how much did I spend this month?"])
+    same(thread.sent, ["pendingWrite": "", "before": "how much did I spend this month?"], "the next answer replaces it, for \u{201C}and last month?\u{201D}")
+    thread.take(["pendingWrite": NSNull(), "about": 5])
+    same(thread, AssistantThread(), "anything odd, or nothing, ends the matter")
 }
 
 print("\(passed) passed, \(failed) failed")

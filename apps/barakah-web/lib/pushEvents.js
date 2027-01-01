@@ -16,6 +16,21 @@ const short = (text, max = 60) => {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 };
 
+const SIZE = String.raw`(?:\s*(?:k|m|l|lakhs?|lacs?|crores?|thousand|hundred|million)(?![\p{L}]))`;
+const COIN = String.raw`(?:\p{Sc}|(?:rs|inr|usd|eur|gbp|aed|sar|cad|aud)(?![\p{L}])\.?)`;
+const AMOUNTS = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${COIN}\s*\p{Nd}[\p{Nd}.,']*${SIZE}?`, "giu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}.,])\p{Nd}[\p{Nd}.,']*${SIZE}?\s*(?:${COIN}|(?:dollars?|rupees?|euros?|pounds?|bucks|dirhams?|riyals?)(?![\p{L}]))`, "giu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}.,])\p{Nd}[\p{Nd}.,']*${SIZE}`, "giu"),
+  // Any other long number may be an amount too. "401k" and "7-Eleven" are names.
+  /(?<![\p{L}\p{N}-])\p{Nd}{1,3}(?:[.,']\p{Nd}{2,3})+(?![\p{L}\p{N}])|(?<![\p{L}\p{N}-])\p{Nd}{3,}(?![\p{L}\p{N}])/gu,
+];
+/** A name people typed, without any amount in it: an alert shows on a locked phone. */
+export function withoutAmounts(label) {
+  const kept = String(label || "").replace(/\b401\s?\(?k\)?/gi, "\ue000");
+  return AMOUNTS.reduce((t, re) => t.replace(re, " "), kept).replace(/\ue000/g, "401k").replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").replace(/^[\s,:;/–-]+|[\s,:;/–-]+$|\s+(?:of|for|at|worth)$/gi, "").trim();
+}
+
 function linesById(state) {
   const lines = new Map();
   for (const [year, data] of Object.entries(state.years)) {
@@ -66,7 +81,7 @@ export function describeLedgerChange(before, after) {
   const all = done.flatMap(([, lines]) => lines);
   if (all.length === 1) {
     const [line] = all;
-    return `${done[0][0]} ${short(line.label) || "a transaction"} in ${line.year}`;
+    return `${done[0][0]} ${short(withoutAmounts(line.label)) || "a transaction"} in ${line.year}`;
   }
   if (all.length) {
     const text = done.map(([verb, lines]) => `${verb.toLowerCase()} ${lines.length}`).join(", ");
@@ -98,12 +113,12 @@ export async function alertLedgerChange({ member, before, after }) {
 export function alertAccessRequest() {
   return notify({
     topic: "access",
-    // Requests to join go to the App owner, whose own household is the founding one.
+    // Requests to join go to the Barakah admin, whose own household is the founding one.
     home: FOUNDING,
     to: { role: "owner" },
     payload: {
       title: "New access request",
-      body: "Someone asked to start a household. Open the App console to review.",
+      body: "Someone asked to start a household. Open the Admin console to review.",
       open: "access",
       tag: "access",
     },

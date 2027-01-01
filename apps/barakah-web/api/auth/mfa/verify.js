@@ -12,6 +12,8 @@ import { rememberDeviceQuietly } from "../../../lib/knownDevice.js";
 import { takeGlobalToken, takeToken } from "../../../lib/rateLimit.js";
 import { applyCookies } from "../../../lib/responseHeaders.js";
 import { useSecondFactor } from "../../../lib/reauth.js";
+import { resealMember } from "../../../lib/authenticatorSecret.js";
+import { isSealedText } from "../../../lib/sealing.js";
 import { isRecoveryCode } from "../../../lib/vault.js";
 import {
   decryptTotpSecret,
@@ -107,17 +109,21 @@ async function postHandler(request) {
     }
 
     // Lazy-migrate legacy plaintext secrets to encrypted at rest.
-    if (totpEncryptionConfigured() && !isEncryptedTotpSecret(member.totp_secret)) {
+    if (totpEncryptionConfigured() && !isEncryptedTotpSecret(member.totp_secret) && !isSealedText(member.totp_secret)) {
       try {
         const cipher = encryptTotpSecret(decryptTotpSecret(member.totp_secret));
         await sql(
-          `update household_members set totp_secret = $1, updated_at = now() where household_id = $3 and id = $2`,
-          [cipher, member.id, member.household_id]
+          `update household_members set totp_secret = $1, updated_at = now() where household_id = $3 and id = $2 and totp_secret = $4`,
+          [cipher, member.id, member.household_id, member.totp_secret]
         );
+        member.totp_secret = cipher;
       } catch {
         // Non-fatal — login still succeeds with plaintext until next successful write.
       }
     }
+
+    // A right code from the authenticator itself: its secret can be sealed as every other record is.
+    if (/^\d{6}$/.test(code)) await resealMember(member);
 
     const session = await createSession(member.id);
     return applyCookies(

@@ -1,13 +1,13 @@
 import Foundation
 
-/// The App console's words, answers and checks that need no screen, so they are tested on the Mac:
+/// The Admin console's words, answers and checks that need no screen, so they are tested on the Mac:
 /// scripts/test-daily.sh. The words match the website's; scripts/check-console.mjs compares the two.
 enum ConsoleRules {
     /// What each logged action means, in words.
     static let actionWords: [String: String] = [
         "authenticator_started": "Started setting up the console's authenticator", "authenticator_set": "Gave the console its own authenticator",
         "authenticator_refused": "A change to the console's authenticator was refused",
-        "became_app_owner": "Became the App owner", "alert-test": "Sent a test alert", "signed_in": "Signed in", "signed_out": "Signed out", "sign_in_failed": "A console sign-in failed",
+        "became_app_owner": "Became the Barakah admin", "alert-test": "Sent a test alert", "signed_in": "Signed in", "signed_out": "Signed out", "sign_in_failed": "A console sign-in failed",
         "start_made": "Made a start link", "start_used": "A start link started a household", "start_withdrawn": "Withdrew a start link",
         "request_dismissed": "Dismissed a request", "request_started": "Sent a start link for a request",
         "pause": "Paused the household", "resume": "Resumed the household", "pause-member": "Paused a person", "resume-member": "Resumed a person",
@@ -15,6 +15,11 @@ enum ConsoleRules {
         "assistant-limits": "Changed the assistant's daily limit", "handover": "Arranged a handover", "stop-handover": "Stopped a handover",
         "handover_done": "The handover took place", "handover_stopped_by_owner": "The owner stopped the handover",
         "handover_stopped_member_left": "The handover stopped: the new owner left", "money_viewed": "Looked at the yearly totals",
+        "family_viewed": "Looked at Family", "zakat_viewed": "Looked at Zakat", "daily_viewed": "Looked at a person's Daily",
+        "family_added": "Added a line in Family", "family_changed": "Changed a line in Family", "family_removed": "Deleted a line in Family",
+        "zakat_added": "Added a line in Zakat", "zakat_changed": "Changed a line in Zakat", "zakat_removed": "Deleted a line in Zakat",
+        "daily_added": "Added a transaction in a person's Daily", "daily_changed": "Changed a transaction in a person's Daily", "daily_removed": "Deleted a transaction in a person's Daily",
+        "family_asked": "Asked to see Family and Zakat", "daily_asked": "Asked to see a person's Daily",
         "console_asked": "Asked the assistant", "allowance": "Changed what the household's assistant may do",
         "app-assistant": "Changed the assistant for every household", "household-defaults": "Changed what every household has",
         "cloud-copy-started": "Started a copy to the new server", "cloud-copy": "Copied everything to the new server", "cloud-copy-failed": "A copy to the new server did not finish",
@@ -23,7 +28,10 @@ enum ConsoleRules {
     /// What each security event means, in words.
     static let eventWords: [String: String] = [
         "login_failed": "Failed sign-in", "mfa_failed": "Wrong authenticator code", "passkey_failed": "Passkey that did not match", "password_failed": "Wrong password while signed in", "passkey_added": "Passkey added", "passkey_removed": "Passkey removed",
-        "app_owner_action": "App owner action", "grant_given": "Help given", "grant_stopped": "Help stopped", "recovery_key_made": "Recovery key made", "recovery_key_used": "Recovery key used",
+        "app_owner_action": "Barakah admin action", "grant_given": "Help given", "grant_stopped": "Help stopped",
+        "family_view_given": "Family opened to look", "family_edit_given": "Family opened to change", "daily_view_given": "A Daily opened to look", "daily_edit_given": "A Daily opened to change",
+        "family_access_stopped": "Access to Family stopped", "daily_access_stopped": "Access to a Daily stopped",
+        "recovery_key_made": "Recovery key made", "recovery_key_used": "Recovery key used",
         "recovery_key_failed": "Recovery key failed", "mfa_reset_by_owner": "Authenticator reset by owner",
     ]
 
@@ -45,7 +53,7 @@ enum ConsoleRules {
     /// What a household may have, in the order the console shows it.
     static let features = [
         Feature(id: "assistant", title: "Assistant", about: "Everything else here needs this.", icon: "bubble.left.and.text.bubble.right.fill", color: "#2F8F83"),
-        Feature(id: "smart", title: "Smart answers", about: "Grok or Claude words the answer. Costs money for each answer.", icon: "sparkles", color: "#8C6BB8"),
+        Feature(id: "smart", title: "Smart answers", about: "Grok or Claude reads most of what people ask, so Barakah understands more ways of asking. Each person must also turn it on. Costs money each time it helps.", icon: "sparkles", color: "#8C6BB8"),
         Feature(id: "aloud", title: "Ask aloud", about: "Speak a question, hear the answer.", icon: "mic.fill", color: "#4A7FB5"),
         Feature(id: "live", title: "Live talk", about: "A spoken conversation. Costs the most.", icon: "waveform", color: "#C0577E"),
         Feature(id: "shares", title: "Sharing files", about: "Sending a year or a report to someone by link.", icon: "square.and.arrow.up.fill", color: "#C27A2C"),
@@ -118,13 +126,27 @@ enum ConsoleRules {
         let all = offered.compactMap { pair in pair.first.map { (id: $0, name: pair.count > 1 ? pair[1] : $0) } }
         return saved.isEmpty || all.contains { $0.id == saved } ? all : all + [(id: saved, name: "\(saved) (saved)")]
     }
+
+    /// An amount to change, with every digit its currency has: three for Kuwait, none for Japan.
+    static func shown(_ amount: Double, _ currency: String, _ place: Locale = .current) -> String {
+        amount.formatted(.number.grouping(.never).precision(.fractionLength(0...(Money(rawValue: currency)?.digits ?? 2))).locale(place))
+    }
+    /// What was typed, in the phone's own way of writing numbers or with a plain point. Left as it was first shown, the kept amount goes back unchanged.
+    static func amount(_ typed: String, first: String, kept: Double, _ place: Locale = .current) -> Double? {
+        if !first.isEmpty, typed == first { return kept }
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        return (Double(text) ?? (try? Double(text, format: .number.locale(place)))).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+    }
 }
 
 // MARK: What the server answers
 
 struct ConsoleMetrics: Decodable {
     struct Households: Decodable { let total, paused, newLast30: Int }
-    struct People: Decodable { let total, owners, editors, viewers, newLast30, withAuthenticator, activeLast7, activeLast30: Int }
+    struct People: Decodable {
+        /// Missing from a server that does not have the role yet.
+        let contributors: Int?
+        let total, owners, editors, viewers, newLast30, withAuthenticator, activeLast7, activeLast30: Int }
     struct SignIns: Decodable { let today, last7, last30, failedToday, failedLast7: Int }
     struct Kind: Decodable { let kind: String; let count: Int }
     struct Assistant: Decodable { let today, last30, liveTalksLast30: Int; let byKind, usedToday: [Kind] }
@@ -176,7 +198,7 @@ struct ConsoleAllowance: Decodable, Equatable {
     }
 }
 
-/// Whether the App owner set anything apart for one household.
+/// Whether the Barakah admin set anything apart for one household.
 struct ConsoleOwn: Decodable {
     let isEmpty: Bool
     private struct Key: CodingKey {

@@ -1,0 +1,186 @@
+[
+ [
+  "Date",
+  "Needed",
+  "The day it happened. On a Wallet row: the day its starting balance is for.",
+  "2026-03-15",
+  "calendar",
+  "#3D7A9A"
+ ],
+ [
+  "Amount",
+  "Needed",
+  "How much, in the wallet's own currency. Money out has a minus when there is no Type.",
+  "-42.50",
+  "banknote.fill",
+  "#2FB79A"
+ ],
+ [
+  "Type",
+  "",
+  "Expense, Income or Transfer. Barakah's own file also has Wallet, Group and Category rows, which set those up.",
+  "Expense",
+  "tag.fill",
+  "#8C6BB8"
+ ],
+ [
+  "Currency",
+  "",
+  "Three letters. Left out, it is your usual currency.",
+  "USD",
+  "percent",
+  "#C27A2C"
+ ],
+ [
+  "Wallet",
+  "",
+  "Where the money came from or went to. A new one is made for you.",
+  "Checking",
+  "creditcard.fill",
+  "#4F8FBF"
+ ],
+ [
+  "Category",
+  "",
+  "What it was for. A new one is made for you.",
+  "Groceries",
+  "basket.fill",
+  "#5F9A46"
+ ],
+ [
+  "Category group",
+  "",
+  "The group the category belongs to.",
+  "Food and drinks",
+  "chart.pie.fill",
+  "#E0664C"
+ ],
+ [
+  "Note",
+  "",
+  "Anything that helps you remember it, up to 200 characters.",
+  "Weekly shop",
+  "doc.text.fill",
+  "#DDA033"
+ ],
+ [
+  "To wallet",
+  "Transfers only",
+  "The wallet the money went to.",
+  "Savings",
+  "arrow.left.arrow.right",
+  "#5B63A8"
+ ],
+ [
+  "To amount",
+  "Transfers between currencies",
+  "What arrived, in the other wallet's currency. Left out, Barakah works it out from that day's rate.",
+  "8300.00",
+  "arrow.down.circle.fill",
+  "#2FB79A"
+ ],
+ [
+  "To currency",
+  "Transfers between currencies",
+  "The other wallet's currency.",
+  "INR",
+  "percent",
+  "#C75F93"
+ ],
+ [
+  "Left out of budget",
+  "",
+  "yes for one that should not count in the budget.",
+  "yes",
+  "chart.bar.fill",
+  "#E0664C"
+ ],
+ [
+  "Scheduled",
+  "Later dates only",
+  "yes waits for its day. no counts in the wallet now.",
+  "yes",
+  "lock.fill",
+  "#8C6BB8"
+ ],
+ [
+  "Wallet kind",
+  "Wallet rows",
+  "spending, cash, savings, investing, retirement, children, debt, other.",
+  "savings",
+  "wallet.pass.fill",
+  "#3D7A9A"
+ ],
+ [
+  "In net worth",
+  "Wallet rows",
+  "yes or no.",
+  "yes",
+  "chart.line.uptrend.xyaxis",
+  "#5F9A46"
+ ],
+ [
+  "Archived",
+  "Wallet and Category rows",
+  "yes for a wallet put away, or a hidden category.",
+  "no",
+  "shippingbox.fill",
+  "#8A6A4F"
+ ],
+ [
+  "Country",
+  "Wallet rows",
+  "Two letters, or the country's name.",
+  "US",
+  "map.fill",
+  "#2FB79A"
+ ],
+ [
+  "Colour",
+  "Wallet and Group rows",
+  "The colour it is shown in.",
+  "#4F8FBF",
+  "paintpalette.fill",
+  "#C75F93"
+ ],
+ [
+  "Icon",
+  "Wallet and Category rows",
+  "The name of its picture in Barakah.",
+  "gift.fill",
+  "star.fill",
+  "#DDA033"
+ ],
+ [
+  "Investment",
+  "Wallet rows",
+  "What an investments wallet holds.",
+  "ETFs",
+  "chart.line.uptrend.xyaxis",
+  "#5B63A8"
+ ],
+ [
+  "Goal",
+  "Wallet rows",
+  "How much you want to have in it.",
+  "5000.00",
+  "star.fill",
+  "#2FB79A"
+ ],
+ [
+  "Cash in it",
+  "Wallet rows",
+  "How much of an investments wallet is cash.",
+  "250.00",
+  "banknote.fill",
+  "#C27A2C"
+ ],
+ [
+  "Category kind",
+  "Group and Category rows",
+  "expense, income or savings.",
+  "expense",
+  "chart.pie.fill",
+  "#4F8FBF"
+ ]
+]

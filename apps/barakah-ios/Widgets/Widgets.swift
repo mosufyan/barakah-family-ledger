@@ -39,8 +39,11 @@ struct Minutes: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         let snapshot = Snapshot.read()
         let start = Calendar.current.dateInterval(of: .minute, for: .now)?.start ?? .now
-        let moments = (0..<count).map { Moment(date: start.addingTimeInterval(Double($0) * every), snapshot: snapshot) }
-        completion(Timeline(entries: moments, policy: .atEnd))
+        let last = start.addingTimeInterval(Double(count) * every)
+        // Daily's month can end while the app stays closed, so the widget is drawn again at that midnight.
+        let over = snapshot.daily?.until.map { $0 > start ? [$0] : [] } ?? []
+        let times = Set((0..<count).map { start.addingTimeInterval(Double($0) * every) } + over).sorted()
+        completion(Timeline(entries: times.map { Moment(date: $0, snapshot: snapshot) }, policy: .after(last)))
     }
 }
 
@@ -308,7 +311,7 @@ private struct ThisYearView: View {
 
 struct DailyWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "daily", provider: Minutes(every: 3600, count: 1)) { DailyWidgetView(snapshot: $0.snapshot) }
+        StaticConfiguration(kind: "daily", provider: Minutes(every: 3600, count: 1)) { DailyWidgetView(snapshot: $0.snapshot, date: $0.date) }
             .configurationDisplayName("Daily")
             .description("What is left to spend, and buttons to add a transaction.")
             .supportedFamilies([.systemSmall, .systemMedium])
@@ -317,6 +320,7 @@ struct DailyWidget: Widget {
 
 private struct DailyWidgetView: View {
     let snapshot: Snapshot
+    let date: Date
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
@@ -325,7 +329,10 @@ private struct DailyWidgetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("Daily", systemImage: "wallet.pass.fill").font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
-                if let daily = snapshot.daily {
+                if let daily = snapshot.daily, daily.isOver(date) {
+                    Text("A new month").font(.caption).opacity(0.85)
+                    Text("Open Barakah to update").font(.figure(20)).minimumScaleFactor(0.8).widgetAccentable()
+                } else if let daily = snapshot.daily {
                     Text(daily.title).font(.caption).opacity(0.85)
                     Text(daily.amount).font(.figure(small ? 26 : 32)).minimumScaleFactor(0.5).lineLimit(1).privacySensitive().widgetAccentable()
                     if daily.used > 0 { ProgressView(value: daily.used).tint(.white).accessibilityHidden(true) }

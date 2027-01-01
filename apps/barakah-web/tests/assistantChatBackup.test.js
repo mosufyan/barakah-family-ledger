@@ -1,7 +1,8 @@
+import { FORM_SCHEMA, formOf } from "../lib/assistant/askForm.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { answerAssistantQuestion } from "../lib/assistant/ask.js";
 import { chatCompletion, chatOrder, forgetFailures, testChatServices } from "../lib/assistant/chatLlm.js";
-import { publicAssistantStatus, sanitizeAssistantPolicy } from "../lib/assistant/policy.js";
+import { askedPlainly } from "../lib/assistant/reword.js";
+import { DEFAULT_ASSISTANT_POLICY, publicAssistantStatus, sanitizeAssistantPolicy } from "../lib/assistant/policy.js";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const grokSays = (text) => json(200, { choices: [{ message: { content: text } }] });
@@ -110,13 +111,27 @@ describe("assistant chat backup", () => {
 
   it("hides names, amounts and emails from the backup too, and puts them back", async () => {
     grok = () => json(500, {});
-    claude = (init) => claudeSays(JSON.parse(init.body).messages[0].content.split("cloaked):\n")[1]);
-    const ledger = { years: { 2026: { usa: { expenses: [{ id: "a", label: "Groceries", amount: 812.34, category: "groceries", month: 1 }] }, india: {} } }, activeYear: "2026" };
-    const reply = await answerAssistantQuestion({ message: "Write to pat@example.com what 2026 spending was", ledger, policy: policy(), member: { id: "o", role: "owner" }, members: [{ id: "p", name: "Pat Lee", email: "pat@example.com", role: "viewer" }], llmQuotaAvailable: true });
-    const sent = calls.filter((c) => c.name === "claude").map((c) => JSON.stringify(c.body)).join();
-    expect(sent).toContain("⟦");
-    for (const secret of ["pat@example.com", "812.34", "Pat Lee"]) expect(sent).not.toContain(secret);
+    claude = () => claudeSays(JSON.stringify(formOf({ ask: "convert", person: "⟦P1⟧", amounts: [{ n: "⟦L1⟧", unit: "money", per: "", role: "price" }] })));
+    const member = { id: "o", role: "owner", smartAnswers: true };
+    const reply = await askedPlainly({ message: "would pat@example.com and Pat Lee say 9,876 dollars is ok for a car", ledger: { years: {}, activeYear: "2026" }, policy: { ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }, member, members: [{ id: "p", name: "Pat Lee", email: "pat@example.com", role: "viewer" }], today: "2026-12-16" });
+    expect(asked()).toEqual(["grok", "claude"]);
+    for (const { body } of calls) {
+      expect(JSON.stringify(body)).toContain("⟦L1⟧");
+      for (const secret of ["pat@example.com", "9,876", "Pat Lee"]) expect(JSON.stringify(body)).not.toContain(secret);
+    }
+    expect(reply.answer).toContain("9,876");
     expect(reply.answer).not.toMatch(/⟦/);
+  });
+
+  it("asks both services for JSON of the same shape, and again without it when a model takes none", async () => {
+    const bad = (body) => Boolean(body.response_format || body.output_config?.format);
+    grok = () => (bad(calls.at(-1).body) ? json(400, {}) : json(500, {}));
+    claude = () => (bad(calls.at(-1).body) ? json(422, {}) : claudeSays("{}"));
+    expect(await chatCompletion({ messages, policy: policy(), schema: FORM_SCHEMA })).toBe("{}");
+    expect(calls.map((c) => c.name)).toEqual(["grok", "grok", "claude", "claude"]);
+    expect(calls[0].body.response_format).toEqual({ type: "json_schema", json_schema: { name: "answer", strict: true, schema: FORM_SCHEMA } });
+    expect(calls[2].body.output_config).toEqual({ effort: "low", format: { type: "json_schema", schema: FORM_SCHEMA } });
+    expect(calls[3].body.output_config).toEqual({ effort: "low" });
   });
 
   it("tells the owner what is wrong with each key, never the key", async () => {

@@ -4,6 +4,8 @@ import { icon } from "./daily/icons.js";
 import { escapeHtml as esc } from "./escapeHtml.js";
 import { heartOrbitHtml } from "./loveOrbit.js";
 import { themeToggleHtml } from "./theme.js";
+import { ROLES } from "./roles.js";
+import { goodToKnowHtml } from "./roleView.js";
 
 /** Google/Apple signup is deferred; email + password only for now. */
 function oauthButtons() {
@@ -242,7 +244,7 @@ function requestPanel({
       <form class="lp-form" data-lp-form="request" novalidate>
         <input type="hidden" name="challengeId" value="${esc(accessChallenge?.challengeId || "")}" />
         <input type="hidden" name="csrf" value="${esc(accessChallenge?.csrf || "")}" />
-        <div class="lp-hp" aria-hidden="true">
+        <div class="lp-hp" aria-hidden="true" inert>
           <label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
         </div>
         <div class="lp-form-grid">
@@ -270,6 +272,7 @@ function requestPanel({
         ${botCheckBlock({ turnstile, accessChallenge, challengeReady })}
         ${primaryBusyButton(busy, "Submit request", "Sending…", { disabled: !canSubmit })}
       </form>
+      ${goodToKnowHtml()}
       <p class="lp-fine lp-fine-actions">Already invited? <button type="button" class="lp-btn-ghost lp-btn-inline" data-lp="login">Sign in</button></p>
   `);
 }
@@ -432,7 +435,7 @@ function registerPanel({ providers: _providers, inviteInfo, inviteToken, busy })
         <div>
           <p class="lp-kicker">You’re invited</p>
           <h2 class="lp-h2">Accept your invite</h2>
-          <p class="lp-section-lede">You’re invited as <strong>${esc(role)}</strong>${
+          <p class="lp-section-lede">You’ll join as <strong>${esc((ROLES[role] || ROLES.viewer).a)}</strong>${
             inviteInfo?.email ? ` for <strong>${esc(inviteInfo.email)}</strong>` : ""
           }. Create your account with email and password.</p>
         </div>
@@ -446,6 +449,7 @@ function registerPanel({ providers: _providers, inviteInfo, inviteToken, busy })
         <label class="lp-field"><span>Password</span><input name="password" type="password" autocomplete="new-password" required minlength="8" /></label>
         ${primaryBusyButton(busy, "Create account", "Creating…")}
       </form>
+      ${goodToKnowHtml({ role: ROLES[role] ? role : "viewer", open: true })}
       <p class="lp-fine-actions"><button type="button" class="lp-btn-ghost lp-btn-inline" data-lp="login">Sign in</button></p>
   `);
 }
@@ -496,6 +500,7 @@ function bootstrapPanel(
         ${primaryBusyButton(busy, "Email me a setup link", "Sending…")}
       </form>`
       }
+      ${goodToKnowHtml({ role: "owner" })}
       <p class="lp-fine-actions"><button type="button" class="lp-btn-ghost lp-btn-inline" data-lp="login">Sign in</button></p>
   `);
 }

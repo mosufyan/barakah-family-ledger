@@ -476,8 +476,10 @@ signedIn("the PDF report has the right figures, rupees grouped the Indian way, a
       if (!mark || !row.label.includes(`${end}${mark}`)) continue;
       tallRows += 1;
       const amount = squash(inr((row.amount / rate) * RUPEES));
-      // The first 12 of India's are also in the top list of the charts page, so a mark may be on two sheets.
-      const [first, last, money] = [where(`${start}${mark}WITH`), where(`${end}${mark}`), where(amount)];
+      // The first 12 of India's are also in the top list of the charts page, so a mark may be on two sheets. The biggest of each
+      // category is on "Each country" as well, in whole rupees as on the Dashboard.
+      const whole = squash(`₹${Math.round((row.amount / rate) * RUPEES).toLocaleString("en-IN")}`);
+      const [first, last, money] = [where(`${start}${mark}WITH`), where(`${end}${mark}`), [...where(amount), ...where(whole)]];
       expect(first.length, row.label).toBeGreaterThan(0);
       expect(last, row.label).toEqual(first);
       for (const n of first) expect(money, row.label).toContain(n);

@@ -19,7 +19,8 @@ import { readLedgerRow } from "../../../lib/ledgerStore.js";
 import { takeToken } from "../../../lib/rateLimit.js";
 import { applyCookies } from "../../../lib/responseHeaders.js";
 import { wrapApi } from "../../../lib/apiRoute.js";
-import { prepareOutboundLlmPayload, redactPiiForExternalLlm } from "../../../lib/assistant/llmPrivacy.js";
+import { countingMissed } from "../../../lib/assistant/reword.js";
+import { householdNames, prepareOutboundLlmPayload, redactPiiForExternalLlm } from "../../../lib/assistant/llmPrivacy.js";
 
 async function loadLedgerPayload() {
   return sanitizeLedgerForCloud((await readLedgerRow()).payload || {});
@@ -96,42 +97,49 @@ async function postHandler(request) {
       const llmPeek = await peekQuota({
         memberId: auth.member.id,
         kind: "llm",
-        policy,
+        policy: gate.policy,
       });
       llmQuotaAvailable = llmPeek.remaining > 0;
     }
 
-    const result = await runRealtimeLedgerTool({
+    const { result, missed } = await countingMissed(() => runRealtimeLedgerTool({
       toolName,
       args,
       member: auth.member,
-      policy,
+      policy: gate.policy,
       ledger,
       members,
       locale,
       llmQuotaAvailable,
       grokApiKey,
       today: body.today,
+      place: body.place,
+      country: body.country,
+      before: body.before,
+      pending: body.pendingWrite,
+      recent: body.recent,
       aloud: body.aloud === true,
       app: appOf(request),
-    });
+    }));
+
+    let llmRemaining = null;
+    for (let n = missed + (result.usedLlm ? 1 : 0); n > 0; n--) {
+      const llmQuota = await consumeQuota({
+        memberId: auth.member.id,
+        kind: "llm",
+        policy: gate.policy,
+      });
+      llmRemaining = llmQuota.remaining;
+    }
 
     if (!result.ok) {
       return applyCookies(error(400, result.error || "Tool call failed"), rlCookie);
     }
 
-    let llmRemaining = null;
-    if (result.usedLlm) {
-      const llmQuota = await consumeQuota({
-        memberId: auth.member.id,
-        kind: "llm",
-        policy,
-      });
-      llmRemaining = llmQuota.remaining;
-    }
-
     const spoken = prepareOutboundLlmPayload({
       grounded: redactPiiForExternalLlm(String(result.output || "")),
+      // The Guide's steps, and the fixed line sent when the device reads aloud, are the same for everybody.
+      names: result.guide || result.say ? [] : householdNames(members),
     });
     const voiceOutput = result.say ? spoken.grounded : `${spoken.grounded}\nExact amounts stay on the member's screen. Do not invent figures. If a number is needed, say the summary is visible in the app.`.slice(
       0,
@@ -146,6 +154,10 @@ async function postHandler(request) {
         // For the member's own device to read aloud. The voice service is sent only `output`.
         ...(result.say ? { say: result.say, sayLocale: result.sayLocale } : {}),
         ...(result.guide ? { guide: true } : {}),
+        ...(result.suggestions ? { suggestions: result.suggestions } : {}),
+        // For the app to send back with the next words, as the chat does. The voice service is not sent these.
+        ...(result.pending ? { pendingWrite: result.pending } : {}),
+        ...(result.about ? { about: result.about } : {}),
         ...(result.draft ? { draft: result.draft } : {}),
         ...(llmRemaining != null ? { remaining: { llm: llmRemaining } } : {}),
       }),

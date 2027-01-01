@@ -24,7 +24,7 @@ beforeAll(async () => {
   await asOwner(`update security_events set household_id = $1 where household_id is null or household_id = 'home-1'`, [a.id]);
 }, 120_000);
 
-describe("App health and metrics are the App owner's", () => {
+describe("App health and metrics are the Barakah admin's", () => {
   it("refuses a household owner, and anyone signed out", async () => {
     expect((await send(health, "/api/console/health", { cookie: await a.cookie("owner") })).status).toBe(401);
     expect((await send(health, "/api/console/health", { cookie: "" })).status).toBe(401);
@@ -32,7 +32,7 @@ describe("App health and metrics are the App owner's", () => {
     expect((await send(alertTest, "/api/console/health", { method: "POST", origin: "https://evil.example" })).status).toBe(403);
   });
 
-  it("gives the App owner health and counts for every household, and never money or words", async () => {
+  it("gives the Barakah admin health and counts for every household, and never money or words", async () => {
     const res = await send(health, "/api/console/health");
     expect(res.status).toBe(200);
     const body = await res.json();

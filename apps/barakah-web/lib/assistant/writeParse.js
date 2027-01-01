@@ -44,6 +44,11 @@ function besideNames(text, read) {
 
 const RUPEE_WORD = String.raw`(?:rupees?|rs|inr)\b`;
 const FRACTION = /(?<![\p{L}\p{N}.,])(?:\d{1,9}\s{0,2}[¼-¾⅐-⅞]|[¼-¾⅐-⅞]|(?:\d{1,9}\s{1,2})?\d{1,2}\/\d{1,2})(?:\s{1,3}of)?(?:\s{1,3}an?)?\s{0,3}(?=(?:lakhs?|lacs?|crores?|thousand|hundred|million|billion|k|rupees?|rs|inr|dollars?|bucks|usd|₹|\$)(?!\p{L}))(?:(?:lakhs?|lacs?|crores?|thousand|hundred|million|billion|k)(?!\p{L}))?/giu;
+const ARTICLES = ["a", "A", "an", "An", "AN", "aN"];
+/** "a" or "an" before a number of its own. "half a 5 lakh" and "2 a 5" stay in doubt. */
+const ARTICLE = new RegExp(String.raw`(?<![\p{L}\p{N}_'’.-]|\d\s{1,3}|\b(?:half|quarter)\s{1,3})an?(?=\s{1,3}(?:\p{Sc}\s{0,2})?(?:\d|(?:${Object.keys(ONES).join("|")})(?!\p{L})))`, "giu");
+/** "a 1.2m house": the m is for million beside something with a price, and for metres beside a cable. */
+const MILLIONS = /(?<![\p{L}\p{N}.,])(\d{1,3}(?:\.\d{1,3})?)m(?=\s{1,3}(?:house|flat|apartment|villa|property|mortgage|loan|budget|inheritance)(?!\p{L})|\s{0,3}$)/giu;
 /** Amounts in words and short forms as digits. One that is not certain becomes 00, and the person is asked. */
 function settled(text, edit) {
   const spelled = text
@@ -53,8 +58,13 @@ function settled(text, edit) {
     .replace(new RegExp(String.raw`(?<![\p{L}\p{N}.,])(\d[\d.,]{0,20})\s?L(?=\s{1,3}${RUPEE_WORD})`, "giu"), "$1 lakh")
     .replace(/(\p{Sc}\s{0,2}\d[\d.,]{0,20})\s?M(?![\p{L}\p{N}])/gu, "$1 million")
     .replace(/(?<![\p{L}\p{N}.,])(\d[\d.,]{0,20})\s?m(?=\s{1,3}(?:dollars?|usd|rupees?)\b)/giu, "$1 million")
+    .replace(/(\p{Sc}\s{0,2}\d[\d.,]{0,20})m(?![\p{L}\p{N}])/gu, "$1 million")
+    .replace(MILLIONS, (all, number, at, whole) => (/\p{L}/u.test(whole.slice(0, at)) && !/\p{L}/u.test(whole.slice(at + all.length)) ? all : `${number} million`))
     .replace(FRACTION, `${UNCLEAR} `);
-  return withDigits(spelled, { edit, keeps: (piece) => dateOrCount(spelled, piece.start, piece.end) });
+  // Set aside, so the "a" of "a 25k car" is not read as 1 beside 25k: two numbers would leave the amount in doubt.
+  const apart = spelled.replace(ARTICLE, (word) => String.fromCharCode(0xe010 + ARTICLES.indexOf(word)));
+  return withDigits(apart, { edit, keeps: (piece) => dateOrCount(apart, piece.start, piece.end) })
+    .replace(/[\ue010-\ue015]/g, (mark) => ARTICLES[mark.charCodeAt(0) - 0xe010]);
 }
 const isEdit = (text) => /^\W{0,3}(?:edit|update|change|correct|fix|modify|set|adjust|make)\b/i.test(text);
 
@@ -337,7 +347,7 @@ function typeFromText(text) {
   if (/\bfixed\b|\brecurring\b/i.test(text)) return "fixed";
   if (/\b(?:expenses?|spent|spend|bought|paid for|i paid|we paid)\b/i.test(text)) return "expense";
   if (/\b(?:invest(?:ed|ments?)?|sip|mutual funds?|401\s?\(?k\)?|roth|ppf|nps)\b/i.test(text)) return "investment";
-  if (/\b(?:income|salary|paycheck|received|earned|got paid|refund|cashback|dividends?|bonus)\b/i.test(text)) return "income";
+  if (/\b(?:income|salary|paycheck|received|earned|got paid|refund|cashback|dividends?|bonus|(?:bank|savings?|deposit)(?: account)? interest|interest (?:earned|received|income))\b/i.test(text)) return "income";
   return "";
 }
 
@@ -383,7 +393,7 @@ const EDIT = /^(?:edit|update|change|correct|fix|modify|rename|set|adjust)\b/i;
 const DELETE = /^(?:delete|remove|erase|get rid of)\b/i;
 const OTHER_THINGS =
   /^\W*(?:(?:a|an|the|my|our|new|another|custom|expense|income|ledger|current|active|live)\s+)*(?:category|categories|year|fx|exchange rate|usd|zakat asset|investment target)\b/i;
-const NOT_LEDGER = /^\W*(?:(?:a|an|the|my|our|new|another|this|all|old)\s+)*(?:members?|user|viewer|editor|owner|person|password|email|theme|language|voice|backup|chat|draft|conversation|message|access|role|chart|diagram|graph|reminder|subject|sure)\b/i;
+const NOT_LEDGER = /^\W*(?:(?:a|an|the|my|our|new|another|this|all|old)\s+)*(?:members?|user|viewer|contributor|editor|owner|person|password|email|theme|language|voice|backup|chat|draft|conversation|message|access|role|chart|diagram|graph|reminder|subject|sure)\b/i;
 
 /** "Okay, can you please add…" → "add…"; empty for a question. */
 export function withoutCourtesies(message) {
@@ -427,6 +437,19 @@ export function parseWriteRequest(message, homes = HOMES) {
   if (action === "add") return parseAdd(body, type, original, homes);
   if (action === "delete") return parseTarget("delete", body, original, homes);
   return parseEdit(body, /^rename/i.test(verb[0]), original, homes);
+}
+
+const PIECE = String.raw`(?:\p{Sc}|rs\.?\s?)?\s?\d[\d.,]*(?:\s*(?:rupees?|rs|inr|dollars?|bucks|usd|\p{Sc}))?\s+(?:for|on)\s+(?!\d)`;
+const TWO = new RegExp(String.raw`^(.*?${PIECE}\p{L}[^\d]*?)\s*(?:,\s*(?:and\s+)?|\band\s+|\bplus\s+)(?:(?:also\s+)?(?:add|log|record|note)\s+)?(${PIECE}(?!(?:\d+|one|two|three|a|an|the)\s+(?:days?|people|persons?|weeks?|months?|kids|guests)\b)\p{L}.*)$`, "iu");
+/** "5 dollars for coffee and 12 for lunch" is two things. Each as its own request, or null when it is one. */
+export function severalAdds(message) {
+  const text = withoutCourtesies(message);
+  const m = (ADD.test(text) || PAST_SPEND.test(text) || /^(?:spent|paid)\b/i.test(text)) && text.match(TWO);
+  if (!m) return null;
+  const first = m[1].replace(/^\P{Sc}*?(?=(?:\p{Sc}|\brs\.?)?\s?\d)/u, "").trim();
+  const money = first.match(/^(?:\p{Sc}|rs)?\s?[\d.,]+\s*(rupees?|rs|inr|dollars?|bucks|usd)\b/iu)?.[1];
+  const more = severalAdds(`add ${m[2]}`)?.map((x) => x.replace(/^add\s+/, "")) || [m[2].replace(/[.!\s]+$/, "").replace(/\s+(?:to|in|into)\s+(?:my\s+)?daily$/i, "")];
+  return [first, ...more].slice(0, 4).map((x) => `add ${money && !/\p{Sc}|\b(?:rupees?|rs|inr|dollars?|bucks|usd)\b/iu.test(x) ? x.replace(/^([\d.,]+)/, `$1 ${money}`) : x}`);
 }
 
 const moneyOfWord = (name) => currencyOf({ usa: "US", india: "IN" }[name] || name.toUpperCase());

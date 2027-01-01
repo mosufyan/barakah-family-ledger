@@ -1,6 +1,7 @@
 import { wrapApi } from "../../lib/apiRoute.js";
 import { APP_PASSWORD_MIN, appOwnerRow, freshStep, logConsole } from "../../lib/appOwner.js";
 import { hashPassword, requireMember } from "../../lib/auth.js";
+import { CONSOLE_PLACE, memberPlace, readSecret, secretToStore } from "../../lib/authenticatorSecret.js";
 import { rejectCrossOrigin } from "../../lib/csrf.js";
 import { sql, withTransaction } from "../../lib/db.js";
 import { FOUNDING } from "../../lib/households.js";
@@ -10,7 +11,7 @@ import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
 
 /**
- * The founding household's owner becomes the App owner, once, with a fresh authenticator code
+ * The founding household's owner becomes the Barakah admin, once, with a fresh authenticator code
  * and a separate, long password. The console keeps the same authenticator.
  */
 async function postHandler(request) {
@@ -32,10 +33,12 @@ async function postHandler(request) {
     if (password.length < APP_PASSWORD_MIN || password.length > 128) {
       return applyCookies(error(400, `Choose a console password of at least ${APP_PASSWORD_MIN} characters`), cookie);
     }
-    if ((await sql(`select 1 from app_owners where id = 1`)).length) return applyCookies(error(409, "There is already an App owner"), cookie);
-    const step = freshStep(member.totp_secret, body?.code, member.totp_last_step);
+    if ((await sql(`select 1 from app_owners where id = 1`)).length) return applyCookies(error(409, "There is already a Barakah admin"), cookie);
+    const step = freshStep(member.totp_secret, body?.code, member.totp_last_step, memberPlace(member));
     if (step === null) return applyCookies(error(401, "That code is not right. Use a new one."), cookie);
     const sealed = await seal("appOwner", { id: 1 }, { email: member.email });
+    // The same authenticator, written for the console: a member's sealed secret opens only as theirs.
+    const secret = await secretToStore(CONSOLE_PLACE, readSecret(memberPlace(member), member.totp_secret));
     const made = await withTransaction(async (query) => {
       const taken = await query(
         `update household_members set totp_last_step = $1 where id = $2 and household_id = $3 and (totp_last_step is null or totp_last_step < $1) returning id`,
@@ -44,21 +47,21 @@ async function postHandler(request) {
       if (!taken.length) return "code";
       const rows = await query(
         `insert into app_owners (id, personal, password_hash, totp_secret, totp_last_step) values (1, $1, $2, $3, $4) on conflict (id) do nothing returning id`,
-        [sealed.personal, hashPassword(password), member.totp_secret, step]
+        [sealed.personal, hashPassword(password), secret, step]
       );
       if (!rows.length) return "taken";
       await logConsole({ action: "became_app_owner", householdId: FOUNDING, memberId: member.id }, query);
       return "ok";
     });
     if (made === "code") return applyCookies(error(401, "That code is not right. Use a new one."), cookie);
-    if (made === "taken") return applyCookies(error(409, "There is already an App owner"), cookie);
+    if (made === "taken") return applyCookies(error(409, "There is already a Barakah admin"), cookie);
     return applyCookies(json({ ok: true }), cookie);
   } catch {
     return applyCookies(error(500, "Could not set up the console"), cookie);
   }
 }
 
-/** Whether this person may still become the App owner: the first household's owner, with an authenticator, while there is none. */
+/** Whether this person may still become the Barakah admin: the first household's owner, with an authenticator, while there is none. */
 async function getHandler(request) {
   try {
     const auth = await requireMember(request, { roles: ["owner"] });
@@ -71,7 +74,7 @@ async function getHandler(request) {
       ok: true,
       available: !owner,
       needsAuthenticator: !owner && !(member.totp_secret && member.totp_enabled_at),
-      // Only the App owner's own phone offers the console; it still asks for the console password and a code.
+      // Only the Barakah admin's own phone offers the console; it still asks for the console password and a code.
       console: Boolean(owner) && owner.email === member.email,
     }, 200, noStore);
   } catch {

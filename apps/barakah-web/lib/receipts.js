@@ -5,15 +5,16 @@
  * never reaches them, and every query is bound to the session's member and household.
  */
 import { randomBytes } from "node:crypto";
+import { LIMITS } from "../src/limits.js";
 import { household, lockFor, sql, withTransaction } from "./db.js";
 import { opened, sealed } from "./vault.js";
 
 // Base64 adds a third, and the whole request must stay under the server's 2 MB cap.
-export const RECEIPT_MAX_BYTES = 1_400_000;
+export const RECEIPT_MAX_BYTES = LIMITS.receiptBytes;
 /** Base64 grows a file by a third, plus the rest of the request. */
 export const RECEIPT_MAX_BODY = Math.ceil((RECEIPT_MAX_BYTES * 4) / 3) + 4096;
-export const RECEIPTS_PER_ENTRY = 5;
-export const RECEIPTS_PER_MEMBER = 300;
+export const RECEIPTS_PER_ENTRY = LIMITS.receiptsEach;
+export const RECEIPTS_PER_MEMBER = LIMITS.receiptsPerson;
 
 const ENTRY = /^[A-Za-z0-9_-]{1,64}$/;
 const ID = /^[A-Za-z0-9_-]{22}$/;
@@ -99,6 +100,8 @@ export async function addReceipt(memberId, { entry, name, kind, bytes }) {
     );
     if (counts.here >= RECEIPTS_PER_ENTRY) return { problem: `A transaction can have up to ${RECEIPTS_PER_ENTRY} receipts.`, status: 409 };
     if (counts.all >= RECEIPTS_PER_MEMBER) return { problem: "You have reached the most receipts Daily keeps. Remove some you no longer need.", status: 409 };
+    const [{ kept }] = await query(`select count(*)::int as kept from daily_receipts where household_id = $1`, [home]);
+    if (kept >= LIMITS.receiptsHousehold) return { problem: `Your household has reached ${LIMITS.receiptsHousehold.toLocaleString("en-US")} receipts, the most it can keep. Remove some you no longer need.`, status: 409 };
     const [row] = await query(
       `insert into daily_receipts (id, household_id, member_id, entry_id, kind, size, body) values ($1, $2, $3, $4, $5, $6, $7) returning created_at`,
       [id, home, memberId, entry, kind, bytes.length, JSON.stringify(body)]

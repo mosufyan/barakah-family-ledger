@@ -6,11 +6,13 @@ import {
   guessCategory,
   normalizeCustomCategories,
 } from "./categories.js";
-import { defaultFxForYear } from "./fx.js";
-import { emptySummary, emptyYear, uid } from "./seed.js";
+import { canFetchLiveFx, currentCalendarYearId, defaultFxForYear, finishedYearRate } from "./fx.js";
+import { emptySummary, emptyYear, firstYears, uid } from "./seed.js";
 import { MONEY, homeOf } from "./countries.js";
-import { LIST_TYPES, MOST_HOMES, homesOf, isFirst, isHome, moreIn } from "./homes.js";
+import { LIMITS } from "./limits.js";
+import { LIST_TYPES, homesOf, isFirst, isHome, moreIn } from "./homes.js";
 import { cleanInvestChosen } from "./yearInvest.js";
+import { isRole } from "./roles.js";
 
 /** Keep ids as short safe tokens for HTML attributes / DOM selectors. */
 export function sanitizeId(raw, fallback = "") {
@@ -35,8 +37,8 @@ export function nowTimestamp() {
 
 const TXN_LABEL_MAX = 200;
 const TXN_CATEGORY_MAX = 48;
-/** The most lines one list of one year keeps. */
-export const TXN_LIST_MAX = 2000;
+/** The most lines one list of one year keeps. Daily sends one for each person, month and category, so a big family has thousands. */
+export const TXN_LIST_MAX = LIMITS.familyLines;
 const YEAR_KEY_RE = /^\d{4}$/;
 
 function clipText(raw, max, fallback = "") {
@@ -52,7 +54,7 @@ export function normalizeItem(item) {
   const label = clipText(src.label, TXN_LABEL_MAX, "Untitled");
   const rawCategory = clipText(src.category, TXN_CATEGORY_MAX) || guessCategory(label);
   // Remap mask/maask/fitra aliases (and clear giving labels) onto built-in buckets.
-  const giving = resolveGivingCategory({ category: rawCategory, label });
+  const giving = resolveGivingCategory({ category: rawCategory, label, group: src.group });
   return {
     id: sanitizeId(src.id),
     label,
@@ -87,20 +89,22 @@ function normalizeAuditEntry(raw) {
     message,
     // Written by the server when the change is saved: who made it.
     ...(clipText(raw.by, 60) && { by: clipText(raw.by, 60) }),
-    ...(["owner", "editor", "viewer"].includes(raw.role) && { role: raw.role }),
+    ...(isRole(raw.role) && { role: raw.role }),
     ...(typeof raw.member === "string" && /^[\w-]{1,64}$/.test(raw.member) && { member: raw.member }),
   };
 }
 
 /**
  * Clone transaction lines into another year (fresh ids + timestamps).
+ * A line from Daily leaves its month behind: "Groceries, December 2026" is not something 2027 spent.
  * @param {object[]} list
  * @param {{ includeAmounts?: boolean }} [opts] — when false (default), amount is 0
  */
 export function copyTxnLines(list, { includeAmounts = false } = {}) {
-  return (list || []).map((item) =>
+  return (list || []).map(({ period, source: _source, ...item }) =>
     normalizeItem({
       ...item,
+      label: period ? String(item.label || "").replace(/,? \d{4}$/, "") : item.label,
       id: uid(),
       amount: includeAmounts ? item.amount : 0,
       createdAt: nowTimestamp(),
@@ -152,7 +156,7 @@ const inMoney = (raw) => (MONEY.has(String(raw || "").toUpperCase()) ? String(ra
 function normalizeMore(raw) {
   const out = {};
   for (const [country, home] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
-    if (isFirst(country) || !isHome(country) || !home || typeof home !== "object" || Object.keys(out).length >= MOST_HOMES) continue;
+    if (isFirst(country) || !isHome(country) || !home || typeof home !== "object") continue;
     out[country] = {
       ...Object.fromEntries(LIST_TYPES.map((type) => [type, capItems(home[type]).map((x) => normalizeItem(type === "income" ? { ...x, category: x?.category || "income" } : x))])),
       monthlyInvest: Math.max(0, Number(home.monthlyInvest) || 0),
@@ -162,8 +166,7 @@ function normalizeMore(raw) {
 }
 function normalizeRates(raw) {
   const kept = Object.entries(raw && typeof raw === "object" ? raw : {})
-    .filter(([code, rate]) => MONEY.has(code) && code !== "USD" && code !== "INR" && Number.isFinite(Number(rate)) && Number(rate) > 0)
-    .slice(0, MOST_HOMES * 2);
+    .filter(([code, rate]) => MONEY.has(code) && code !== "USD" && code !== "INR" && Number.isFinite(Number(rate)) && Number(rate) > 0);
   return kept.length ? { rates: Object.fromEntries(kept.map(([code, rate]) => [code, Number(rate)])) } : {};
 }
 
@@ -194,12 +197,19 @@ function normalizeTypedBefore(raw) {
   return kept.length ? { typedBefore: Object.fromEntries(kept) } : {};
 }
 
-/** An empty year that starts with the fixed costs and exchange rates of the one before it. */
+/**
+ * An empty year that starts with the fixed costs, exchange rates and zakat rules of the one before it.
+ * A year that is over already gets its own rate for rupees, not the latest one.
+ */
 export function yearAfter(id, prev) {
-  const year = emptyYear(id, prev?.summary?.fxRate ?? 90);
+  const year = emptyYear(id, finishedYearRate(id) ?? prev?.summary?.fxRate);
+  // The choices stay; the price of silver or gold is looked up again.
+  const zakatRules = normalizeZakatRules(prev?.zakatRules);
+  if (zakatRules) year.zakatRules = { ...zakatRules, pricePerGram: 0, pricedOn: "" };
   year.indiaFixed = copyFixedItems(prev?.indiaFixed);
   year.usaFixed = copyFixedItems(prev?.usaFixed);
-  if (prev?.rates) year.rates = { ...prev.rates };
+  // Other currencies of a year that is over are typed: the latest ones would look like its own.
+  if (prev?.rates && canFetchLiveFx(id)) year.rates = { ...prev.rates };
   for (const country of moreIn(prev)) {
     const fixed = copyFixedItems(prev.more[country].fixed);
     if (fixed.length) (year.more ||= {})[country] = { expense: [], income: [], invest: [], fixed, monthlyInvest: 0 };
@@ -337,6 +347,8 @@ export function normalizeYear(year, key, legacy = {}) {
       })(),
       karat,
       counts: zakatCounts(raw.counts),
+      // Typed while 401(k), IRA and crypto had their own rows, so it does not include them.
+      ...(category === "investments" && raw.apart === true ? { apart: true } : {}),
       ...(AFTER_TAX.has(String(raw.category)) && zakatTax(raw.taxPct) !== null ? { taxPct: zakatTax(raw.taxPct) } : {}),
       ...(AFTER_TAX.has(String(raw.category)) && zakatPenalty(raw.penaltyPct) !== null ? { penaltyPct: zakatPenalty(raw.penaltyPct) } : {}),
     };
@@ -386,6 +398,7 @@ export function normalizeYear(year, key, legacy = {}) {
     zakatPriorYearIds,
     ...normalizeMore(year.more),
     ...normalizeRates(year.rates),
+    ...(normalizeRates(year.rateGuess).rates ? { rateGuess: normalizeRates(year.rateGuess).rates } : {}),
     ...(zakatRules ? { zakatRules } : {}),
     ...normalizeTypedBefore(year.typedBefore),
     // When true, live FX fetch (and rate edits) are locked for this year.
@@ -396,7 +409,7 @@ export function normalizeYear(year, key, legacy = {}) {
 
 export function normalizeState(raw) {
   const base = {
-    activeYear: "2026",
+    activeYear: currentCalendarYearId(),
     wifiActiveFrom2026: false,
     monthlyInvestInr: 0,
     monthlyInvestUsd: 0,
@@ -433,9 +446,7 @@ export function normalizeState(raw) {
     years[k] = normalizeYear(y, k, legacyFixed);
   });
   if (!Object.keys(years).length) {
-    years["2024"] = emptyYear(2024);
-    years["2025"] = emptyYear(2025);
-    years["2026"] = emptyYear(2026);
+    Object.assign(years, firstYears());
   }
   merged.years = years;
   merged.homes = homesOf(merged);
@@ -451,7 +462,8 @@ export function normalizeState(raw) {
   merged.audit = (Array.isArray(merged.audit) ? merged.audit : [])
     .map(normalizeAuditEntry)
     .filter(Boolean)
-    .slice(-200);
+    // Newest first, so the oldest go.
+    .slice(0, 200);
   if (!merged.years[merged.activeYear]) {
     merged.activeYear = Object.keys(merged.years).sort().at(-1);
   }

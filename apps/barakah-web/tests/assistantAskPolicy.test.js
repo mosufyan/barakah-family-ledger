@@ -28,7 +28,9 @@ describe("assistant ask API routes", () => {
     expect(askRoute).toMatch(/gateAssistantAsk/);
     expect(askRoute).toMatch(/loadStoredAssistantPolicy/);
     expect(askRoute).toMatch(/readLedgerRow\(/);
-    expect(askRoute).toMatch(/assistantFollowUpSuggestions/);
+    // Typed, held to talk and live all go through the one path, chips included.
+    expect(askRoute).toMatch(/answerMember\(/);
+    expect(readFileSync(join(root, "lib/assistant/oneAnswer.js"), "utf8")).toMatch(/assistantFollowUpSuggestions/);
   });
 
   it("status route is ask-cap gated and rate limited", () => {
@@ -125,11 +127,9 @@ describe("answerAssistantQuestion", () => {
   it("answers category questions from ledger tools without network", async () => {
     const { answer } = await answerAssistantQuestion({
       message: "What are my top spending categories?",
-      locale: "en-US",
       ledger,
       members: [],
       policy: sanitizeAssistantPolicy(DEFAULT_ASSISTANT_POLICY),
-      grok: null,
     });
     expect(answer).toMatch(/groceries/i);
   });
@@ -137,11 +137,9 @@ describe("answerAssistantQuestion", () => {
   it("answers greetings without dumping the year snapshot", async () => {
     const { answer } = await answerAssistantQuestion({
       message: "Hey, how are you?",
-      locale: "en-US",
       ledger,
       members: [],
       policy: sanitizeAssistantPolicy(DEFAULT_ASSISTANT_POLICY),
-      grok: null,
     });
     expect(answer).toMatch(/doing well|happy to help/i);
     expect(answer).not.toMatch(/Net:|Income:|Savings:/i);
@@ -150,11 +148,9 @@ describe("answerAssistantQuestion", () => {
   it("still returns a year snapshot for vague ledger asks", async () => {
     const { answer } = await answerAssistantQuestion({
       message: "Summarize this year",
-      locale: "en-US",
       ledger,
       members: [],
       policy: sanitizeAssistantPolicy(DEFAULT_ASSISTANT_POLICY),
-      grok: null,
     });
     expect(answer).toMatch(/2026/);
     expect(answer).toMatch(/Net:|Income:|Savings:/i);
@@ -163,11 +159,9 @@ describe("answerAssistantQuestion", () => {
   it("chart asks include a mermaid pie with plain numeric values", async () => {
     const { answer } = await answerAssistantQuestion({
       message: "can you explain me with charts",
-      locale: "en-US",
       ledger,
       members: [],
       policy: sanitizeAssistantPolicy(DEFAULT_ASSISTANT_POLICY),
-      grok: null,
     });
     expect(answer).toMatch(/```mermaid/);
     expect(answer).toMatch(/pie title/);
@@ -177,38 +171,17 @@ describe("answerAssistantQuestion", () => {
     expect(answer).not.toMatch(/```mermaid[\s\S]*\$\d/);
   });
 
-  it("LLM quota exhausted → grounded only, no Grok call", async () => {
-    const grok = vi.fn().mockResolvedValue("Grok polish.");
+  it("works an answer out here, and asks no AI service to put it another way", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
     const { answer, usedLlm } = await answerAssistantQuestion({
-      message: "Summarize this year",
-      locale: "en-US",
-      ledger,
-      members: [],
+      message: "Summarize this year", ledger, members: [], member: { id: "o", role: "owner", smartAnswers: true },
       policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }),
-      grok,
-      grokApiKey: "test-key",
-      llmQuotaAvailable: false,
     });
-    expect(grok).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    expect(fetched).not.toHaveBeenCalled();
     expect(usedLlm).toBe(false);
-    expect(answer).toMatch(/2026/);
-  });
-
-  it("optional Grok enrich is mocked in tests", async () => {
-    const grok = vi.fn(async ({ grounded }) => grounded);
-    const { answer, usedLlm } = await answerAssistantQuestion({
-      message: "Summarize this year",
-      locale: "en-US",
-      ledger,
-      members: [],
-      policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true }),
-      grok,
-      grokApiKey: "test-key",
-    });
-    expect(grok).toHaveBeenCalled();
-    expect(usedLlm).toBe(true);
-    expect(answer).toMatch(/2026/);
-    expect(answer).toMatch(/Income/i);
+    expect(answer).toMatch(/2026[\s\S]*Income/i);
   });
 
   it("exposes default suggestions when enabled", () => {

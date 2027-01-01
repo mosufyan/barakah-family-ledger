@@ -17,11 +17,11 @@ def need(path: Path) -> None:
 need(ROOT / "Barakah.xcodeproj/project.pbxproj")
 need(ROOT / "Barakah.xcodeproj/xcshareddata/xcschemes/Barakah.xcscheme")
 for name in (
-    "Answer", "AnswerCharts", "AppLock", "Assistant", "AssistantView", "DashboardView", "BarakahApp", "Files", "GuidesView", "HomeClocks", "LedgerCore",
-    "LedgerStore", "LedgerWeb", "Line", "LiveCall", "MoreView", "Notifications", "OwnerViews", "Passwords", "PeopleView", "PhotoEditor",
+    "Answer", "AnswerCharts", "AppLock", "Assistant", "AssistantView", "AssistantThread", "DashboardView", "BarakahApp", "Files", "GuidesView", "HomeClocks", "LedgerCore",
+    "LedgerStore", "LedgerWeb", "Line", "LiveCall", "MoreView", "Notifications", "OwnerViews", "Passwords", "PeopleView", "PhotoEditor", "RoleViews",
     "RecoveryView", "Reminders", "RootView", "SavedSignIn", "SecureShare", "SecurityView", "Server", "SetupViews", "ShareLock", "ShareView", "SignInView", "SiriActions",
     "Theme", "TotalView", "TransactionsView", "WebScripts", "Workbook", "ZakatView", "Everything", "NativeCipher", "MermaidView",
-    "AppOwnerRules", "GrantView", "ConsoleView", "ConsoleRules", "ConsolePages", "ConsoleStarts", "ConsoleHousehold", "ConsoleAssistantPages", "ConsoleSignIn", "Passkeys", "PasskeysView", "PasskeyWords",
+    "AppOwnerRules", "GrantView", "ConsoleView", "ConsoleRules", "ConsolePages", "ConsoleStarts", "ConsoleHousehold", "ConsoleAssistantPages", "ConsoleSignIn", "Passkeys", "PasskeysView", "PasskeyWords", "SmartAnswerWords", "SmartAnswersView", "ConsoleAccess",
 ):
     need(ROOT / f"Barakah/{name}.swift")
 for name in (

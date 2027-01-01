@@ -8,7 +8,7 @@ const effective = (defaults, own) => {
   return withinAppOwner({ ...D }, settings, D);
 };
 
-describe("the assistant's features and limits are the App owner's", () => {
+describe("the assistant's features and limits are the Barakah admin's", () => {
   it("keeps what every household had on the day of the change", () => {
     const next = upgradedAllowances({
       defaults: { assistant: true, smart: true, aloud: true, live: true, shares: true, perDay: null, limits: {}, languages: null },
@@ -18,7 +18,7 @@ describe("the assistant's features and limits are the App owner's", () => {
         { id: "c", own: { smart: false }, stored: { enableChatLlm: true } },
       ],
     });
-    // Paid features stay off where the household had them off, even though the App owner allowed them.
+    // Paid features stay off where the household had them off, even though the Barakah admin allowed them.
     const a = effective(next.defaults, next.own.a);
     expect([a.enableAssistant, a.enableChatLlm, a.enableVoicePtt, a.enableVoiceS2s]).toEqual([true, false, false, false]);
     expect(a.chatMaxQuestionsPerMember).toBe(D.chatMaxQuestionsPerMember);
@@ -32,7 +32,7 @@ describe("the assistant's features and limits are the App owner's", () => {
     expect(patch).toEqual({ chatShowSuggestions: false, roleDefaults: {} });
   });
 
-  it("gives a household the App owner's numbers, whatever it stored before", () => {
+  it("gives a household the Barakah admin's numbers, whatever it stored before", () => {
     const out = withinAppOwner({ ...D, chatMaxQuestionsPerMember: 3, enableChatLlm: false }, { smart: true, assistant: true, limits: { questions: 25 }, perDay: null, languages: null }, D);
     expect([out.chatMaxQuestionsPerMember, out.enableChatLlm]).toEqual([25, true]);
   });
@@ -43,7 +43,7 @@ describe("the assistant's features and limits are the App owner's", () => {
     expect([fresh.smart, fresh.aloud, fresh.live]).toEqual([false, false, false]);
   });
 
-  it("reads a feature the App owner never set as allowed, as the old rule did", () => {
+  it("reads a feature the Barakah admin never set as allowed, as the old rule did", () => {
     const stored = { enableAssistant: true, enableChatLlm: true, enableVoicePtt: true, enableVoiceS2s: true };
     const next = upgradedAllowances({ defaults: { limits: { questions: 40 } }, households: [{ id: "h1", own: {}, stored }] });
     expect(next.defaults).toMatchObject({ assistant: true, smart: false, aloud: false, live: false });

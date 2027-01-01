@@ -1,15 +1,13 @@
+import { heard } from "../../lib/assistant/heard.js";
+import { answerMember } from "../../lib/assistant/oneAnswer.js";
+import { countingMissed } from "../../lib/assistant/reword.js";
 import { requireMember } from "../../lib/auth.js";
 import {
-  answerAssistantQuestion,
-  assistantFollowUpSuggestions,
   gateAssistantAsk,
   loadEffectiveAssistantPolicy,
   loadStoredAssistantPolicy,
 } from "../../lib/assistant/ask.js";
-import { DAILY_NEXT, handleDailyRequest } from "../../lib/assistant/daily.js";
-import { answerFollowUp } from "../../lib/assistant/followUp.js";
-import { answerFromGuides, appOf } from "../../lib/assistant/guideAnswers.js";
-import { handleWriteRequest } from "../../lib/assistant/writeRequest.js";
+import { appOf } from "../../lib/assistant/guideAnswers.js";
 import { maybeAlertQuotaHit } from "../../lib/assistant/alerts.js";
 import { consumeQuota, peekQuota } from "../../lib/assistant/quotas.js";
 import { rejectCrossOrigin } from "../../lib/csrf.js";
@@ -65,13 +63,11 @@ async function postHandler(request) {
     const body = await readJson(request);
     if (!body) return applyCookies(error(400, "Something went wrong sending that. Try again."), rlCookie);
 
-    const message = typeof body.message === "string" ? body.message.trim() : "";
-    if (!message) return applyCookies(error(400, "Message is required"), rlCookie);
-    if (message.length > 4000) {
+    if (typeof body.message === "string" && body.message.trim().length > 4000) {
       return applyCookies(error(400, "Message is too long"), rlCookie);
     }
-
-    const locale = typeof body.locale === "string" ? body.locale.trim() : "";
+    const message = typeof body.message === "string" ? heard(body.message) : "";
+    if (!message) return applyCookies(error(400, "Message is required"), rlCookie);
 
     const stored = await loadStoredAssistantPolicy();
     const policy = loadEffectiveAssistantPolicy(stored);
@@ -109,69 +105,47 @@ async function postHandler(request) {
       const llmPeek = await peekQuota({
         memberId: auth.member.id,
         kind: "llm",
-        policy,
+        policy: gate.policy,
       });
       llmQuotaAvailable = llmPeek.remaining > 0;
     }
 
-    const pending = typeof body.pendingWrite === "string" ? body.pendingWrite : "";
-    const guide = answerFromGuides({ message, member: auth.member, app: appOf(request) });
-    const { question, about, reply } = guide
-      ? { question: message, about: "", reply: null }
-      : await answerFollowUp({ message, before: body.before, pending, place: body.place, country: body.country, today: body.today, ledger, members, member: auth.member, policy });
-    const daily = guide ? null : reply || await handleDailyRequest({ message: question, pending, place: body.place, country: body.country, today: body.today, ledger, member: auth.member, members, policy });
-    const write = guide || daily || await handleWriteRequest({
-      message: question,
-      pending,
+    const { result, missed } = await countingMissed(() => answerMember({
+      message,
+      before: body.before,
+      pending: body.pendingWrite,
+      recent: body.recent,
+      place: body.place,
+      country: body.country,
+      today: body.today,
+      app: appOf(request),
       ledger,
-      member: auth.member,
       members,
-      policy,
+      member: auth.member,
+      policy: gate.policy,
       llmQuotaAvailable,
-    });
-    const result =
-      write ||
-      (await answerAssistantQuestion({
-        message: question,
-        locale,
-        ledger,
-        members,
-        member: auth.member,
-        policy,
-        llmQuotaAvailable,
-      }));
-    const { answer, usedLlm } = result;
+    }));
 
     let llmRemaining = null;
-    if (usedLlm) {
+    // A question the service put another way to no use was still paid for.
+    for (let n = missed + (result.usedLlm ? 1 : 0); n > 0; n--) {
       const llmQuota = await consumeQuota({
         memberId: auth.member.id,
         kind: "llm",
-        policy,
+        policy: gate.policy,
       });
       llmRemaining = llmQuota.remaining;
     }
 
-    const drafts = write?.draft ? [write.draft] : [];
-
-    const suggestions = result.choices?.length ? result.choices : daily && !reply ? DAILY_NEXT : assistantFollowUpSuggestions({
-      message,
-      answer,
-      policy,
-      hasDraft: drafts.length > 0,
-      writeStage: drafts.length > 0 ? "awaiting_confirm" : undefined,
-      draftAction: String(write?.draft?.intent?.action || ""),
-    });
-
     return applyCookies(
       json({
         ok: true,
-        answer,
-        ...(drafts.length ? { drafts } : {}),
-        ...(write?.pending ? { pendingWrite: write.pending } : {}),
+        answer: result.answer,
+        ...(result.draft ? { drafts: [result.draft] } : {}),
+        ...(result.pending ? { pendingWrite: result.pending } : {}),
         // What a "yes" or "break it down" will be about. The app sends it back; nothing is kept here.
-        ...((write?.about || about) && !drafts.length && !write?.pending ? { about: write?.about || about } : {}),
-        ...(suggestions.length ? { suggestions } : {}),
+        ...(result.about ? { about: result.about } : {}),
+        ...(result.suggestions.length ? { suggestions: result.suggestions } : {}),
         remaining: {
           question: quota.remaining,
           ...(llmRemaining != null ? { llm: llmRemaining } : {}),

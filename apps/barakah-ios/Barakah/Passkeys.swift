@@ -104,9 +104,23 @@ enum Passkeys {
         defer { if !aboveKeyboard { sheetOpen = false } }
         // Through the page, the server asks only on a phone that has signed in before, and says so if not.
         let question: PasskeyQuestion = try await Server.post("api/auth/passkeys/sign-in-options", ["app": !direct])
+        return try await Server.post("api/auth/passkeys/sign-in", ["token": question.token, "response": try await answer(question, aboveKeyboard: aboveKeyboard)])
+    }
+
+    /// Shows that it is them, for something that needs it fresh: the same sheet, without signing in again. Closing it throws `CancellationError`.
+    static func proof() async throws -> [String: Any] {
+        sheetOpen = true
+        defer { sheetOpen = false }
+        let question: PasskeyQuestion = try await Server.post("api/grant", ["question": true, "app": !direct])
+        do { return ["token": question.token, "response": try await answer(question, aboveKeyboard: false)] } catch is Problem {
+            throw Problem(words: "This phone could not use a passkey. Use your authenticator instead.")
+        }
+    }
+
+    private static func answer(_ question: PasskeyQuestion, aboveKeyboard: Bool) async throws -> [String: Any] {
         if !direct {
             guard let answer = try await askOnPage(question, adding: false) else { throw Problem(words: useThePassword) }
-            return try await Server.post("api/auth/passkeys/sign-in", ["token": question.token, "response": answer])
+            return answer
         }
         guard question.site == Server.base.host, let challenge = question.challenge else { throw Problem(words: useThePassword) }
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: question.site).createCredentialAssertionRequest(challenge: challenge)
@@ -114,10 +128,7 @@ enum Passkeys {
         let used: ASAuthorizationCredential
         do { used = try await ask(request, aboveKeyboard: aboveKeyboard) } catch { throw words(error, useThePassword) }
         guard let used = used as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw Problem(words: useThePassword) }
-        return try await Server.post("api/auth/passkeys/sign-in", [
-            "token": question.token,
-            "response": PasskeyAnswer.signed(id: used.credentialID, clientData: used.rawClientDataJSON, authenticator: used.rawAuthenticatorData, signature: used.signature, person: used.userID),
-        ])
+        return PasskeyAnswer.signed(id: used.credentialID, clientData: used.rawClientDataJSON, authenticator: used.rawAuthenticatorData, signature: used.signature, person: used.userID)
     }
 
     // MARK: Our page, inside the app

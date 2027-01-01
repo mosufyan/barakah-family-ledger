@@ -1,5 +1,5 @@
 import {
-  createInvite,
+  createInvite, whenFull,
   requireMember,
 } from "../lib/auth.js";
 import { household, sql } from "../lib/db.js";
@@ -20,6 +20,7 @@ import { applyCookies } from "../lib/responseHeaders.js";
 import { columns, emailHasAccount, withDetails, withoutEmails } from "../lib/personal.js";
 import { validateEmail, validateName } from "../lib/validate.js";
 import { wrapApi } from "../lib/apiRoute.js";
+import { GIVEN_ROLES, givenRole } from "../src/roles.js";
 
 async function getHandler(request) {
   try {
@@ -83,7 +84,8 @@ async function postHandler(request) {
     const emailCheck = validateEmail(body.email);
     if (!emailCheck.ok) return applyCookies(error(400, emailCheck.message), rlCookie);
     const email = emailCheck.email;
-    const role = body.role === "editor" ? "editor" : "viewer";
+    const role = body.role === undefined ? GIVEN_ROLES[0] : givenRole(body.role);
+    if (!role) return applyCookies(error(400, "Choose Contributor, Editor or Viewer"), rlCookie);
     const nameCheck = validateName(body.name);
     if (!nameCheck.ok) return applyCookies(error(400, nameCheck.message), rlCookie);
     const name = nameCheck.name;
@@ -100,7 +102,8 @@ async function postHandler(request) {
       role,
       name,
       invitedBy: auth.member.id,
-    });
+    }).catch(whenFull);
+    if (invite.full) return applyCookies(error(409, invite.full), rlCookie);
 
     const origin = publicAppOrigin(request);
     const link = `${origin}/#invite=${encodeURIComponent(invite.token)}`;

@@ -160,7 +160,7 @@ export async function restorePlain({ batch = 50 } = {}) {
  * When the server's key was lost and nobody is signed in: with the server's new key in place, a
  * household's recovery key opens its records, and they are written again for the new key. People
  * are found by email again afterwards. The founding household's key also brings back the app's own
- * records (requests to join, start links, the App owner's address).
+ * records (requests to join, start links, the Barakah admin's address).
  * @returns {Promise<{ written: number, locked: number } | null>} null when no household has this key
  */
 export async function recoverWithCode(code) {

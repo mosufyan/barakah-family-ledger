@@ -17,6 +17,7 @@ export function isGrokChatConfigured(opts = {}) {
  * @param {{
  *   messages: Array<{ role: string, content: string }>,
  *   model?: string,
+ *   schema?: object,
  *   apiKey?: string,
  *   baseUrl?: string,
  *   fetchImpl?: typeof fetch,
@@ -26,6 +27,7 @@ export function isGrokChatConfigured(opts = {}) {
 export async function grokChatCompletion({
   messages,
   model = "",
+  schema,
   apiKey,
   baseUrl,
   fetchImpl = fetch,
@@ -42,6 +44,7 @@ export async function grokChatCompletion({
     model: modelId,
     messages,
     temperature: 0.2,
+    ...(schema && { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema } } }),
   };
   const res = await fetchImpl(`${base}/chat/completions`, {
     method: "POST",

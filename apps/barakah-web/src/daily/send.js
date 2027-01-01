@@ -9,15 +9,16 @@
 import { categoriesForKind, categoryMeta, emptyCustomCategories, parseCustomCategoryForm } from "../categories.js";
 import { investChosen } from "../yearInvest.js";
 import { countryName, currencyOf } from "../countries.js";
-import { kindFor, listFor, setListFor } from "../homes.js";
+import { resolveGivingCategory } from "../calc.js";
+import { HOMES, homesOf, kindFor, LIST_TYPES, listFor, setListFor } from "../homes.js";
 import { normalizeItem, nowTimestamp, pushAudit, totalsFollowLines, yearAfter } from "../model.js";
-import { moneyText } from "./book.js";
+import { countryOf, moneyText } from "./book.js";
 
 const TYPES = { income: "income", expense: "expenses", invest: "investments" };
 
 /** Where the ledger already had its own name. Every other Daily category has the same id in both. */
 const SAME = {
-  expense: { restaurant: "restaurants", health: "health", travel: "holidays", charity: "donations", fees: "bank-fees" },
+  expense: { restaurant: "restaurants", health: "health", travel: "holidays", charity: "donations", qurbani: "donations", fees: "bank-fees" },
   income: { profit: "stocks-profit", received: "gifts" },
   invest: {},
 };
@@ -111,21 +112,28 @@ export function planDailySend(state, ask) {
       const id = `${here}${wholeYear ? "Y" : ""}${short(line.category)}`;
       const before = list.find((x) => x.id === id);
       const chosen = ask.to?.[line.category];
-      const kept = before && choices.some((c) => c.id === before.category) ? before.category : null;
-      const to = choices.some((c) => c.id === chosen) ? chosen : kept || home(line);
+      const usual = home(line);
+      const group = String(line.groupName || "").trim().slice(0, 60);
+      // An earlier version filed "Face mask" under Mosque because of a word in its name. That guess is not kept.
+      const guessed = before && usual !== before.category && resolveGivingCategory({ category: usual, label: before.label }) === before.category
+        && resolveGivingCategory({ category: usual, label: before.label, group }) !== before.category;
+      const kept = before && !guessed && choices.some((c) => c.id === before.category) ? before.category : null;
+      const to = choices.some((c) => c.id === chosen) ? chosen : kept || usual;
       const meta = named(to);
       const label = `${String(line.name).trim() || "Other"}, ${periodName(ask.period)}`.slice(0, 200);
       // Family may file a category under a built-in one when it saves (a household's own "Mosque" under giving).
       // Compare with what it will hold after saving, or the same line looks changed on every load.
-      const stored = normalizeItem({ id, label, amount: 1, category: to }).category;
+      const tint = /^#[0-9a-f]{6}$/i.test(line.groupColor || "") ? line.groupColor : "";
+      const stored = normalizeItem({ id, label, amount: 1, category: to, symbol: String(line.icon || ""), group, tint });
       return {
         id, category: line.category, label,
         amount: line.amount, value: money(line.amount), to, toLabel: meta.label, icon: meta.icon || "", symbol: String(line.icon || ""),
-        group: String(line.groupName || "").trim().slice(0, 60), tint: /^#[0-9a-f]{6}$/i.test(line.groupColor || "") ? line.groupColor : "",
+        group, tint,
         was: before ? money(before.amount) : "",
-        same: Boolean(before) && cents(before.amount) === line.amount && (before.category === to || before.category === stored)
-          && (before.symbol || "") === String(line.icon || "") && before.period === ask.period
-          && (before.group || "") === String(line.groupName || "").trim().slice(0, 60),
+        same: Boolean(before) && cents(before.amount) === line.amount && (before.category === to || before.category === stored.category) && before.period === ask.period
+          // Its name, icon, group and colour in Daily too, so a renamed category is renamed in every month.
+          && (before.label === label || before.label === stored.label)
+          && ["symbol", "group", "tint"].every((field) => (before[field] || "") === (stored[field] || "")),
         on: !skip.has(line.category),
       };
     });
@@ -170,6 +178,42 @@ export function planDailySends(state, asks) {
 const unsure = (plan) => plan.ok && plan.first && plan.lines.some((x) => x.on) && plan.typed.some((x) => !x.on);
 /** The years and lists that "Keep Family up to date" is waiting for someone to check. */
 export const waitingSends = (state, asks) => asks.filter((ask) => !(ask?.type === "invest" && investChosen(state, ask.country)) && unsure(planDailySend(state, ask)));
+
+/**
+ * What this member's Daily sent before and no longer has: a year whose last entry was moved or deleted, or a
+ * country whose last wallet went. Asked for with no lines, so sending takes the old totals away.
+ * Only this member's own lines from Daily are ever named. A period Daily still has any entry for is left
+ * alone, and so is everything when an entry's wallet cannot be found.
+ * @param {object} state the whole ledger
+ * @param {{ wallets: object[], entries: object[] }} book the member's own book, as it was read
+ * @param {string} member
+ * @param {DailySend[]} asks what Daily sends now
+ */
+export function staleAsks(state, book, member, asks) {
+  if (!Array.isArray(book?.wallets) || !Array.isArray(book?.entries)) return [];
+  const who = String(member || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+  if (!who) return [];
+  const wallets = new Map(book.wallets.map((w) => [w.id, countryOf(w)]));
+  const has = (country, period) => book.entries.some((e) => String(e.date).startsWith(period)
+    && [e.wallet, ...(e.to ? [e.to] : [])].some((id) => !wallets.has(id) || wallets.get(id) === country));
+  const sent = new Set(asks.map((ask) => `${ask.country}|${ask.type}|${ask.period}`));
+  const out = new Map();
+  for (const [yearId, year] of Object.entries(state.years || {})) {
+    for (const country of new Set([...HOMES, ...homesOf(state), ...Object.keys(year.more || {})])) {
+      for (const type of LIST_TYPES.filter((x) => Object.hasOwn(TYPES, x))) {
+        const start = `daily-${who}-${country}${type}-${yearId}-`;
+        for (const { id } of listFor(year, country, type)) {
+          if (!String(id).startsWith(start)) continue;
+          const month = /^(0[1-9]|1[0-2])-/.exec(id.slice(start.length))?.[1];
+          const period = month ? `${yearId}-${month}` : yearId;
+          const key = `${country}|${type}|${period}`;
+          if (!sent.has(key) && !out.has(key) && !has(country, period)) out.set(key, { country, type, period, lines: [] });
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
 
 /** Makes one plan's change on `state` itself, and says what it was. */
 function applyOne(state, ask, auto) {
@@ -249,7 +293,8 @@ export function applyDailySend(state, given) {
     : done.length === 1 ? `Sent ${plan.name} ${TYPES[ask.type]} from Daily to ${where}: ${plan.sum}`
       : `Sent ${plan.name} from Daily to ${where}: ${parts.join(", ")}`;
   // One line for a busy day, not one for every coffee.
-  if (given.auto && state.audit?.[0]?.message === message) state.audit = state.audit.slice(1);
+  const last = state.audit?.[0];
+  if (given.auto && last?.message === message && (!last.member || last.member === ask.member)) state.audit = state.audit.slice(1);
   pushAudit(state, message);
   return { ok: true, message };
 }

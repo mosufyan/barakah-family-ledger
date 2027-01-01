@@ -1,5 +1,5 @@
 /**
- * The App owner's console: every household's facts and controls, start links, requests, the log
+ * The Barakah admin's console: every household's facts and controls, start links, requests, the log
  * and a read-only assistant. It never shows a household's money unless that household's owner
  * granted it, and it signs out after 15 minutes.
  */
@@ -9,10 +9,11 @@ import "@fontsource/sora/700.css";
 import "./console.css";
 import { icon } from "../daily/icons.js";
 import { escapeHtml as e } from "../escapeHtml.js";
+import { accessHtml, MANY, mountAccess } from "./access.js";
 import { allowanceFromForm, allowanceHtml, appAssistantFromForm, appAssistantHtml, assistantUseFacts } from "./assistantPage.js";
 
 const root = document.getElementById("console");
-let SECTIONS = [
+const SECTIONS = [
   ["overview", "Overview", "chart.bar.fill"],
   ["health", "Health", "cross.case.fill"],
   ["households", "Households", "house.fill"],
@@ -29,7 +30,7 @@ const SESSION_MS = 15 * 60 * 1000;
 const ACTION_WORDS = {
   authenticator_started: "Started setting up the console's authenticator", authenticator_set: "Gave the console its own authenticator",
   authenticator_refused: "A change to the console's authenticator was refused",
-  became_app_owner: "Became the App owner", "alert-test": "Sent a test alert", signed_in: "Signed in", signed_out: "Signed out", sign_in_failed: "A console sign-in failed",
+  became_app_owner: "Became the Barakah admin", "alert-test": "Sent a test alert", signed_in: "Signed in", signed_out: "Signed out", sign_in_failed: "A console sign-in failed",
   start_made: "Made a start link", start_used: "A start link started a household", start_withdrawn: "Withdrew a start link",
   request_dismissed: "Dismissed a request", request_started: "Sent a start link for a request",
   pause: "Paused the household", resume: "Resumed the household", "pause-member": "Paused a person", "resume-member": "Resumed a person",
@@ -37,6 +38,11 @@ const ACTION_WORDS = {
   "assistant-limits": "Changed the assistant's daily limit", handover: "Arranged a handover", "stop-handover": "Stopped a handover",
   handover_done: "The handover took place", handover_stopped_by_owner: "The owner stopped the handover",
   handover_stopped_member_left: "The handover stopped: the new owner left", money_viewed: "Looked at the yearly totals",
+  family_viewed: "Looked at Family", zakat_viewed: "Looked at Zakat", daily_viewed: "Looked at a person's Daily",
+  family_added: "Added a line in Family", family_changed: "Changed a line in Family", family_removed: "Deleted a line in Family",
+  zakat_added: "Added a line in Zakat", zakat_changed: "Changed a line in Zakat", zakat_removed: "Deleted a line in Zakat",
+  daily_added: "Added a transaction in a person's Daily", daily_changed: "Changed a transaction in a person's Daily", daily_removed: "Deleted a transaction in a person's Daily",
+  family_asked: "Asked to see Family and Zakat", daily_asked: "Asked to see a person's Daily",
   console_asked: "Asked the assistant", allowance: "Changed what the household's assistant may do",
   "app-assistant": "Changed the assistant for every household", "household-defaults": "Changed what every household has",
   "cloud-copy-started": "Started a copy to the new server", "cloud-copy": "Copied everything to the new server", "cloud-copy-failed": "A copy to the new server did not finish",
@@ -96,11 +102,11 @@ function signedOut(notice = "") {
 // ——— Sign-in ———
 
 function showSignIn(notice = "") {
-  document.title = "Sign in to the App console · Barakah Family Ledger";
+  document.title = "Sign in to the Admin console · Barakah Family Ledger";
   root.innerHTML = `<main class="c-gate">
     <form class="c-gate-card" novalidate>
       <img class="c-gate-mark" src="./favicon.svg" alt="" width="56" height="56" />
-      <h1 tabindex="-1">App console</h1>
+      <h1 tabindex="-1">Admin console</h1>
       <p class="c-gate-lede">For the person who looks after every household. Each sign-in lasts 15 minutes.</p>
       ${notice ? `<p class="c-note" role="status">${e(notice)}</p>` : ""}
       <label class="c-field"><span>Email</span><input name="email" type="email" autocomplete="username" required /></label>
@@ -143,7 +149,7 @@ function frame() {
   const nav = SECTIONS.map(([id, name, glyph]) => `<button type="button" class="c-nav-item" data-go="${id}" ${id === section ? 'aria-current="page"' : ""}>${icon(glyph)}<span>${name}</span></button>`).join("");
   root.innerHTML = `<div class="c-shell">
     <aside class="c-rail">
-      <div class="c-brand"><img src="./favicon.svg" alt="" width="36" height="36" /><span>Barakah<small>App console</small></span></div>
+      <div class="c-brand"><img src="./favicon.svg" alt="" width="36" height="36" /><span>Barakah<small>Admin console</small></span></div>
       <nav class="c-nav" aria-label="Console">${nav}</nav>
     </aside>
     <div class="c-main">
@@ -223,7 +229,7 @@ async function showOverview(place) {
       <td>${count(h.dailyPeople)}</td><td>${count(h.assistantLast30)}</td><td>${h.failedLast7 ? `<span class="c-pill c-pill--warn">${count(h.failedLast7)}</span>` : "0"}</td></tr>`).join("");
   place.innerHTML = `<div class="c-stats">${tile(m.households.total, "households")}${tile(m.people.total, "people")}${tile(m.people.activeLast7, "active this week")}${tile(m.assistant.last30, "assistant changes this month")}</div>
     <div class="c-grid-2">
-      ${card("People", "", facts([["Owners", count(m.people.owners)], ["Editors", count(m.people.editors)], ["Viewers", count(m.people.viewers)], ["New this month", count(m.people.newLast30)], ["Active this month", count(m.people.activeLast30)], ["With an authenticator", `${count(m.people.withAuthenticator)} (${share(m.people.withAuthenticator, m.people.total)})`]]))}
+      ${card("People", "", facts([["Owners", count(m.people.owners)], ["Editors", count(m.people.editors)], ["Contributors", count(m.people.contributors)], ["Viewers", count(m.people.viewers)], ["New this month", count(m.people.newLast30)], ["Active this month", count(m.people.activeLast30)], ["With an authenticator", `${count(m.people.withAuthenticator)} (${share(m.people.withAuthenticator, m.people.total)})`]]))}
       ${card("Sign-ins", "", facts([["Today", count(m.signIns.today)], ["This week", count(m.signIns.last7)], ["This month", count(m.signIns.last30)], ["Failed today", count(m.signIns.failedToday)], ["Failed this week", count(m.signIns.failedLast7)]]))}
       ${card("Assistant", "Changes people confirmed, and what was asked in the last day.", facts(assistantUseFacts(m.assistant).map(([words, value]) => [words, count(value)])))}
       ${card("Households and more", "", facts([["Households", count(m.households.total)], ["Paused", count(m.households.paused)], ["New this month", count(m.households.newLast30)], ["People using Daily", count(m.daily.people)], ["Daily this week", count(m.daily.activeLast7)], ["Receipts kept", count(m.daily.receipts)], ["Devices with alerts", count(m.other.alertDevices)], ["Open shared files", count(m.other.openShares)], ["Invites waiting", count(m.other.openInvites)], ["Requests waiting", count(m.other.pendingRequests)]]))}
@@ -237,7 +243,7 @@ async function showOverview(place) {
 // ——— Health: how the server is doing, for every household ———
 
 const when = (value) => (value ? new Date(value).toLocaleString() : "Not yet");
-const EVENT_WORDS = { login_failed: "Failed sign-in", mfa_failed: "Wrong authenticator code", passkey_failed: "Passkey that did not match", password_failed: "Wrong password while signed in", passkey_added: "Passkey added", passkey_removed: "Passkey removed", app_owner_action: "App owner action", grant_given: "Help given", grant_stopped: "Help stopped", recovery_key_made: "Recovery key made", recovery_key_used: "Recovery key used", recovery_key_failed: "Recovery key failed", mfa_reset_by_owner: "Authenticator reset by owner" };
+const EVENT_WORDS = { login_failed: "Failed sign-in", mfa_failed: "Wrong authenticator code", passkey_failed: "Passkey that did not match", password_failed: "Wrong password while signed in", passkey_added: "Passkey added", passkey_removed: "Passkey removed", app_owner_action: "Barakah admin action", grant_given: "Help given", grant_stopped: "Help stopped", family_view_given: "Family opened to look", family_edit_given: "Family opened to change", daily_view_given: "A Daily opened to look", daily_edit_given: "A Daily opened to change", family_access_stopped: "Access to Family stopped", daily_access_stopped: "Access to a Daily stopped", recovery_key_made: "Recovery key made", recovery_key_used: "Recovery key used", recovery_key_failed: "Recovery key failed", mfa_reset_by_owner: "Authenticator reset by owner" };
 
 async function showHealth(place) {
   const { health: h } = await api("./api/console/health");
@@ -277,7 +283,7 @@ async function showHouseholds(place) {
   const rows = households.map((h) => `<li><button type="button" class="c-house" data-house="${e(h.id)}" ${chosen === h.id ? 'aria-current="true"' : ""}>
       <span class="c-house-name">${e(h.name)}<small>${e(h.owner.name || "No owner")}</small></span>
       <span class="c-house-meta"><span class="c-pill c-pill--${h.status === "active" ? "ok" : "stop"}">${h.status === "active" ? "Active" : "Paused"}</span>
-        ${h.grant ? '<span class="c-pill c-pill--gold">Help on</span>' : ""}${h.handover ? '<span class="c-pill c-pill--warn">Handover</span>' : ""}
+        ${h.grant || h.access?.length ? '<span class="c-pill c-pill--gold">Help on</span>' : ""}${h.handover ? '<span class="c-pill c-pill--warn">Handover</span>' : ""}
         <span class="c-house-facts">${h.members} ${h.members === 1 ? "person" : "people"}, used ${ago(h.lastUsedAt).toLowerCase()}</span></span>
       ${icon("right")}</button></li>`).join("");
   place.innerHTML = `<div class="c-stats">${stat(totals.households, "households")}${stat(totals.members, "people")}${stat(totals.signInsLast7, "sign-ins this week")}${stat(totals.assistantUseLast30, "assistant changes this month")}</div>
@@ -300,8 +306,9 @@ async function showHouseholds(place) {
 
 async function showHousehold(place, house) {
   place.innerHTML = '<p class="c-muted">Loading…</p>';
-  const [{ people, allowance, own }, totals] = await Promise.all([
+  const [{ people, allowance, own }, access, totals] = await Promise.all([
     api(`./api/console/household?id=${encodeURIComponent(house.id)}`),
+    api(`./api/console/access?household=${encodeURIComponent(house.id)}`),
     house.grant ? api(`./api/console/money?household=${encodeURIComponent(house.id)}`).catch(() => null) : Promise.resolve(null),
   ]);
   const fact = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
@@ -321,14 +328,15 @@ async function showHousehold(place, house) {
       ${fact("Recovery key", house.recoveryKey ? "Made" : "Not made")}${fact("Stored", size(house.storageBytes))}
       ${house.handover ? fact("Handover", clock(house.handover.due)) : ""}
     </dl>
-    <section class="c-block c-money ${totals ? "is-open" : ""}">
+    <section class="c-block c-money ${totals ? "is-open" : ""}" tabindex="0" aria-label="Money">
       <h3>${icon("lock.fill")}Money</h3>
-      ${totals ? `<p class="c-muted">The owner allowed this until ${clock(totals.until)}. Totals only.</p>
+      ${totals ? `<p class="c-muted">${totals.until ? `The owner allowed this until ${clock(totals.until)}.` : "The owner allowed this until they turn it off."} Yearly totals.</p>
         <table class="c-table"><thead><tr><th scope="col">Year</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Invested</th><th scope="col">Left</th></tr></thead>
-        <tbody>${totals.years.map((y) => `<tr><th scope="row">${e(y.year)}</th><td>${money(y.income)}</td><td>${money(y.expenses)}</td><td>${money(y.investments)}</td><td>${money(y.left)}</td></tr>`).join("") || '<tr><td colspan="5">No years yet.</td></tr>'}</tbody></table>`
-      : '<p class="c-muted">Locked. Only the household\'s owner can let you see their yearly totals, for an hour, a day or a week.</p>'}
+        <tbody>${totals.years.map((y) => `<tr><th scope="row">${e(y.year)}</th><td data-label="Income">${money(y.income)}</td><td data-label="Expenses">${money(y.expenses)}</td><td data-label="Invested">${money(y.investments)}</td><td data-label="Left">${money(y.left)}</td></tr>`).join("") || '<tr><td colspan="5">No years yet.</td></tr>'}</tbody></table>`
+      : '<p class="c-muted">Locked. Only the household\'s owner can let you see it. You can ask under Access.</p>'}
     </section>
-    <section class="c-block"><h3>People</h3><ul class="c-people">${people.map(person).join("")}</ul></section>
+    ${accessHtml({ people, access })}
+    <section class="c-block"><h3>People</h3><ul class="c-people ${people.length > MANY ? "is-long" : ""}" aria-label="People" ${people.length > MANY ? 'tabindex="0"' : ""}>${people.map(person).join("")}</ul></section>
     <section class="c-block"><h3>Controls</h3>
       <div class="c-controls">
         <button type="button" class="c-btn ${house.status === "active" ? "c-btn--stop" : "c-btn--gold"}" data-act="${house.status === "active" ? "pause" : "resume"}">${house.status === "active" ? "Pause the household" : "Resume the household"}</button>
@@ -346,6 +354,7 @@ async function showHousehold(place, house) {
         : '<p class="c-muted">Follows the defaults for every household, set on the Assistant page. Change anything here to set this household apart.</p>'}
       <form class="c-allow" data-allowance novalidate>${allowanceHtml(allowance, { prefix: "h" })}</form>
     </section></article>`;
+  mountAccess(place, { house, api, busy, confirmed, refresh: show });
   const problem = place.querySelector("[data-problem]");
   const act = (button, body, words) => busy(button, words, async () => {
     await api("./api/console/household", { method: "POST", body: { id: house.id, ...body } });
@@ -677,7 +686,7 @@ function showRecoveryCodes(place, codes) {
 async function start() {
   try {
     me = await api("./api/console/me");
-    document.title = "App console";
+    document.title = "Admin console";
     frame();
   } catch {
     signedOut();

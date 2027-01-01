@@ -34,7 +34,7 @@ try {
       throw error;
     }
   }
-  // Once: the assistant's features, limits and languages became the App owner's alone.
+  // Once: the assistant's features, limits and languages became the Barakah admin's alone.
   const upgrade = "029_assistant_owner_upgrade";
   const upgraded = (await client.query("select 1 from schema_migrations where name = $1", [upgrade])).rows.length > 0;
   if (!upgraded) {

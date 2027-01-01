@@ -317,3 +317,11 @@ enum Motion {
 func plural(_ count: Int, _ one: String, _ many: String? = nil) -> String {
     "\(count) \(count == 1 ? one : many ?? one + "s")"
 }
+
+/// A small sign right beside its words. In a list, a plain label puts them far apart.
+struct CloseLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) { configuration.icon; configuration.title }
+    }
+}
+extension LabelStyle where Self == CloseLabel { static var close: CloseLabel { CloseLabel() } }

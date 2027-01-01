@@ -31,7 +31,7 @@ beforeAll(async () => {
   app = (await createAppSession()).cookie.split(";")[0];
 }, 120_000);
 
-describe("what the App owner can do to a household", () => {
+describe("what the Barakah admin can do to a household", () => {
   it("needs the console sign-in and a household that exists", async () => {
     expect((await doIt({ id: a.id, action: "pause" }, await a.cookie("owner"))).status).toBe(401);
     expect((await doIt({ id: "h-nope", action: "pause" })).status).toBe(404);
@@ -42,7 +42,7 @@ describe("what the App owner can do to a household", () => {
     const res = await people(new Request(`${ORIGIN}/api/console/household?id=${encodeURIComponent(a.id)}`, { headers: { cookie: app } }));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.people.map((p) => p.role).sort()).toEqual(["editor", "owner", "viewer"]);
+    expect(body.people.map((p) => p.role).sort()).toEqual(["contributor", "editor", "owner", "viewer"]);
     expect(Object.keys(body.people[0]).sort()).toEqual(["authenticator", "id", "name", "role", "status"]);
     expect(JSON.stringify(body)).not.toContain("@");
     expect((await people(new Request(`${ORIGIN}/api/console/household?id=h-nope`, { headers: { cookie: app } }))).status).toBe(404);

@@ -197,12 +197,14 @@ final class LedgerCore {
         let afterTax: Bool
         let taxPct: Double?
         let penaltyPct: Double?
+        /// Earlier years fill this one in again when a typed value is deleted.
+        let fills: Bool?
         /// Jewelry is priced like the metal it is made of.
         var pureMetal: String { category.hasPrefix("silver") ? "silver" : "gold" }
         var id: String { category + saved }
 
         enum CodingKeys: String, CodingKey {
-            case saved = "id", category, label, icon, color, value, share, manual, metal, country, currency, amount, notes, grams, rate, percent, karat, group, rule, owed, rate100, counts, ownCounts, counted, afterTax, taxPct, penaltyPct
+            case saved = "id", category, label, icon, color, value, share, manual, metal, country, currency, amount, notes, grams, rate, percent, karat, group, rule, owed, rate100, counts, ownCounts, counted, afterTax, taxPct, penaltyPct, fills
         }
     }
 
@@ -367,6 +369,11 @@ final class LedgerCore {
         core.context.exception = nil
         return (try? JSONDecoder().decode([Guide].self, from: Data(text.utf8))) ?? []
     }
+    func goodToKnow() -> GoodToKnow {
+        // Built into the app, so it is always there and always reads.
+        try! JSONDecoder().decode(GoodToKnow.self, from: Data((core.invokeMethod("goodToKnow", withArguments: [])?.toString() ?? "").utf8))
+    }
+    func roleChangeNote(from: String, to: String, name: String) -> String { core.invokeMethod("roleChangeNote", withArguments: [from, to, name])?.toString() ?? "" }
     func firstGuide(_ page: String, canEdit: Bool) -> String { core.invokeMethod("firstGuide", withArguments: [page, canEdit])?.toString() ?? "" }
 
     func dashboard(_ year: String, currency: String) throws -> Dashboard { try call("dashboard", year, currency) }

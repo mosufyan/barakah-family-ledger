@@ -13,12 +13,12 @@ import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
 
 const SYSTEM =
-  "You help the App owner look after the households using this app. Use only the facts given. " +
-  "You cannot change anything: you have no tools, and the App owner acts from the console buttons. " +
+  "You help the Barakah admin look after the households using this app. Use only the facts given. " +
+  "You cannot change anything: you have no tools, and the Barakah admin acts from the console buttons. " +
   "If asked to do something, say which console button does it. Money appears only for households that granted help; never guess money for the others. " +
   "Names and amounts appear as placeholder tokens: keep them exactly. Reply in a few short lines.";
 
-/** A question to the App owner's assistant. It reads facts and answers; it never acts. */
+/** A question to the Barakah admin's assistant. It reads facts and answers; it never acts. */
 async function postHandler(request) {
   let cookie = "";
   try {

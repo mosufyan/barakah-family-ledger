@@ -3,8 +3,8 @@ import { isHosted } from "./hosting.js";
 
 /** Default JSON body cap for auth / form endpoints (bytes). */
 export const JSON_BODY_MAX_BYTES = 64 * 1024;
-/** Larger cap for ledger import payloads. */
-export const JSON_BODY_MAX_LEDGER_BYTES = 2_000_000;
+/** For a household's whole books, which may come in one save or from a backup. */
+export const JSON_BODY_MAX_LEDGER_BYTES = 25_000_000;
 
 /**
  * Baseline security headers for API JSON responses.
@@ -61,7 +61,7 @@ export function tooManyTries(retryAfterSec) {
 export const CONFLICT_MESSAGE = "Someone else just saved a change. Try again.";
 
 /** A feature the server has not been set up for yet. */
-export const NOT_SET_UP_MESSAGE = "This isn't available yet. Ask the App owner.";
+export const NOT_SET_UP_MESSAGE = "This isn't available yet. Ask the Barakah admin.";
 
 /** The request body could not be read. */
 export const BAD_BODY_MESSAGE = "Something went wrong sending that. Try again.";

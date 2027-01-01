@@ -2,9 +2,11 @@
 import { applyDataCss } from "../domCss.js";
 import { escapeHtml as e } from "../escapeHtml.js";
 import { openDialog } from "../formSteps.js";
+import { LIMITS } from "../limits.js";
+import { ROLES } from "../roles.js";
 import { COUNTRIES, countryName, currencyOf, digitsOf, flagOf, MONEY } from "../countries.js";
 import {
-  billEntry, categoryOf, countWords, NOTE_MOST, coins, HOLDS_CASH, countriesOf, countryOf, dailySums, exchange, FLOWS, frequent, INSIGHTS, insightsOf, INVESTING, investingGuess, keepSending, KINDS, moneyText, newId, openCategories, openWallets, postBills, put, removeWallet, sectionCountry, sendAsks, settle, showIn, stopSending, symbolOf, typedValue, TYPES, usualCategory, usualWallet, walletOf,
+  billEntry, categoryOf, countWords, NOTE_MOST, coins, HOLDS_CASH, countriesOf, countryOf, dailySums, exchange, FLOWS, frequent, INSIGHTS, insightsOf, INVESTING, investingGuess, keepSending, KINDS, moneyText, newId, openCategories, openWallets, postBills, put, removeWallet, sectionCountry, sendAsks, settle, showIn, shownBalance, stopSending, symbolOf, typedValue, TYPES, usualCategory, usualWallet, walletOf, wantedBalance,
 } from "./book.js";
 import { addDays, addMonths, dateOf, firstTime, makeDay, monthLength, nextTime, REPEATS, weekday } from "./day.js";
 import { COLORS, icon, iconName, ICONS, PAGE_COLORS } from "./icons.js";
@@ -12,7 +14,8 @@ import { changeDaily, daily, nameOf, shareDaily } from "./store.js";
 import { cloudAddReceipt, cloudReceipt, cloudReceipts, cloudRemoveReceipt } from "../cloud.js";
 import { pageAsCsv, readWorkbook } from "../readWorkbook.js";
 import { DATA_PAGE } from "../barakahData.js";
-import { FIELDS, fileText, IMPORT_MAX_BYTES, importInto, importsOf, readImport, removeImport, wasImported } from "./table.js";
+import { FIELDS, fileText, IMPORT_MAX_BYTES, importInto, importsOf, readImport, removeImport, wasImported, wrongFile } from "./table.js";
+import { IMPORT_GUIDE, IMPORT_MORE, saveSample } from "./importGuide.js";
 import { badge, categoryBadge, changesPanel, dayWords, firstWeekday, whenText } from "./views.js";
 
 const typedText = (amount, currency = "USD") => (Number.isInteger(amount) ? String(amount) : amount.toFixed(Math.max(2, digitsOf(currency))));
@@ -140,7 +143,7 @@ export function sheet(o) {
   return { dialog, redraw, run };
 }
 
-const RECEIPT_LIMIT = 1_400_000;
+const RECEIPT_LIMIT = LIMITS.receiptBytes;
 /**
  * A large photo is drawn smaller as JPEG until it fits, as the iPhone does.
  * A PDF, or anything else, goes as it is and must already fit.
@@ -634,8 +637,10 @@ export function walletForm(given) {
   wallet.country ??= countryOf(wallet);
   wallet.currency ||= currencyOf(wallet.country);
   const now = daily.balances.get(wallet.id) || 0;
-  const before = isNew ? "" : typedText(coins(wallet.currency, wallet.kind === "debt" ? -now : now), wallet.currency);
-  let typed = before;
+  /** The balance as each type shows it, until someone types another. */
+  const untouched = (kind) => (isNew ? "" : typedText(shownBalance(given.kind, kind, coins(wallet.currency, now)), wallet.currency));
+  let kindShown = wallet.kind;
+  let typed = untouched(kindShown);
   let goal = wallet.goal ? typedText(wallet.goal, wallet.currency) : "";
   let cashTyped = wallet.cash >= 0 ? typedText(wallet.cash, wallet.currency) : "";
   let usual = !isNew && book.settings.wallet === wallet.id;
@@ -653,7 +658,7 @@ export function walletForm(given) {
       ${HOLDS_CASH.includes(wallet.kind) ? field("Cash in it", money("cash", wallet.currency, cashTyped, "Cash in it"), "How much of the balance is cash, not invested. Leave empty if you don't track it.") : ""}
       ${wallet.kind === "debt" ? "" : field("Investment", select("invest", [["", "No"], ...INVESTING], wallet.invest ?? ""), wallet.invest ? "Money you move into this wallet can fill Investments in Barakah." : wallet.kind === "investing" ? "Say what it holds, and money you move into it can fill Investments in Barakah." : "")}
       ${toggle("inNetWorth", "Count in net worth", wallet.inNetWorth)}${toggle("usual", "Use for new transactions", usual)}
-      ${daily.sharing.on ? `${toggle("private", "Private", secret)}<small class="muted">The household sees neither this wallet nor its transactions.</small>` : ""}
+      ${daily.sharing.on ? `${toggle("private", "Private", secret)}<small class="muted">Nobody you share with sees this wallet or its transactions.</small>` : ""}
       ${isNew ? "" : `${toggle("archived", "Archive", wallet.archived)}<small class="muted">An archived wallet is hidden from lists. Its history stays.</small>`}
       ${swatches("color", COLORS, wallet.color)}${icons(wallet.icon, wallet.color)}`,
     read({ elements: at }) {
@@ -669,6 +674,8 @@ export function walletForm(given) {
     on(event, redraw) {
       const start = event.target.closest?.('[data-go="start"]');
       if (start) [wallet.name, wallet.kind, wallet.icon, wallet.color] = STARTS[start.dataset.id];
+      if (typed === untouched(kindShown)) typed = untouched(wallet.kind);
+      kindShown = wallet.kind;
       if (event.target.name === "country" && !count) wallet.currency = currencyOf(wallet.country);
       if (start || ["country", "kind", "currency", "color", "invest"].includes(event.target.name)) redraw();
     },
@@ -680,9 +687,9 @@ export function walletForm(given) {
       const cash = HOLDS_CASH.includes(wallet.kind) && cashTyped.trim() ? typedValue(cashTyped, wallet.currency) : null;
       if (cash >= 0 && cash !== null) saved.cash = cash;
       else delete saved.cash;
-      const wanted = typed === before && !isNew ? null : (wallet.kind === "debt" ? -1 : 1) * (typedValue(typed, wallet.currency) ?? 0);
+      const wanted = wantedBalance(wallet.kind, typedValue(typed, wallet.currency) ?? 0, isNew ? null : coins(wallet.currency, now));
       const { rates, today } = daily.sums;
-      // Made private before it is saved, so the household never sees it, even for a moment.
+      // Made private before it is saved, so nobody else sees it, even for a moment.
       const { on, private: hidden } = daily.sharing;
       const keep = () => (on && secret !== hidden.includes(saved.id) ? shareDaily(on, secret ? [...hidden, saved.id] : hidden.filter((id) => id !== saved.id)) : Promise.resolve());
       const save = () => changeDaily((next) => {
@@ -701,7 +708,7 @@ export function walletForm(given) {
     remove: isNew ? null : {
       name: "Delete wallet", title: `Delete ${given.name}?`, yes: "Delete",
       words: count ? `Its ${count} transaction${count === 1 ? "" : "s"} go too, and this can't be undone. To keep them, archive it instead.` : "This can't be undone.",
-      run: () => changeDaily((next) => removeWallet(next, wallet.id)),
+      run: () => changeDaily((next) => removeWallet(next, wallet.id, daily.sums.today, daily.sums.rates)),
     },
   });
 }
@@ -890,7 +897,7 @@ export function givingGoalForm() {
       typed = at.goal.value;
     },
     on(event, redraw) {
-      if (event.type !== "change" || !["country", "category"].includes(event.target.name)) return;
+      if (!["country", "category"].includes(event.target.name)) return;
       if (event.target.name === "country") country = event.target.value;
       else category = event.target.value;
       typed = typedFor();
@@ -910,7 +917,8 @@ export function givingGoalForm() {
         else section.lines.push({ category, amount: coins(moneyFor(section), amount) });
       });
     },
-    remove: !existing() ? null : {
+    // Asked again for each category and country chosen above.
+    get remove() { return !existing() ? null : {
       name: "Delete goal", title: "Delete this giving goal?", words: "Your giving stays in your transactions.", yes: "Delete",
       run: () => changeDaily((next) => {
         const section = found(next);
@@ -918,7 +926,7 @@ export function givingGoalForm() {
         section.lines = section.lines.filter((x) => x.category !== category);
         if (!section.lines.length && section.name === "Giving") next.budget.sections = next.budget.sections.filter((s) => s !== section);
       }),
-    },
+    }; },
   });
 }
 
@@ -978,6 +986,8 @@ async function readText(file) {
   if (file.size > IMPORT_MAX_BYTES) throw new Error("This file is too big. Export a shorter time and import it in parts.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return excelText(bytes);
+  const wrong = wrongFile(bytes);
+  if (wrong) throw new Error(wrong);
   return fileText(bytes);
 }
 
@@ -995,29 +1005,12 @@ function excelText(bytes) {
   return pageAsCsv(page[1]);
 }
 
-/** What a file needs, so it imports cleanly. The column names may differ a little: Barakah matches them and shows its guess. */
-const IMPORT_GUIDE = `<details class="d-guide" open><summary>What the file needs</summary>
-  <p class="muted">One transaction on each line, with a first line of column names. Barakah reads these columns:</p>
-  <div class="d-rows">
-    <div class="d-pair"><span>Date<small>Needed. 2026-03-15, 15/03/2026 or 3/15/2026</small></span></div>
-    <div class="d-pair"><span>Amount<small>Needed. A number, such as 42.50. A minus sign means money spent when there is no Type column</small></span></div>
-    <div class="d-pair"><span>Type<small>Expense, Income or Transfer</small></span></div>
-    <div class="d-pair"><span>Wallet<small>The account it came from, such as Chase checking</small></span></div>
-    <div class="d-pair"><span>Category<small>Such as Groceries. New ones are made for you</small></span></div>
-    <div class="d-pair"><span>Note<small>Anything that helps you remember it</small></span></div>
-    <div class="d-pair"><span>To wallet<small>Only for a transfer: where the money went</small></span></div>
-    <div class="d-pair"><span>Currency<small>USD, INR and so on. Your usual one if left out</small></span></div>
-  </div>
-  <button type="button" class="d-link" data-go="sample">Download a sample file</button>
-</details>`;
-const SAMPLE = "Date,Type,Amount,Currency,Category,Wallet,To wallet,Note\n2026-03-01,Income,5000,USD,Salary,Checking,,March pay\n2026-03-02,Expense,42.50,USD,Groceries,Checking,,Weekly shop\n2026-03-05,Transfer,500,USD,Transfer,Checking,Savings,To savings\n";
-
 export function importForm(done, chosen = null) {
   let file = null;
   let name = "";
   let result = null;
   let problem = "";
-  const count = () => (result = importInto(file, daily.book));
+  const count = () => (result = importInto(file, daily.book, daily.sums.today, { rates: daily.sums.rates }));
   const earlier = () => {
     const list = importsOf(daily.book);
     if (!list.length) return "";
@@ -1035,11 +1028,11 @@ export function importForm(done, chosen = null) {
   const names = (title, list) => (list.length ? `<div class="d-pair"><span>${title}: ${list.length}<small>${list.map(e).join(", ")}</small></span></div>` : "");
   const form = sheet({
     title: "Import", save: "Import", wide: true,
-    start: (redraw) => chosen && void take(chosen).then(redraw), ready: () => Boolean(result && (result.added || result.removed || result.setUp.length)),
-    body: () => !file ? `<p>Choose a CSV or Excel file that Barakah, another budget app, a bank or a spreadsheet made.</p>${IMPORT_GUIDE}<label class="d-file primary"><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />Choose a file</label><p class="muted">In your other app, look for Export, usually under Tools or Settings. Nothing is added until you have checked it here.</p>${problem ? `<p class="d-problem">${e(problem)}</p>` : ""}${earlier()}`
-      : `<h3>${e(name)}</h3><div class="d-pair"><span>Will be added</span><strong>${result.added}</strong></div>${result.known ? `<div class="d-pair"><span>Already here</span><strong>${result.known}</strong></div>` : ""}${result.removed ? `<div class="d-pair"><span>Earlier imports taken out</span><strong>${result.removed}</strong></div>` : ""}${names("Wallets set up", result.setUp)}${names("New wallets", result.newWallets.filter((n) => !result.setUp.includes(n)))}${names("New categories", result.newCategories)}
+    start: (redraw) => chosen && void take(chosen).then(redraw), ready: () => Boolean(result && !result.full && (result.added || result.removed || result.setUp.length || result.newCategories.length)),
+    body: () => !file ? `${IMPORT_GUIDE}<label class="d-file primary"><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />Choose a file</label>${problem ? `<p class="d-problem" role="alert">${e(problem)}</p>` : ""}${IMPORT_MORE}${earlier()}`
+      : `<h3>${e(name)}</h3>${result.full ? `<p class="d-problem" role="alert">${result.full}</p>` : ""}${!result.added && result.known && !result.skipped.length ? '<p class="muted">Everything in this file is already here.</p>' : ""}<div class="d-pair"><span>Will be added</span><strong>${result.added}</strong></div>${result.known ? `<div class="d-pair"><span>Already here</span><strong>${result.known}</strong></div>` : ""}${result.removed ? `<div class="d-pair"><span>Earlier imports taken out</span><strong>${result.removed}</strong></div>` : ""}${names("Wallets set up", result.setUp)}${names("New wallets", result.newWallets.filter((n) => !result.setUp.includes(n)))}${names("New categories", result.newCategories)}
         ${result.shortened ? `<p class="d-count is-full">${result.shortened} ${result.shortened === 1 ? "note is" : "notes are"} longer than ${NOTE_MOST} characters. Only the first ${NOTE_MOST} of each will be kept.</p>` : ""}
-        ${result.skipped.length ? `<details><summary>${result.skipped.length} left out</summary>${result.skipped.slice(0, 50).map((x) => `<p class="muted">Line ${x.row}: ${x.reason}</p>`).join("")}</details>` : ""}
+        ${result.skipped.length ? `<details class="d-guide" ${result.added ? "" : "open"}><summary>${result.skipped.length.toLocaleString("en-US")} left out, and how to fix ${result.skipped.length === 1 ? "it" : "them"}</summary>${result.skipped.slice(0, 50).map((x) => `<p class="muted">Row ${x.row}. ${e(x.reason)}</p>`).join("")}${result.skipped.length > 50 ? `<p class="muted">And ${(result.skipped.length - 50).toLocaleString("en-US")} more.</p>` : ""}</details>` : ""}
         ${daily.book.entries.some(wasImported) ? `${toggle("replace", "Replace earlier imports", file.replace)}<p class="muted">Takes out transactions you imported before that are not in this file. Ones you typed in stay.</p>` : ""}
         ${file.dayUnsure ? field("Dates are written", select("dayFirst", [["", "Month first"], ["1", "Day first"]], file.dayFirst ? "1" : ""), "The dates in this file could be read either way. Check the first ones below.") : ""}
         ${result.added ? `<h3>The first few</h3>${result.book.entries.slice(-result.added).slice(0, 4).map((x) => `<div class="d-pair"><span>${e(x.note || categoryOf(result.book, x.category)?.name || TYPES[x.type])}<small>${TYPES[x.type]}, ${dayWords(x.date)}, ${e(walletOf(result.book, x.wallet)?.name ?? "")}</small></span><strong>${moneyText(walletOf(result.book, x.wallet)?.currency ?? "USD", x.amount)}</strong></div>`).join("")}` : ""}
@@ -1048,11 +1041,7 @@ export function importForm(done, chosen = null) {
       const { name: at, value, files, checked } = event.target;
       const go = event.target.closest?.("[data-go]")?.dataset.go ?? "";
       if (event.type === "click" && go === "sample") {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([SAMPLE], { type: "text/csv" }));
-        link.download = "barakah-import-sample.csv";
-        link.click();
-        return void setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        return void saveSample();
       }
       if (event.type === "click" && go.startsWith("forget:")) {
         const x = importsOf(daily.book).find((y) => y.id === go.slice(7));
@@ -1093,7 +1082,11 @@ export function importForm(done, chosen = null) {
         throw new Error("Nothing was imported. Taking out earlier imports needs your password.");
       }
       // Read again onto the newest book, so nothing from another device is lost.
-      await changeDaily((next) => Object.assign(next, importInto(file, next).book));
+      await changeDaily((next) => {
+        const made = importInto(file, next, daily.sums.today, { rates: daily.sums.rates });
+        if (made.full) throw new Error(made.full);
+        Object.assign(next, made.book);
+      });
       done(added === 1 ? "1 transaction added" : `${added.toLocaleString("en-US")} transactions added`);
     },
   });
@@ -1187,27 +1180,107 @@ export function sendForm({ country, year, month }, ledger) {
   });
 }
 
-/** Who else can see this Daily, and what stays private. Off until its person turns it on. */
+const RIGHTS = [["view", "Can view"], ["edit", "Can view and edit"]];
+const SEES = [["me", "lock.fill", "#7A5BB5", "Only me", "Nobody else can open it"], ["people", "person.2.fill", "#2F8F83", "People I choose", "You pick each person"], ["everyone", "house.fill", "#C27A2C", "Everyone", "The whole household, and people who join later"]];
+/** More people than this get a search field and a list that scrolls by itself. */
+const FEW = 8;
+
+/** Who else can see this Daily, and what stays private. Off until its person shares it. */
 export function shareForm() {
-  const { book, sharing, people } = daily;
-  let on = sharing.on;
+  const { book, sharing } = daily;
   const hidden = new Set(sharing.private);
-  const ROLE = { owner: "Owner, can add and change transactions", editor: "Editor, can add and change transactions", viewer: "Viewer, can only look" };
-  const others = people.filter((p) => p.id !== daily.me);
+  const chosen = new Map((sharing.people ?? []).map((p) => [p.id, p.edit]));
+  let sees = !sharing.on ? "me" : sharing.everyone ? "everyone" : "people";
+  let every = Boolean(sharing.everyone?.edit);
+  let search = "", said = "", stopping = false;
+  // The owner first, then by name.
+  const everyoneElse = () => daily.people.filter((p) => p.id !== daily.me)
+    .sort((a, b) => (b.role === "owner") - (a.role === "owner") || a.name.localeCompare(b.name));
+  const who = () => ({ everyone: sees === "everyone" ? { edit: every } : null, people: sees === "people" ? [...chosen].map(([id, edit]) => ({ id, edit })) : [] });
+  const rights = (name, edit, whom) => `<div class="d-segments is-plain" role="radiogroup" aria-label="What ${e(whom)} can do">${RIGHTS.map(([id, label]) => `<label><input type="radio" name="${e(name)}" value="${id}" ${(id === "edit") === edit ? "checked" : ""} /><span>${label}</span></label>`).join("")}</div>`;
+  const button = (go, words, label, kind) => `<button type="button" class="d-share-button ${kind}" data-go="${e(go)}" aria-label="${e(label)}" ${stopping ? "disabled" : ""}>${words}</button>`;
+  const person = (p, press, more = "") => {
+    const role = Object.hasOwn(ROLES, p.role) ? p.role : "viewer";
+    return `<li class="d-share-row rv-${role}"><span class="rv-icon" aria-hidden="true">${ROLES[role].icon}</span><span class="d-share-name"><strong>${e(p.name)}</strong><small>${ROLES[role].name}</small></span>${press}${more}</li>`;
+  };
+  const list = (label, rows) => `<ul class="d-share-list ${rows.length > FEW ? "is-long" : ""}" aria-label="${label}" ${rows.length > FEW ? 'tabindex="0"' : ""}>${rows.join("")}</ul>`;
+  const peoplePart = () => {
+    const all = everyoneElse();
+    if (!all.length) return '<section class="d-panel"><p class="muted">Nobody else is in the household yet.</p></section>';
+    const words = all.length > FEW ? search.trim().toLowerCase() : "";
+    const found = all.filter((p) => `${p.name} ${ROLES[p.role]?.name ?? ""}`.toLowerCase().includes(words));
+    const on = found.filter((p) => chosen.has(p.id)), off = found.filter((p) => !chosen.has(p.id));
+    const sharedRow = (p) => person(p, button(`stop:${p.id}`, "Stop", `Stop sharing with ${p.name}`, "is-stop"),
+      p.role === "viewer" ? '<small class="d-share-only">Can view. A Viewer never changes a Daily shared with them.</small>' : rights(`right:${p.id}`, chosen.get(p.id), p.name));
+    return `${all.length > FEW ? `<div class="d-search">${icon("search")}<input type="search" name="search" value="${e(search)}" placeholder="Search people" aria-label="Search people" autocomplete="off" /></div>` : ""}
+      ${found.length ? "" : '<p class="muted">No one by that name.</p>'}
+      ${on.length || !words ? `<section class="d-panel"><h3>Can see it (${chosen.size})</h3>${on.length ? list("Can see it", on.map(sharedRow)) : '<p class="muted">Add at least one person below.</p>'}</section>` : ""}
+      ${off.length ? `<section class="d-panel"><h3>Add people</h3>${list("Add people", off.map((p) => person(p, button(`add:${p.id}`, "Add", `Add ${p.name}`, "is-add"))))}</section>` : ""}`;
+  };
+  const everyonePart = () => `<section class="d-panel"><h3>Can see it</h3><ul class="d-share-list"><li class="d-share-row">${badge("house.fill", "#C27A2C")}<span class="d-share-name"><strong>Everyone</strong><small>People who join later too</small></span>${daily.sharing.everyone ? button("stop:everyone", "Stop", "Stop sharing with everyone", "is-stop") : ""}${rights("right-everyone", every, "everyone")}</li></ul>
+    ${every ? '<p class="muted">Viewers can only view.</p>' : ""}</section>`;
+  /** Draws again without moving the lists that scroll by themselves. */
+  const draw = (form, redraw) => {
+    const tops = new Map([...form.querySelectorAll(".d-share-list")].map((x) => [x.ariaLabel, x.scrollTop]));
+    redraw();
+    form.querySelectorAll(".d-share-list").forEach((x) => (x.scrollTop = tops.get(x.ariaLabel) ?? 0));
+  };
+  /** Takes effect at once, whatever else is still being chosen here. */
+  async function stop(id, form, redraw) {
+    const { everyone, people = [], private: kept } = daily.sharing;
+    const problem = form.querySelector(".d-problem");
+    problem.textContent = said = "";
+    if (id === "everyone" ? everyone : people.some((p) => p.id === id)) {
+      const left = id === "everyone" ? [] : people.filter((p) => p.id !== id);
+      stopping = true;
+      draw(form, redraw);
+      try {
+        await shareDaily(left.length > 0, kept, { everyone: null, people: left });
+        said = id === "everyone" ? "Stopped. Nobody else can see your Daily now." : `Stopped. ${nameOf(id)} can't see your Daily any more.`;
+      } catch (error) {
+        problem.textContent = error?.message || "Something went wrong. Try again.";
+      }
+      stopping = false;
+    }
+    if (!problem.textContent) {
+      chosen.delete(id);
+      if (id === "everyone" || !chosen.size) sees = "me";
+    }
+    draw(form, redraw);
+    (form.querySelector(".d-share-said") ?? form.querySelector('[name="sees"]:checked')).focus();
+  }
   return sheet({
-    title: "Sharing", save: "Save", submit: () => shareDaily(on, [...hidden]),
-    body: () => `${toggle("on", "Share my Daily with the household", on)}
-      <p class="muted">${on ? "Everyone below can open your Daily. Wallets, categories, the budget and settings stay yours to change." : "Off. Only you can see your Daily."}</p>
-      ${on ? `<section class="d-panel"><h3>Who will see it</h3>${others.length ? others.map((p) => `<div class="d-pair"><span>${e(p.name)}<small>${ROLE[p.role] ?? ""}</small></span></div>`).join("") : '<p class="muted">Nobody else is in the household yet.</p>'}</section>
-      <section class="d-panel"><h3>Private wallets</h3><p class="muted">Nobody else sees a private wallet or anything in it, and nothing says it is there.</p>
-        ${book.wallets.map((w) => toggle(`private-${w.id}`, `${badge(w.icon, w.color, "is-small")} ${e(w.name)}`, hidden.has(w.id))).join("")}</section>` : ""}
-      ${changesPanel(sharing.log)}`,
+    title: "Sharing", ready: () => !stopping && (sees !== "people" || chosen.size > 0), submit: () => shareDaily(sees !== "me", [...hidden], who()),
+    body: () => `${said ? `<p class="d-visit d-share-said" role="status" tabindex="-1">${badge("lock.fill", "#7A5BB5", "is-small")}<span>${e(said)}</span></p>` : ""}
+      <fieldset class="d-options d-share-who"><legend>Who can see my Daily</legend>${SEES.map(([id, picture, color, name, about]) => `<label class="d-option"><input type="radio" name="sees" value="${id}" ${id === sees ? "checked" : ""} /><span>${badge(picture, color)}<span><strong>${name}</strong><small>${about}</small></span></span></label>`).join("")}</fieldset>
+      ${sees === "me" ? "" : `${sees === "people" ? peoplePart() : everyonePart()}
+      <p class="muted">Someone who can edit may add and change transactions, and each change shows their name. Wallets, categories, the budget and settings stay yours to change.</p>
+      <section class="d-panel"><h3>Private wallets</h3><p class="muted">Nobody else can open a private wallet or see its transactions. If your Daily counts in Family, its money is still part of Family's totals.</p>
+        ${book.wallets.map((w) => toggle(`private-${w.id}`, `${badge(w.icon, w.color, "is-small")} ${e(w.name)}`, hidden.has(w.id))).join("")}</section>`}
+      ${changesPanel(daily.sharing.log)}`,
     read({ elements: at }) {
-      on = at.on.checked;
       for (const w of book.wallets) if (at[`private-${w.id}`]) at[`private-${w.id}`].checked ? hidden.add(w.id) : hidden.delete(w.id);
     },
     on(event, redraw) {
-      if (event.target.name === "on") redraw();
+      if (stopping) return;
+      const form = event.target.closest("form");
+      const go = event.type === "click" ? event.target.closest("[data-go]").dataset.go : "";
+      const id = go.slice(go.indexOf(":") + 1);
+      if (go.startsWith("stop:")) void stop(id, form, redraw);
+      if (go.startsWith("add:")) {
+        chosen.set(id, false);
+        said = "";
+        draw(form, redraw);
+        // On to what they can do, or for a Viewer their Stop button.
+        ([...form.elements].find((x) => x.name === `right:${id}` && x.checked) ?? [...form.elements].find((x) => x.dataset.go === `stop:${id}`))?.focus();
+      }
+      if (go) return;
+      const { name, value } = event.target;
+      if (name.startsWith("right:")) chosen.set(name.slice(6), value === "edit");
+      if (name === "search") search = value;
+      if (name === "sees") [sees, said] = [value, ""];
+      if (name === "right-everyone") every = value === "edit";
+      if (["search", "sees", "right-everyone"].includes(name)) draw(form, redraw);
     },
   });
 }

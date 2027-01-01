@@ -26,9 +26,9 @@
 .d-back { grid-column: 1; justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; padding-left: 0.25rem; }
 .d-action { text-align: right; }
 .d-top-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 0.5rem; }
-.d-money { min-width: 2.5rem; height: 2.5rem; padding: 0 0.6rem; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.18); color: inherit; font-weight: 700; font-size: 1.05rem; }
-.d-money.is-code { font-size: 0.8rem; }
-.d-money:hover { background: rgba(255, 255, 255, 0.28); }
+.d-hero .d-currency { min-width: var(--touch); height: var(--touch); padding: 0 0.6rem; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.18); color: inherit; font-weight: 700; font-size: 1.05rem; }
+.d-hero .d-currency.is-code { font-size: 0.8rem; }
+.d-hero .d-currency:hover { background: rgba(255, 255, 255, 0.28); }
 .d-body > .d-rates { margin: 1.25rem auto 0; max-width: 40rem; text-align: center; font-size: 0.85rem; color: var(--ink-soft, inherit); opacity: 0.85; }
 .d-hero .d-action, .d-hero .d-back { border-radius: 999px; font-weight: 600; font-size: 0.95rem; }
 .d-hero button:not(:disabled):hover { background: rgba(255, 255, 255, 0.14); border-color: transparent; }
@@ -99,8 +99,8 @@
 .d-facts .d-icon { width: 1.25rem; height: 1.25rem; padding: 0.25rem; border-radius: 50%; background: var(--tint); color: #12252a; stroke-width: 3.5; }
 .d-facts strong { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* Where the year went, as one band of the categories' own colours; the list below names them. */
-.d-strip { display: flex; gap: 2px; height: 1rem; border-radius: 999px; overflow: hidden; margin: 0.25rem 0 0.75rem; }
-.d-strip i { flex: var(--share) 1 0; min-width: 0; background: var(--tint); }
+.d-shares { display: flex; gap: 2px; height: 1rem; border-radius: 999px; overflow: hidden; margin: 0.25rem 0 0.75rem; }
+.d-shares i { flex: var(--share) 1 0; min-width: 0; background: var(--tint); }
 .d-row-words .d-part { display: inline; margin-left: 0.35rem; font-weight: 600; white-space: nowrap; }
 .d-months span.is-signed { flex-direction: column; align-items: stretch; gap: 0; }
 .d-months .is-signed b { flex: 1 1 0; display: flex; justify-content: center; gap: 2px; min-height: 0; }
@@ -148,6 +148,12 @@ button.d-row:hover { background: var(--surface); box-shadow: 0 0 0 0.4rem var(--
 .d-amount.is-expense { color: var(--minus); }
 .d-amount.is-transfer { color: var(--muted); }
 .d-rows { display: grid; }
+.d-plain { list-style: none; margin: 0; padding: 0; }
+.d-guide > summary { min-height: var(--touch); display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.d-guide > summary::before { content: "›"; width: 1.1rem; font-size: 1.3rem; line-height: 1; color: var(--brand-text); }
+.d-guide[open] > summary::before { transform: rotate(90deg); transform-origin: 35% 55%; }
+.d-need { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin-inline-start: 0.35rem; }
+.d-need.is-must { color: var(--brand-text); }
 .d-rows > .d-row + .d-row, .d-rows > .d-inside + .d-row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 0; }
 .d-inside { padding-left: 1.4rem; }
 .d-pair { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
@@ -172,6 +178,8 @@ button.d-row:hover { background: var(--surface); box-shadow: 0 0 0 0.4rem var(--
 .d-nothing .d-icon { width: 2.25rem; height: 2.25rem; stroke-width: 1.5; }
 .d-nothing strong { color: var(--ink); font: 600 1.2rem var(--display); }
 .d-stale { border-radius: 999px; display: flex; gap: 0.5rem; align-items: center; justify-content: center; font-weight: 600; }
+.d-family-note { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.75rem 1rem 0; padding: 0.75rem 1rem; border-radius: 14px; background: color-mix(in srgb, #E0912F 16%, transparent); font-size: 0.95rem; line-height: 1.4; }
+.d-family-note svg { flex: none; margin-top: 0.15rem; color: #C9741A; }
 .d-more { justify-self: center; margin: 1rem auto 0; display: block; border-radius: 999px; }
 .d-days { display: grid; gap: 1.1rem; }
 .d-title { margin-bottom: 0.75rem !important; }
@@ -277,7 +285,8 @@ p.d-count { text-align: left; }
 .d-toggle input::after { content: ""; position: absolute; top: 50%; left: 0.2rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--soft); transform: translateY(-50%); transition: left 0.15s; }
 .d-toggle input:checked { background: var(--ok); border-color: var(--ok); }
 .d-toggle input:checked::after { left: calc(100% - 1.35rem); background: var(--card); }
-.d-segments.is-plain label { flex: 1; cursor: pointer; }
+/* Holds its hidden input, or the browser scrolls the whole sheet to reach it. */
+.d-segments.is-plain label { position: relative; flex: 1; cursor: pointer; }
 .d-segments.is-plain input { position: absolute; opacity: 0; pointer-events: none; }
 /* "Add now" or "Schedule", under a later date. */
 .d-when .d-segments.is-plain input { width: auto; min-height: 0; }
@@ -364,6 +373,9 @@ html[data-theme="dark"] .daily-sheet .danger { color: #2a1206; }
 /* Wide screens: the + floats above the page's corner, so the page ends above it. */
 @media (min-width: 861px) {
   .daily:has(.d-add) .d-body { padding-bottom: 10rem; }
+  /* A list of transactions draws in from both sides, so its amounts end clear of the + and the assistant. Where the
+     page's own margin is already wide enough, nothing moves. */
+  .daily:has(.d-add):has(.d-days, .d-body > .d-search) .d-body { padding-inline: max(0px, 5.75rem - max(var(--pad), (100vw - var(--max)) / 2)); }
 }
 @media (min-width: 900px) {
   .d-split { grid-template-columns: 20rem 1fr; gap: 2.5rem; }
@@ -407,6 +419,25 @@ html[data-theme="dark"] .daily-sheet .danger { color: #2a1206; }
 .d-changes small, .d-by { color: var(--muted); }
 .d-by { margin: 0.5rem 0 0; font-size: 0.85rem; }
 .d-toggle .d-badge { vertical-align: middle; margin-right: 0.35rem; }
+.d-visit:has(.d-badge) { align-items: center; }
+.d-share-who .d-option > span { grid-template-columns: auto 1fr; align-items: center; gap: 0.75rem; }
+.d-share-who strong, .d-share-who small { display: block; }
+.d-share-said:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+.d-share-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; min-width: 0; }
+.d-share-list.is-long { max-height: 24rem; overflow-y: auto; overscroll-behavior: contain; }
+.d-share-list.is-long:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.d-share-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 0.75rem; padding: 0.7rem; border-radius: 1.1rem; background: color-mix(in srgb, var(--role, #c27a2c) 11%, var(--card)); }
+.d-form .d-search > .d-icon { color: #4a90b8; }
+.d-share-name { min-width: 0; overflow-wrap: anywhere; }
+.d-share-name small { display: block; }
+.d-share-row > .d-segments, .d-share-only { grid-column: 1 / -1; }
+.d-share-row > .d-segments span { min-height: 2.75rem; padding: 0 0.4rem; text-align: center; font-size: 0.95rem; }
+.d-share-row > .d-segments label:last-child { flex: 1.7; }
+.d-share-row > .d-segments :checked + span { background: var(--brand); color: var(--on-brand); }
+.d-share-button { min-width: 4rem; min-height: 2.75rem; padding: 0 1rem; border: 0; border-radius: 999px; color: #fff; font-weight: 600; }
+.d-share-button.is-add, .d-share-button.is-add:hover { background: #1b7a4b; }
+.d-share-button.is-stop, .d-share-button.is-stop:hover { background: #b4412a; }
+.d-share-button:disabled { opacity: 0.5; }
 
 /* A button someone may not use here is not shown, whatever its own style. */
 [data-d][hidden] { display: none !important; }

@@ -66,12 +66,12 @@ describe("what the console shows", () => {
     const facts = JSON.parse(bodies[0]).households;
     const rivera = facts.find((f) => f.id === a.id);
     const okafor = facts.find((f) => f.id === b.id);
-    expect(rivera).toMatchObject({ name: "Made-up Rivera", status: "active", members: 3, recoveryKey: true, grant: null, handover: null, failedSignInsLast14: 1 });
-    expect(okafor).toMatchObject({ members: 3, recoveryKey: false, failedSignInsLast14: 0 });
+    expect(rivera).toMatchObject({ name: "Made-up Rivera", status: "active", members: 4, recoveryKey: true, grant: null, handover: null, failedSignInsLast14: 1 });
+    expect(okafor).toMatchObject({ members: 4, recoveryKey: false, failedSignInsLast14: 0 });
     expect(rivera.owner.name).toBe(`${a.mark} owner`);
     expect(rivera.storageBytes).toBeGreaterThan(0);
     expect(Object.keys(rivera).sort()).toEqual(
-      ["createdAt", "failedSignInsLast14", "grant", "handover", "id", "lastUsedAt", "members", "name", "owner", "recoveryKey", "signInsLast7", "status", "storageBytes"].sort()
+      ["access", "createdAt", "failedSignInsLast14", "grant", "handover", "id", "lastUsedAt", "members", "name", "owner", "recoveryKey", "signInsLast7", "status", "storageBytes"].sort()
     );
     const sums = JSON.parse(bodies[1]);
     expect(sums.households).toBeGreaterThanOrEqual(3);

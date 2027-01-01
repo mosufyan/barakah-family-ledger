@@ -38,7 +38,7 @@ async function postHandler(request) {
     if (!body) return reply(error(400, "The file is too large to share this way. The limit is 3 MB."));
 
     if (body.action !== "stop" && !(await appOwnerSettings()).shares) {
-      return reply(error(403, "Sharing files is turned off for this household. Ask the App owner."));
+      return reply(error(403, "Sharing files is turned off for this household. Ask the Barakah admin."));
     }
     if (body.action === "stop") {
       return reply((await stopShare(auth.member.id, body.id)) ? json({ ok: true }) : error(404, "That share was not found"));

@@ -172,8 +172,8 @@ struct ConsoleAssistantPage: View {
             models("Grok model", view.models["grok"] ?? [], \.chatLlmModel, view.assistant.chatLlmModel)
             models("Claude model", view.models["claude"] ?? [], \.chatClaudeModel, view.assistant.chatClaudeModel)
             Toggle("Use the other one as backup", isOn: bind(\.chatFallbackEnabled, false))
-        } header: { Text("Who writes the answers").foregroundStyle(Color.soft) } footer: { Quiet {
-            Text("If the first cannot answer, is too slow or runs out of credit, \(now.chatProvider == "claude" ? "Grok" : "Claude") answers the same question.")
+        } header: { Text("Who helps to understand questions").foregroundStyle(Color.soft) } footer: { Quiet {
+            Text("If the first cannot answer, is too slow or runs out of credit, \(now.chatProvider == "claude" ? "Grok" : "Claude") is asked instead.")
         } }
     }
 

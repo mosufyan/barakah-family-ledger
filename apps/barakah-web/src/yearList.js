@@ -90,9 +90,12 @@ export function monthSections(items) {
     }));
 }
 
+/** One name however it is typed: "Food & drinks" is "Food and drinks". */
+const oneName = (name) => String(name).toLowerCase().replace(/\s&\s/g, " and ").replace(/\s+/g, " ").trim();
+
 /**
  * Groups, biggest first, as in Daily's breakdown: each with its categories, and each category with
- * its months, newest first. A line from Daily keeps its Daily group; a typed line goes under its
+ * its months, newest first. Two people's groups or categories with the same name are one. A line from Daily keeps its Daily group; a typed line goes under its
  * Year category. `fallback(item)` names that category: { name, color }.
  */
 export function categorySections(items, fallback = () => ({ name: "Other", color: "" })) {
@@ -102,10 +105,11 @@ export function categorySections(items, fallback = () => ({ name: "Other", color
     const typed = fallback(item) || {};
     const groupName = String(item.group || typed.name || "Other");
     const tint = item.tint || typed.color || "#6B7FA8";
-    if (!groups.has(groupName)) groups.set(groupName, { name: groupName, tint, total: 0, cats: new Map() });
-    const group = groups.get(groupName);
+    const groupKey = oneName(groupName);
+    if (!groups.has(groupKey)) groups.set(groupKey, { name: groupName, tint, total: 0, cats: new Map() });
+    const group = groups.get(groupKey);
     const name = lineTitle(item);
-    const key = `${name}\u0000${item.symbol || ""}`;
+    const key = oneName(name);
     if (!group.cats.has(key)) group.cats.set(key, { name, symbol: lineSymbol(item, item.category), total: 0, rows: [], typed: [] });
     const cat = group.cats.get(key);
     cat.total += amount(item);

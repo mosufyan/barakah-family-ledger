@@ -150,7 +150,7 @@ async function postHandler(request) {
     if (turnstileRequired() && !turnstileConfigured()) {
       await padMinDuration(started, 200);
       return applyCookies(
-        error(503, "This isn't available yet. Ask the App owner."),
+        error(503, "This isn't available yet. Ask the Barakah admin."),
         rlCookie
       );
     }
@@ -240,7 +240,7 @@ async function postHandler(request) {
 
     if (shouldSendAccessRequestMail({ isNew, hourlyOk: hourlyMail.ok, dailyOk: dailyMail.ok })) {
       const origin = publicAppOrigin(request);
-      // Requests from the public page belong to no household: only the App console shows them.
+      // Requests from the public page belong to no household: only the Admin console shows them.
       const reviewUrl = `${origin}/console`;
       const when = new Date().toLocaleString("en-US", {
         dateStyle: "full",

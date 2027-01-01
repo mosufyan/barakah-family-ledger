@@ -3,6 +3,7 @@
  * before it; Barakah reads this one, so the file comes back in exactly as it left.
  * The iPhone makes and reads the same page through ledger-core.js.
  */
+import { MOST_HOMES, homesOf, yearsWith } from "./homes.js";
 import { normalizeState } from "./model.js";
 
 export const DATA_PAGE = "Barakah data";
@@ -25,7 +26,12 @@ export function ledgerOnly(state) {
 export function dataPage({ kind, ledger, daily = null }) {
   const json = JSON.stringify({ app: "barakah", kind, version: VERSION, made: new Date().toISOString().slice(0, 10), ledger, daily });
   const rows = [[DATA_PAGE, "Barakah reads this page to bring the file back in. If it is changed, the file cannot be brought back."]];
-  for (let at = 0; at < json.length; at += PIECE) rows.push([json.slice(at, at + PIECE)]);
+  for (let at = 0; at < json.length; ) {
+    // Never between the two halves of an emoji: a file cannot hold half of one.
+    const end = at + PIECE - (/[\uD800-\uDBFF]/.test(json[at + PIECE - 1] ?? "") ? 1 : 0);
+    rows.push([json.slice(at, end)]);
+    at = end;
+  }
   return [DATA_PAGE, rows];
 }
 
@@ -55,7 +61,7 @@ export function readData(pages) {
   // The same checks as any ledger the app opens: bad years are dropped, amounts and dates cleaned.
   const ledger = normalizeState({ ...data.ledger, years: Object.fromEntries(Object.entries(years).filter(([id]) => /^\d{4}$/.test(id))) });
   const book = data.kind === "whole" && data.daily && typeof data.daily === "object" && Array.isArray(data.daily.entries) ? data.daily : null;
-  return { kind: data.kind, made: String(data.made ?? ""), ledger: { years: ledger.years, customCategories: ledger.customCategories, activeYear: ledger.activeYear }, daily: book };
+  return { kind: data.kind, made: String(data.made ?? ""), ledger: { years: ledger.years, customCategories: ledger.customCategories, activeYear: ledger.activeYear, ...(data.kind === "whole" ? { homes: homesOf(ledger), investChosen: ledger.investChosen } : {}) }, daily: book };
 }
 
 const lines = (year) =>
@@ -74,7 +80,9 @@ export function importPlan(state, data) {
 
 /**
  * Puts the chosen years into the ledger. A year that is already here is replaced only when `replace` says so.
- * Categories the file adds are kept; none are taken away.
+ * Categories the file adds are kept; none are taken away. The countries' order comes too when nothing is
+ * saved here yet, otherwise new ones go last; so does the choice to keep a country's investments in Family,
+ * for a country with nothing saved here.
  * @param {{ years: string[], replace: boolean }} choice
  * @returns {{ state: object, added: string[], replaced: string[], kept: string[] }}
  */
@@ -96,6 +104,13 @@ export function bringYears(start, data, { years, replace }) {
     if (!Array.isArray(have) || !Array.isArray(list)) continue;
     const names = new Set(have.map((c) => String(c?.id ?? c?.label ?? c).toLowerCase()));
     for (const item of list) if (!names.has(String(item?.id ?? item?.label ?? item).toLowerCase())) have.push(JSON.parse(JSON.stringify(item)));
+  }
+  const { homes, investChosen = [] } = data.ledger;
+  if (homes?.length && (added.length || replaced.length)) {
+    const empty = !homesOf(start).some((code) => yearsWith(start, code).length);
+    const mine = homesOf(start);
+    state.homes = empty ? [...homes] : [...new Set([...mine, ...homes])].slice(0, Math.max(MOST_HOMES, mine.length));
+    state.investChosen = [...(start.investChosen ?? []), ...investChosen.filter((code) => !yearsWith(start, code).length)];
   }
   return { state: normalizeState(state), added, replaced, kept };
 }

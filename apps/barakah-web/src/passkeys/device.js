@@ -20,11 +20,14 @@ export function deviceName({ userAgent = "", maxTouchPoints = 0 } = globalThis.n
   return "My device";
 }
 
-/** @returns the answer to send to the server, or null when the person closed the device's window */
-export async function askForPasskey() {
+/**
+ * @param {() => Promise<{ token: string, options: object }>} [question] where the server's question comes from: signing in, or proving it is them
+ * @returns the answer to send to the server, or null when the person closed the device's window
+ */
+export async function askForPasskey(question = cloudPasskeyQuestion) {
   stopOffering();
   const { startAuthentication } = await helper();
-  const { token, options } = await cloudPasskeyQuestion();
+  const { token, options } = await question();
   try {
     return { token, response: await startAuthentication({ optionsJSON: options }) };
   } catch (reason) {

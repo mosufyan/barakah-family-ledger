@@ -28,7 +28,7 @@ enum Files {
     static func report(_ options: [String: Any], name: String) async throws -> URL {
         let core = LedgerStore.shared.core
         var options = options
-        var sections = options["sections"] as? [String: Bool] ?? ["cover": true, "snapshot": true, "charts": true, "ledger": true, "comparison": true]
+        var sections = options["sections"] as? [String: Bool] ?? ["cover": true, "snapshot": true, "rates": true, "countries": true, "charts": true, "ledger": true, "comparison": true]
         let wantsCover = sections["cover"] == true
         sections["cover"] = false
         options["sections"] = sections
@@ -169,7 +169,7 @@ private struct Reports: ViewModifier {
                     Label(notice, systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.regularMaterial, in: .capsule)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous))
                         .padding()
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .task(id: notice) {

@@ -39,14 +39,14 @@ function rateNumber(text) {
 }
 
 const yearIn = (text) => text.match(/\b(20[1-3]\d)\b/)?.[1] || "";
-const roleIn = (text) => text.match(/\b(viewer|editor|owner)s?\b/i)?.[1].toLowerCase() || "";
+const roleIn = (text) => text.match(/\b(viewer|contributor|editor|owner)s?\b/i)?.[1].toLowerCase() || "";
 
 function cleanPerson(text) {
   return String(text || "")
     .replace(new RegExp(String.raw`(?:\b(?:at|on|by|via)\s+)?${EMAIL_RE.source}`), " ")
     .replace(/['’]s\b/g, " ")
     .replace(/\b(?:from|to|in|into|on|for)\s+(?:the|our|my|this)?\s*(?:household|family|ledger|app|account)\b/gi, " ")
-    .replace(/\b(?:viewer|editor|owner|member|user|person|household|access|role|request|requests|sessions?|everywhere|all devices|devices|email|address|someone|somebody|named|called|whose|is|with|and|as|an?|the|of|for|from|to|on|all|new|my|please|now|out|permission|status)\b/gi, " ")
+    .replace(/\b(?:viewer|contributor|editor|owner|member|user|person|household|access|role|request|requests|sessions?|everywhere|all devices|devices|email|address|someone|somebody|named|called|whose|is|with|and|as|an?|the|of|for|from|to|on|all|new|my|please|now|out|permission|status)\b/gi, " ")
     .replace(/[^\p{L}\p{M}\p{N}.\s-]/gu, " ")
     .replace(/\s+/g, " ")
     .replace(/^[\s.-]+|[\s.-]+$/g, "")
@@ -130,7 +130,7 @@ export function parseOwnerRequest(message) {
   if (/^(?:sign|log)\b.*\bout\b/i.test(text) || /^revoke\b.*\bsessions?\b/i.test(text)) {
     return { action: "sign_out_member", ...who(/^(?:sign|log|revoke)\b/i) };
   }
-  if ((m = text.match(/^invite\b/i)) || ((m = text.match(/^add\b/i)) && (email || (/\bas\b/i.test(text) && role) || /\b(?:household|family|new)\s+member\b/i.test(text)))) {
+  if ((m = text.match(/^(?:invite\b|send\s+(?:out\s+)?(?:an?\s+)?invit(?:e|ation)\s+to\b)/i)) || ((m = text.match(/^add\b/i)) && (email || (/\bas\b/i.test(text) && role) || /\b(?:household|family|new)\s+member\b/i.test(text)))) {
     return { action: "invite", ...who(m[0]), role };
   }
   if (role && (m = text.match(/^(?:make|change|set|update|switch|promote|demote|give|turn)\b/i))) {

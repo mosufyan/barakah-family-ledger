@@ -41,7 +41,7 @@ export function gateAssistantEscalate({ member, policy, quota } = {}) {
     return {
       ok: false,
       status: 403,
-      message: "Owners reply in For the owner › Chats with you. Talk to the owner is for Viewers and Editors.",
+      message: "Owners reply in Manage household › Chats with you. Ask the household owner is for everyone else.",
     };
   }
   if (!caps.escalate) {

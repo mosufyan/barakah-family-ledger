@@ -68,7 +68,7 @@ describe("households", () => {
     expect(await rows(db, `select action from app_console_log`)).toEqual([{ action: "paused" }]);
   });
 
-  it("allows only one App owner", async () => {
+  it("allows only one Barakah admin", async () => {
     const db = await database();
     await db.query(`insert into app_owners (id, email, password_hash, totp_secret) values (1, 'me@example.test', 'x', 's')`);
     await expect(db.query(`insert into app_owners (id, email, password_hash, totp_secret) values (2, 'me@example.test', 'x', 's')`)).rejects.toThrow();

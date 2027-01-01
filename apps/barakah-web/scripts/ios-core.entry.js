@@ -30,9 +30,11 @@ import { plainLists } from "../src/pages.js";
 import { copiedBefore } from "../src/daily/copied.js";
 import { applyDailySend, fromDaily, planDailySends, waitingSends } from "../src/daily/send.js";
 import { firstGuide } from "../src/guide/first.js";
+import { LIMIT_LINES, RULE_LINES } from "../src/limits.js";
+import { GIVEN_ROLES, roleChangeNote, roleChart, ROLE_IDS, ROLES } from "../src/roles.js";
 import { findGuides, guidesFor } from "../src/guides.js";
 import { priorYearsWithLines } from "../src/bringFromPrior.js";
-import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, resolveZakatPriorYearIds, resolveZakatSheet, ZAKAT_GROUPS } from "../src/zakat.js";
+import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, resolveZakatPriorYearIds, resolveZakatSheet, zakatFillsItself, ZAKAT_GROUPS } from "../src/zakat.js";
 import { daysBetween, today as todayIs } from "../src/daily/day.js";
 
 let state = null;
@@ -198,6 +200,7 @@ globalThis.LedgerCore = {
       previousYear: priorYears.at(-1) || state.years[available.at(-1)] || null,
       customCategories: state.customCategories?.zakat || [],
       displayCurrency: currency,
+      homes: homesOf(state),
     });
     const money = moneyIn(currency);
     const own = (row) => (row.manual && (year.zakatAssets || []).find((a) => a.id === row.id)) || {};
@@ -254,6 +257,7 @@ globalThis.LedgerCore = {
           // an empty one is read back as 0.
           percent: saved.adjustedRatePerGram == null ? 100 : saved.adjustPercent || (percentOfLiveRate(saved.liveRatePerGram, saved.adjustedRatePerGram) ?? 100),
           karat: String(saved.karat || "24"),
+          fills: zakatFillsItself(row.category),
           afterTax: AFTER_TAX.has(row.category),
           taxPct: saved.taxPct ?? null,
           penaltyPct: saved.penaltyPct ?? null,
@@ -404,17 +408,20 @@ globalThis.LedgerCore = {
 
   /** Daily's PDF page, picture or spreadsheet pages, the same as the website's. */
   dailyReport(json) {
-    const { kind, book, rates: now, months = {}, years = {}, country, today, start, end, wallets, list } = JSON.parse(json);
+    const { kind, book, rates: now, months = {}, years = {}, country, today, start, end, only = [], show = {} } = JSON.parse(json);
     // The same rates as on the screen: today's, each ended month's, and those set for a year.
     const rates = Object.defineProperties({ ...now }, { months: { value: months, enumerable: false }, years: { value: years, enumerable: false } });
-    const figures = reportFigures(book, rates, today, { start, end }, country);
-    if (kind === "excel") return JSON.stringify(reportSheets(figures, { wallets }).map(([name, rows]) => ({ name, rows })));
-    if (kind === "pdf") return reportPage(figures, { wallets, list });
-    return JSON.stringify(reportPicture(figures, { mode: kind, wallets }));
+    const figures = reportFigures(book, rates, today, { start, end }, country, { only });
+    if (kind === "excel") return JSON.stringify(reportSheets(figures, show).map(([name, rows]) => ({ name, rows })));
+    if (kind === "pdf") return reportPage(figures, show);
+    return JSON.stringify(reportPicture(figures, { ...show, mode: kind }));
   },
 
   /** How to use the app: only what this person's role can do. `typed` narrows it down. */
   guides: (role, typed, homes) => JSON.stringify(findGuides(guidesFor("ios", role, Array.isArray(homes) ? homes : []), typed)),
+  /** Roles, rules and limits, in the website's words. */
+  goodToKnow: () => JSON.stringify({ roles: ROLE_IDS.map((id) => ({ id, ...ROLES[id], given: GIVEN_ROLES.includes(id), lines: roleChart(id) })), given: GIVEN_ROLES, limits: LIMIT_LINES, rules: RULE_LINES }),
+  roleChangeNote: (from, to, name) => roleChangeNote(from, to, name),
   firstGuide: (page, canEdit) => firstGuide(page, canEdit),
 
   dailySpanName: (start, end) => spanName({ start, end }).replaceAll(",", ""),
@@ -525,6 +532,10 @@ globalThis.LedgerCore = {
     applyWriteIntent(state, intent).then(
       (res) => {
         if (res.ok) state = res.ledger;
+        // 401(k), IRA and crypto have their own rows, so a new "Investments" value leaves them out, as on the website.
+        if (res.ok && intent.action === "zakat_asset_add") {
+          for (const row of state.years[intent.yearId]?.zakatAssets ?? []) if (row.category === "investments") row.apart = true;
+        }
         applied = { ok: res.ok, message: res.ok ? res.summary : res.error };
       },
       () => (applied = { ok: false, message: "That change could not be made." })

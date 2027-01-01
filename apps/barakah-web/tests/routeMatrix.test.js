@@ -1,6 +1,6 @@
 /**
  * Every route, every method, against what must be refused: no sign-in, the wrong role, the
- * App console reached with a household sign-in, a request from another site, and every kind
+ * Admin console reached with a household sign-in, a request from another site, and every kind
  * of broken input. A refusal is a plain 4xx with a plain message, never a 5xx, never code or
  * database words, and leaves both households exactly as they were.
  *
@@ -134,13 +134,13 @@ describe("without a sign-in", () => {
 describe("the wrong role", () => {
   /** Who must be refused for each kind of route, and with what. */
   const refused = {
-    write: [["viewer", 403]],
-    owner: [["editor", 403], ["viewer", 403]],
-    founder: [["owner", 403], ["editor", 403], ["viewer", 403]],
-    app: [["owner", 401], ["editor", 401], ["viewer", 401]],
+    write: [["contributor", 403], ["viewer", 403]],
+    owner: [["editor", 403], ["contributor", 403], ["viewer", 403]],
+    founder: [["owner", 403], ["editor", 403], ["contributor", 403], ["viewer", 403]],
+    app: [["owner", 401], ["editor", 401], ["contributor", 401], ["viewer", 401]],
   };
 
-  it("refuses viewers writing, editors doing the owner's work, and households in the App console; nothing changes", { timeout: 180_000 }, async () => {
+  it("refuses viewers and contributors writing, editors doing the owner's work, and households in the Admin console; nothing changes", { timeout: 180_000 }, async () => {
     const before = await both();
     const problems = [];
     let probed = 0;
@@ -158,7 +158,7 @@ describe("the wrong role", () => {
     expect(await both()).toEqual(before);
   });
 
-  it("refuses the App owner's console sign-in on every household route", { timeout: 120_000 }, async () => {
+  it("refuses the Barakah admin's console sign-in on every household route", { timeout: 120_000 }, async () => {
     const before = await both();
     const problems = [];
     for (const h of handlers.filter((x) => ["member", "write", "owner", "founder"].includes(x.who))) {
@@ -259,7 +259,7 @@ describe("broken input", () => {
   /** Settings saved part by part: what is not valid is left as it was, and the answer shows what is kept. */
   const KEEPS_WHAT_IS_VALID = {
     "PUT /api/owner/assistant/policy": "household assistant settings",
-    "PUT /api/console/assistant": "App owner assistant settings",
+    "PUT /api/console/assistant": "Barakah admin assistant settings",
   };
   /** Routes where any words at all are good input: a question is a question. */
   const ANY_TEXT = { "POST /api/assistant/ask": "answers whatever was asked" };
@@ -316,9 +316,12 @@ describe("broken input", () => {
     await sql(`delete from rate_limit_buckets where bucket_key like 'global:confirm-password:%'`);
     const before = await both();
     const problems = [];
-    const big = JSON.stringify({ ledger: { years: {} }, book: {}, data: "x".repeat(4_200_000), expectedUpdatedAt: new Date().toISOString() });
+    const bigger = (size) => JSON.stringify({ ledger: { years: {} }, book: {}, data: "x".repeat(size), expectedUpdatedAt: new Date().toISOString() });
+    const [big, huge] = [bigger(4_200_000), bigger(26_000_000)];
+    // A household's books and a Daily may be larger than anything else that is sent.
+    const BOOKS = ["/api/ledger", "/api/daily"];
     for (const h of handlers.filter((x) => x.method !== "GET" && !(`${x.method} ${x.path}` in IGNORES_BODY))) {
-      const r = await read(await call(h, { cookie: await allowedCookie(h.who), raw: big }));
+      const r = await read(await call(h, { cookie: await allowedCookie(h.who), raw: BOOKS.includes(h.path) ? huge : big }));
       const wanted = SERVICE_OFF.has(h.path) ? [400, 413, 503] : REFUSED_FIRST[`${h.method} ${h.path}`] ? [REFUSED_FIRST[`${h.method} ${h.path}`][0]] : [400, 413];
       if (!wanted.includes(r.status)) problems.push(`${h.method} ${h.path}: ${r.status} ${r.text.slice(0, 80)}`);
       else problems.push(...plainRefusal(r, `${h.method} ${h.path} too large`));
@@ -339,7 +342,7 @@ describe("broken input", () => {
         const r = await read(await call(h, { cookie: await allowedCookie(h.who), query }));
         if (r.status >= 500 && !(DISABLED.has(h.path) && r.status === 503)) problems.push(`GET ${h.path}${query.slice(0, 40)}: ${r.status} ${r.text.slice(0, 120)}`);
         else if (r.status >= 400) problems.push(...plainRefusal(r, `GET ${h.path}${query.slice(0, 40)}`));
-        // The App owner sees every household's name and people, never their money; a household sees only its own.
+        // The Barakah admin sees every household's name and people, never their money; a household sees only its own.
         if (h.who !== "app" && r.text.includes(b.mark)) problems.push(`GET ${h.path}: shows the other household`);
       }
     }

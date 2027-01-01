@@ -18,7 +18,8 @@
 .s-words { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .s-words strong { font-weight: 600; }
 .s-words small { color: var(--muted); font-size: 0.86rem; }
-.s-link > .d-icon { width: 1rem; height: 1rem; color: var(--soft); }
+.s-link > .d-icon { width: 1rem; height: 1rem; color: var(--brand-text); }
+.s-page .d-nothing > .d-icon { color: var(--ok); }
 .s-count { min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem; display: inline-grid; place-items: center; border-radius: 99px; background: #b3402a; color: #fff; font-size: 0.8rem; font-weight: 700; }
 .s-tabs .s-count { margin-left: 0.4rem; min-width: 1.3rem; height: 1.3rem; }
 .s-page { display: grid; gap: 1rem; min-width: 0; }
@@ -60,7 +61,8 @@ ul.s-services { gap: 0; margin-top: 0.6rem; }
 /* A card is as narrow here as on a phone, so its buttons go under the name. */
 .s-page .people-card { grid-template-columns: minmax(0, 1fr); }
 .s-page .people-card-toolbar { justify-content: flex-start; }
-.s-page .people-card-email { white-space: normal; overflow-wrap: anywhere; }
+.s-page .people-card { align-content: start; }
+.s-page .people-card-copy strong, .s-page .people-card-email { white-space: normal; overflow-wrap: anywhere; }
 .s-page .summary-block:first-of-type { border-top: 0; padding-top: 0; }
 /* Owner controls read in sentence case, like the rest of the app. */
 .assistant-site-controls .field label, .assistant-site-controls th, .assistant-site-controls .assistant-perm-table th { text-transform: none; letter-spacing: normal; font-size: 0.85rem; }
@@ -73,3 +75,29 @@ ul.s-services { gap: 0; margin-top: 0.6rem; }
 .s-tabs::-webkit-scrollbar { display: none; }
 .s-tabs button { flex: 1 0 auto; }
 @media (max-width: 430px) { .s-tabs button { font-size: 0.8rem; padding-inline: 0.45rem; } }
+
+/* Understand me better: the notice, then the switch. */
+.u-page { display: grid; gap: 1rem; min-width: 0; }
+.u-page > .card { margin: 0; padding: 1.25rem; background: var(--card); border: 0; border-radius: 1.5rem; box-shadow: 0 1px 2px rgba(18, 37, 42, 0.05); transform: none; }
+.u-page > .card::after { display: none; }
+.u-card { display: grid; gap: 1rem; }
+.s-space ul.u-parts { gap: 1rem; }
+.u-parts li, .u-closed { display: flex; align-items: flex-start; gap: 0.85rem; }
+.u-parts li > div, .u-closed > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.u-parts p, .u-closed p { max-width: 42rem; margin-top: 0.1rem; color: var(--muted); }
+.u-page .d-badge { flex: none; }
+.u-switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; cursor: pointer; text-transform: none; letter-spacing: normal; }
+.u-switch > span { display: grid; min-width: 0; color: var(--ink); font-size: 1rem; }
+.u-switch small { color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+.u-switch input { appearance: none; flex: none; position: relative; width: 3.4rem; height: 2rem; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--muted); border-radius: 99px; background: var(--surface); cursor: pointer; transition: background 0.18s, border-color 0.18s; }
+.u-switch input::before { content: ""; position: absolute; top: 50%; left: 0.2rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--muted); transform: translateY(-50%); transition: left 0.18s, background 0.18s; }
+.u-switch input:checked { background: var(--brand); border-color: var(--brand-text); }
+.u-switch input:checked::before { left: calc(100% - 1.55rem); background: #fff; }
+.u-switch input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.u-problem { color: #b3402a; }
+[data-theme="dark"] .u-problem { color: #ff9d8a; }
+.u-again { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; border-radius: 1rem; background: color-mix(in srgb, #dda033 16%, var(--card)); }
+.u-again .d-icon { flex: none; width: 1.25rem; height: 1.25rem; color: color-mix(in srgb, #dda033 72%, var(--ink)); }
+.u-page button { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .u-switch input, .u-switch input::before { transition: none; } }
+@media (forced-colors: active) { .u-switch input::before { background: ButtonText; } .u-switch input:checked { background: Highlight; } }

@@ -154,7 +154,8 @@ describe("the yearly PDF report", () => {
   });
 
   it("groups rupees the Indian way, with the sign before the rupee mark, and no stray decimals", () => {
-    expect(after("Flights", 2)).toBe("₹4,12,345.50");
+    // The list of every transaction has it to the paisa; the Dashboard cards before it are whole.
+    expect(lines[lines.lastIndexOf("Flights") + 2]).toBe("₹4,12,345.50");
     expect(after("Total zakat").trim()).toBe("₹95,000");
     expect(after("Total savings").trim()).toMatch(/^-₹[\d,]+(\.\d\d)?$/);
     const text = lines.join("\n");

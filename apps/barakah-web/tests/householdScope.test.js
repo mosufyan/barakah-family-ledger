@@ -8,7 +8,7 @@ const root = join(import.meta.dirname, "..");
 const OWNED = [
   "household_members", "household_invites", "household_ledger", "household_settings", "access_requests",
   "security_events", "daily_books", "secure_shares", "assistant_audit", "assistant_drafts",
-  "assistant_live_sessions", "assistant_live_messages", "data_recovery", "household_grants", "daily_receipts",
+  "assistant_live_sessions", "assistant_live_messages", "data_recovery", "household_grants", "grant_requests", "daily_receipts",
 ];
 
 /**
@@ -32,10 +32,10 @@ const ALLOWED = [
   ["lib/securityEvents.js", "from security_events where kind = $1 and subject_hash = $2", "counts failed sign-ins for one email, whichever household it is in"],
   ["lib/opsStatus.js", "from security_events where created_at > now() - interval '24 hours'", "the app's own health summary; holds no money or names"],
   ["lib/personalBackfill.js", "select payload, updated_at from household_ledger where payload ? 'pq'", "the one-time sealing reads which key the newest money record was written for; it opens nothing"],
-  ["lib/consoleFacts.js", "from households h", "the App owner's facts: counts and sizes per household, never contents"],
-  ["lib/consoleFacts.js", "select (select count(*)::int from households) as households", "app-wide counts for the App owner"],
-  ["lib/consoleMetrics.js", "select (select count(*)::int from households) as households", "the App owner's metrics: counts across households, never contents"],
-  ["lib/consoleMetrics.js", "select action, count(*)::int as n from assistant_audit", "the App owner's metrics: how often each kind of assistant action ran, never what was asked"],
+  ["lib/consoleFacts.js", "from households h", "the Barakah admin's facts: counts and sizes per household, never contents"],
+  ["lib/consoleFacts.js", "select (select count(*)::int from households) as households", "app-wide counts for the Barakah admin"],
+  ["lib/consoleMetrics.js", "select (select count(*)::int from households) as households", "the Barakah admin's metrics: counts across households, never contents"],
+  ["lib/consoleMetrics.js", "select action, count(*)::int as n from assistant_audit", "the Barakah admin's metrics: how often each kind of assistant action ran, never what was asked"],
 ];
 
 function files(dir) {
@@ -71,7 +71,7 @@ export function unscopedQueries() {
 
 /** Files that may read every household at once. */
 // lib/personalBackfill.js: the one-time sealing checks its key against the newest stored money record, opening nothing.
-const EVERY = ["lib/db.js", "lib/vault.js", "lib/consoleFacts.js", "lib/consoleMetrics.js", "lib/handover.js", "lib/personalBackfill.js", "scripts/migrate.mjs"];
+const EVERY = ["lib/db.js", "lib/vault.js", "lib/consoleFacts.js", "lib/consoleMetrics.js", "lib/handover.js", "lib/grants.js", "lib/personalBackfill.js", "lib/sealRest.js", "scripts/migrate.mjs"];
 
 describe("households in the code", () => {
   it("filters every household query by household", () => {

@@ -77,7 +77,7 @@ describe("gateAssistantEscalate", () => {
     });
     expect(gate.ok).toBe(false);
     expect(gate.status).toBe(403);
-    expect(gate.message).toMatch(/viewers and editors/i);
+    expect(gate.message).toMatch(/everyone else/i);
   });
 
   it("requires escalate capability", () => {

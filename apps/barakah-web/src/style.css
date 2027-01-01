@@ -310,6 +310,17 @@ summary {
   letter-spacing: 0.02em;
 }
 
+/* Initials: each person has a colour of their own, dark enough for white letters (about 5:1). */
+.avatar--initials { border-color: transparent; background: var(--face, #346fa6); color: #fff; }
+.avatar--tint-0 { --face: #1b7a6e; }
+.avatar--tint-1 { --face: #346fa6; }
+.avatar--tint-2 { --face: #5b63a8; }
+.avatar--tint-3 { --face: #7a5bb5; }
+.avatar--tint-4 { --face: #b0487a; }
+.avatar--tint-5 { --face: #b4492f; }
+.avatar--tint-6 { --face: #8f6210; }
+.avatar--tint-7 { --face: #3f7d3a; }
+
 .avatar--sm {
   width: 34px;
   height: 34px;

@@ -15,6 +15,15 @@ const FORMATS = {
   excel: ["Excel", "Figures on separate pages, for Excel, Numbers or Google Sheets"],
   csv: ["CSV", "One plain table that any app can read"],
 };
+/** What can go in a report: its name, a hint, and the files it can be in. Wallets and net worth wait to be asked for. */
+const PARTS = {
+  rates: ["Rates and giving", "Savings, expense, investment and giving rates", ["pdf", "short", "full", "excel"]],
+  countries: ["Each country", "Most spent and biggest, country by country", ["pdf", "full", "excel"]],
+  budget: ["Budget", "How the month's plan is going", ["pdf", "full", "excel"]],
+  list: ["Transactions", "Every one in this time", ["pdf", "excel"]],
+  wallets: ["Wallets and balances", "Names and what is in each today", ["pdf", "full", "excel"]],
+  worth: ["Net worth", "Everything you hold, in one figure", ["pdf", "full", "excel"]],
+};
 const SPANS = { month: "This month", last: "Last month", year: "This year", all: "Everything", days: "Choose days" };
 
 function spanOf(span, given) {
@@ -59,26 +68,32 @@ export function saveFile(file) {
 /** @param {{ member: { isOwner?: boolean }, toast: Function }} given */
 export function exportForm({ member, toast }) {
   const start = spanOf("month");
-  const choice = { format: "pdf", span: "month", wallets: false, list: true, from: start.start, to: daily.sums.today, details: true, kinds: new Set(Object.keys(TYPES)), only: new Set() };
-  // Spreadsheets can hold some wallets or kinds only; the PDF and photos always show the whole picture.
+  const choice = { format: "pdf", span: "month", rates: true, countries: true, budget: true, wallets: false, worth: false, list: true, from: start.start, to: daily.sums.today, details: true, kinds: new Set(Object.keys(TYPES)), only: new Set() };
   const table = () => ["csv", "excel"].includes(choice.format);
-  const chosen = (x) => !table() || (choice.kinds.has(x.type) && (!choice.only.size || choice.only.has(x.wallet) || choice.only.has(x.to)));
-  const walletsOut = () => (choice.details ? daily.book.wallets.filter((w) => !choice.only.size || choice.only.has(w.id)) : []);
+  const mine = (x) => !choice.only.size || choice.only.has(x.wallet) || choice.only.has(x.to);
+  // The kinds are for a list of transactions; the figures and charts always count every kind.
+  const lists = () => table() || (choice.format === "pdf" && choice.list);
+  const chosen = (x) => mine(x) && (!lists() || choice.kinds.has(x.type));
+  const shown = () => Object.fromEntries([...Object.entries(PARTS).map(([id, [, , formats]]) => [id, choice[id] && formats.includes(choice.format)]), ["kinds", [...choice.kinds]]]);
+  const walletsOut = () => (choice.details ? daily.sums.book.wallets.filter((w) => !choice.only.size || choice.only.has(w.id)) : []);
+  // A wallet's row says what was in it as the first day began, so a file of one month brings the right balance back.
+  const rowsOf = () => ({ wallets: walletsOut(), now: daily.sums.today, from: period().start, rates: daily.sums.rates });
+  const whole = () => choice.span === "all" && choice.details && !choice.only.size && choice.kinds.size === Object.keys(TYPES).length && !daily.sums.country;
   let seen = "";
   const period = () => spanOf(choice.span, { start: choice.from, end: choice.to });
   const entries = () => (period().start <= period().end ? daily.sums.entriesIn(period()).filter(chosen) : []);
-  const figures = () => reportFigures(daily.book, daily.sums.rates, daily.sums.today, period(), daily.country);
-  const picture = () => reportPicture(figures(), { mode: choice.format === "full" ? "full" : "short", wallets: choice.wallets });
+  const figures = () => reportFigures(daily.book, daily.sums.rates, daily.sums.today, period(), daily.country, { only: [...choice.only] });
+  const picture = () => reportPicture(figures(), { mode: choice.format === "short" ? "short" : "full", ...shown() });
   const name = () => (choice.span === "all" ? "everything" : figures().name.replaceAll(",", ""));
 
   async function make(asPage = false) {
-    const [title, { format, wallets, list }] = [`Barakah Daily ${name()}`, choice];
-    if (format === "csv") return new File(["\uFEFF", writeTable(daily.book, entries(), { wallets: walletsOut() })], `${title}.csv`, { type: "text/csv" });
+    const [title, { format }] = [`Barakah Daily ${name()}`, choice];
+    if (format === "csv") return new File(["\uFEFF", writeTable(daily.book, entries(), rowsOf())], `${title}.csv`, { type: "text/csv" });
     if (format === "excel") {
-      const rows = tableRows(daily.book, entries(), { wallets: walletsOut() });
-      return new File([makeWorkbook([...reportSheets(figures(), { wallets }), ["For import", rows]])], `${title}.xlsx`, { type: XLSX });
+      const rows = tableRows(daily.book, entries(), rowsOf());
+      return new File([makeWorkbook([...reportSheets(figures(), shown()), ["For import", rows]])], `${title}.xlsx`, { type: XLSX });
     }
-    if (format === "pdf") return asPage ? new File([reportPage(figures(), { wallets, list })], `${title}.html`, { type: "text/html" }) : null;
+    if (format === "pdf") return asPage ? new File([reportPage(figures(), shown())], `${title}.html`, { type: "text/html" }) : null;
     return new File([await png(picture())], `${title}${format === "full" ? " in full" : ""}.png`, { type: "image/png" });
   }
   const canSend = () => {
@@ -90,14 +105,16 @@ export function exportForm({ member, toast }) {
     seen = "";
     if (!entries().length) return `<p class="muted">${period().start > period().end ? "The first day is after the last." : "Nothing was added in this time. Choose another."}</p>`;
     // The PDF opens with the same figures and charts.
-    const { svg, wide, high } = reportPicture(figures(), { mode: choice.format === "full" ? "full" : "short", wallets: choice.wallets });
+    const { svg, wide, high } = reportPicture(figures(), { mode: choice.format === "short" ? "short" : "full", ...shown() });
     seen = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    const sheets = choice.format === "excel" ? [...reportSheets(figures(), { wallets: choice.wallets }).map(([page]) => page), "For import"] : [];
-    return `${sheets.length ? `<p class="muted">Pages: ${sheets.join(", ")}. Barakah can import the For import page back.</p>` : ""}${choice.format === "csv" ? `<p class="muted">Date, type, amount, currency, category, group, wallets and note${choice.details ? ", with each wallet's details first" : ""}. Barakah can import it back.</p>` : ""}
+    const sheets = choice.format === "excel" ? [...reportSheets(figures(), shown()).map(([page]) => page), "For import"] : [];
+    return `${sheets.length ? `<p class="muted">Pages: ${sheets.join(", ")}. The For import page is the one Barakah reads back.</p>` : ""}
+      ${table() ? `<p class="muted">${whole() ? "This file holds all your transactions, wallets and categories. Import brings them back just the same." : "Import brings this file back too. To move all of Daily, choose Everything, with every kind, every wallet and their details."}</p>` : '<p class="muted">For reading only. To bring transactions back into Barakah, choose Excel or CSV.</p>'}
       ${["excel", "csv"].includes(choice.format) ? "" : `<div class="d-look" tabindex="0" role="group" aria-label="How it will look"><img src="${seen}" width="${wide}" height="${high}" alt="The report for ${e(name())}" /></div>`}`;
   };
 
   const radio = (group, id, label, hint = "") => `<label class="d-option"><input type="radio" name="${group}" value="${id}" ${choice[group] === id ? "checked" : ""} /><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
+  const tick = (name, label, on, hint = "") => `<label class="d-option"><input type="checkbox" name="${name}" ${on ? "checked" : ""} /><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
   const toggle = (id, label) => `<label class="d-toggle"><span>${label}</span><input type="checkbox" role="switch" name="${id}" ${choice[id] ? "checked" : ""} /></label>`;
   const form = sheet({
     title: "Export", save: "Save", wide: true, ready: () => entries().length > 0,
@@ -105,10 +122,11 @@ export function exportForm({ member, toast }) {
       <fieldset class="d-options"><legend>What to make</legend>${Object.entries(FORMATS).map(([id, [label, hint]]) => radio("format", id, label, hint)).join("")}</fieldset>
       <fieldset class="d-options is-short"><legend>Which time</legend>${Object.entries(SPANS).map(([id, label]) => radio("span", id, label)).join("")}</fieldset>
       ${choice.span === "days" ? `<div class="d-two"><label class="d-field"><span>From</span><input type="date" name="from" value="${choice.from}" /></label><label class="d-field"><span>To</span><input type="date" name="to" value="${choice.to}" /></label></div>` : ""}
-      ${["short", "csv"].includes(choice.format) ? "" : toggle("wallets", "Include wallets, balances and net worth")}${choice.format === "pdf" ? toggle("list", "Include every transaction") : ""}
-      ${table() ? `<fieldset class="d-options is-short"><legend>Which transactions</legend>${Object.entries(TYPES).map(([id, label]) => `<label class="d-option"><input type="checkbox" name="kind-${id}" ${choice.kinds.has(id) ? "checked" : ""} /><span><b>${label}</b></span></label>`).join("")}</fieldset>
-      <fieldset class="d-options is-short"><legend>Which wallets</legend><label class="d-option"><input type="checkbox" name="all-wallets" ${choice.only.size ? "" : "checked"} /><span><b>All wallets</b></span></label>${daily.book.wallets.map((w) => `<label class="d-option"><input type="checkbox" name="wallet-${e(w.id)}" ${choice.only.has(w.id) ? "checked" : ""} /><span><b>${e(w.name)}</b></span></label>`).join("")}</fieldset>
-      ${toggle("details", "Include each wallet's details: order, colour, icon, kind and net worth")}` : ""}
+      ${choice.format === "csv" ? "" : `<fieldset class="d-options is-short"><legend>What to include</legend>${Object.entries(PARTS).filter(([, [, , formats]]) => formats.includes(choice.format)).map(([id, [label, hint]]) => tick(id, label, choice[id], hint)).join("")}</fieldset>`}
+      ${lists() ? `<fieldset class="d-options is-short"><legend>Which transactions</legend>${Object.entries(TYPES).map(([id, label]) => tick(`kind-${id}`, label, choice.kinds.has(id))).join("")}</fieldset>` : ""}
+      <fieldset class="d-options is-short"><legend>Which wallets</legend>${tick("all-wallets", "All wallets", !choice.only.size)}${daily.sums.book.wallets.map((w) => tick(`wallet-${e(w.id)}`, e(w.name), choice.only.has(w.id))).join("")}</fieldset>
+      ${table() ? `
+      ${toggle("details", "Include each wallet's and category's details, so Import sets them up the same")}` : ""}
       <p>${entries().length.toLocaleString("en-US")} transaction${entries().length === 1 ? "" : "s"}</p>
       ${look()}
       ${entries().length && (canSend() || member?.isOwner) ? `<div class="d-send-on">${canSend() ? '<button type="button" data-go="send">Send to an app</button>' : ""}${member?.isOwner ? '<button type="button" data-go="lock">Share securely</button>' : ""}</div>` : ""}
@@ -116,8 +134,7 @@ export function exportForm({ member, toast }) {
     read({ elements: at }) {
       choice.format = at.format.value || choice.format;
       choice.span = at.span.value || choice.span;
-      if (at.wallets) choice.wallets = at.wallets.checked;
-      if (at.list) choice.list = at.list.checked;
+      for (const id of Object.keys(PARTS)) if (at[id]) choice[id] = at[id].checked;
       if (at.details) choice.details = at.details.checked;
       for (const id of Object.keys(TYPES)) if (at[`kind-${id}`]) choice.kinds[at[`kind-${id}`].checked ? "add" : "delete"](id);
       if (at.from?.value) choice.from = at.from.value;
@@ -143,7 +160,7 @@ export function exportForm({ member, toast }) {
     async submit() {
       if (choice.format === "pdf") {
         const { printReport } = await import("../pdfReport.js");
-        if (!(await printReport(reportPage(figures(), choice)))) throw new Error("This browser could not open its print window. Try a photo or Excel.");
+        if (!(await printReport(reportPage(figures(), shown())))) throw new Error("This browser could not open its print window. Try a photo or Excel.");
         toast("Choose Save as PDF in the print window", 5000);
       } else {
         saveFile(await make());

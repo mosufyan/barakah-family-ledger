@@ -41,7 +41,7 @@ export function ownVoice(locale) {
   return voices.find((v) => of(v) === language) || voices.find((v) => of(v).split("-")[0] === language.split("-")[0]) || null;
 }
 /** Fixed answers are in English in every language's call, so both voices are needed. */
-const canReadAloud = (locale) => Boolean(ownVoice(locale) && ownVoice("en-US"));
+export const canReadAloud = (locale) => Boolean(ownVoice(locale) && ownVoice("en-US"));
 
 function floatTo16BitPCM(input) {
   const buffer = new ArrayBuffer(input.length * 2);

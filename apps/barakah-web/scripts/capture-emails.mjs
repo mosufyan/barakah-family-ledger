@@ -28,6 +28,7 @@ const EMAILS = {
   "9-daily-limit": (theme) => email.assistantLimitEmailTemplate({ who: "Maryam Rahman", kind: "question", max: 40, freeAt: inHours(5), theme }),
   "10-wants-to-talk": (theme) => email.chatRequestEmailTemplate({ who: "Maryam Rahman", at: now, theme }),
   "11-change-not-saved": (theme) => email.changeNotSavedEmailTemplate({ who: "Maryam Rahman", at: now, theme }),
+  "12-admin-access": (theme) => email.adminAccessEmailTemplate({ ...them, what: "family", since: now, theme }),
 };
 
 const browser = await chromium.launch();

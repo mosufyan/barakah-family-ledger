@@ -14,6 +14,14 @@ export const OTHER_NAMES = {
 export const countryWords = (code) =>
   [...new Set([COUNTRIES.get(code)?.name, countryName(code), homeName(code)].filter(Boolean))].map(escaped).concat(OTHER_NAMES[code] ?? []).join("|");
 
+let everywhere = null;
+/** A country in the text that this household has no home in, with the words that name it, or null. */
+export function placeAway(text, homes) {
+  everywhere ??= [...COUNTRIES.keys()].map((code) => [code, new RegExp(`(?<![\\p{L}\\p{N}])(?:${countryWords(code)})(?![\\p{L}\\p{N}])`, "iu")]);
+  const found = everywhere.find(([code, re]) => code !== "US" && code !== "IN" && !homes.includes(code) && re.test(text));
+  return found ? { code: found[0], words: text.match(found[1])[0] } : null;
+}
+
 /** Ways to say one currency. "Dollars" alone could be American ones, so other dollars need their country. */
 export function moneyWords(code) {
   const { name, symbol } = MONEY.get(code);

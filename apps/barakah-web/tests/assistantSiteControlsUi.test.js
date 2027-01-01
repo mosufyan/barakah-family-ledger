@@ -24,7 +24,7 @@ const members = [
 ];
 
 describe("renderAssistantSiteControls", () => {
-  it("never shows a household the App owner's settings: services, models, voices or the pause", () => {
+  it("never shows a household the Barakah admin's settings: services, models, voices or the pause", () => {
     const html = everyPage({ ...DEFAULT_ASSISTANT_POLICY, chatClaudeModel: "claude-next" }, members, { escapeHtml: miniEsc, escapeAttr: miniEsc });
     for (const key of ["chatProvider", "chatLlmModel", "chatClaudeModel", "chatFallbackEnabled", "voiceSttModel", "voiceTtsVoiceId", "voiceRealtimeModel", "incidentMode", "maintenanceMode", "incidentMessage", "maintenanceMessage"]) {
       expect(html).not.toContain(`"${key}"`);
@@ -32,10 +32,10 @@ describe("renderAssistantSiteControls", () => {
     expect(html).not.toMatch(/API_KEY|Test connections/);
   });
 
-  it("offers a household owner only the family's own options; the main features, limits and languages are the App owner's", () => {
+  it("offers a household owner only the family's own options; the main features, limits and languages are the Barakah admin's", () => {
     const html = everyPage(DEFAULT_ASSISTANT_POLICY, members, { escapeHtml: miniEsc, escapeAttr: miniEsc });
     expect(html).toContain('data-assistant-site-controls="1"');
-    expect(html).toContain("The App owner decides which assistant features your household has");
+    expect(html).toContain("The Barakah admin decides which assistant features your household has");
     for (const key of ["enableAssistant", "enableChatLlm", "enableVoicePtt", "enableVoiceS2s"]) expect(html).not.toContain(`data-assistant-toggle="${key}"`);
     for (const key of ["enableLiveReplyInbox", "chatShowSuggestions", "chatOfferLiveAgent"]) expect(html).toContain(`data-assistant-toggle="${key}"`);
     expect(html).not.toContain("data-assistant-quota");

@@ -1,0 +1,875 @@
+{
+ "version": 1,
+ "wallets": [
+  {
+   "id": "us1",
+   "name": "Sample checking",
+   "kind": "spending",
+   "icon": "building.columns.fill",
+   "color": "#4F8FBF",
+   "currency": "USD",
+   "opening": 1000,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "US"
+  },
+  {
+   "id": "us2",
+   "name": "Cash",
+   "kind": "cash",
+   "icon": "banknote.fill",
+   "color": "#3D7A9A",
+   "currency": "USD",
+   "opening": 50.5,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "US"
+  },
+  {
+   "id": "in1",
+   "name": "Cash",
+   "kind": "cash",
+   "icon": "banknote.fill",
+   "color": "#DDA033",
+   "currency": "INR",
+   "opening": 2500,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "IN"
+  },
+  {
+   "id": "us3",
+   "name": "Cash",
+   "kind": "cash",
+   "icon": "wallet.pass.fill",
+   "color": "#8C6BB8",
+   "currency": "USD",
+   "opening": 7,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "US"
+  },
+  {
+   "id": "kw1",
+   "name": "Sample dinars, \"travel\"",
+   "kind": "spending",
+   "icon": "creditcard.fill",
+   "color": "#2FB79A",
+   "currency": "KWD",
+   "opening": 12.345,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "KW"
+  },
+  {
+   "id": "jp1",
+   "name": "Sample yen 🎌",
+   "kind": "spending",
+   "icon": "airplane",
+   "color": "#E0664C",
+   "currency": "JPY",
+   "opening": 10000,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "JP"
+  },
+  {
+   "id": "fund",
+   "name": "Sample fund",
+   "kind": "investing",
+   "icon": "chart.bar.fill",
+   "color": "#3D7A9A",
+   "currency": "USD",
+   "opening": 400,
+   "inNetWorth": true,
+   "archived": false,
+   "invest": "etf",
+   "goal": 5000,
+   "cash": 120.25,
+   "country": "US"
+  },
+  {
+   "id": "old",
+   "name": "Old wallet",
+   "kind": "spending",
+   "icon": "creditcard.fill",
+   "color": "#3D7A9A",
+   "currency": "USD",
+   "opening": 0,
+   "inNetWorth": false,
+   "archived": true,
+   "country": "US"
+  },
+  {
+   "id": "loan",
+   "name": "Sample loan",
+   "kind": "debt",
+   "icon": "creditcard.fill",
+   "color": "#C75F93",
+   "currency": "USD",
+   "opening": -900,
+   "inNetWorth": true,
+   "archived": false,
+   "country": "US"
+  }
+ ],
+ "groups": [
+  {
+   "id": "home",
+   "name": "Housing",
+   "color": "#DDA033",
+   "type": "expense"
+  },
+  {
+   "id": "food",
+   "name": "Food and drinks",
+   "color": "#C75F93",
+   "type": "expense"
+  },
+  {
+   "id": "transport",
+   "name": "Transport",
+   "color": "#8C6BB8",
+   "type": "expense"
+  },
+  {
+   "id": "life",
+   "name": "Lifestyle",
+   "color": "#E0664C",
+   "type": "expense"
+  },
+  {
+   "id": "fun",
+   "name": "Entertainment",
+   "color": "#C75F93",
+   "type": "expense"
+  },
+  {
+   "id": "giving",
+   "name": "Giving",
+   "color": "#5F9A46",
+   "type": "expense"
+  },
+  {
+   "id": "misc",
+   "name": "Everything else",
+   "color": "#6B7FA8",
+   "type": "expense"
+  },
+  {
+   "id": "income",
+   "name": "Income",
+   "color": "#2FB79A",
+   "type": "income"
+  },
+  {
+   "id": "savings",
+   "name": "Savings and transfers",
+   "color": "#3D7A9A",
+   "type": "savings"
+  },
+  {
+   "id": "gpets",
+   "name": "Pets, birds & fish",
+   "color": "#C27A2C",
+   "type": "expense"
+  },
+  {
+   "id": "gempty",
+   "name": "Not used yet",
+   "color": "#5B63A8",
+   "type": "expense"
+  },
+  {
+   "id": "gside",
+   "name": "Side work",
+   "color": "#8A6A4F",
+   "type": "income"
+  }
+ ],
+ "categories": [
+  {
+   "id": "rent",
+   "name": "Rent",
+   "group": "home",
+   "icon": "house.fill"
+  },
+  {
+   "id": "electricity",
+   "name": "Electricity",
+   "group": "home",
+   "icon": "bolt.fill"
+  },
+  {
+   "id": "water",
+   "name": "Water",
+   "group": "home",
+   "icon": "drop.fill"
+  },
+  {
+   "id": "internet",
+   "name": "Internet",
+   "group": "home",
+   "icon": "wifi"
+  },
+  {
+   "id": "phone",
+   "name": "Phone",
+   "group": "home",
+   "icon": "iphone"
+  },
+  {
+   "id": "utilities",
+   "name": "Utilities",
+   "group": "home",
+   "icon": "wrench.adjustable.fill"
+  },
+  {
+   "id": "insurance",
+   "name": "Insurance",
+   "group": "home",
+   "icon": "umbrella.fill"
+  },
+  {
+   "id": "repairs",
+   "name": "Repairs",
+   "group": "home",
+   "icon": "hammer.fill"
+  },
+  {
+   "id": "supplies",
+   "name": "Home supplies",
+   "group": "home",
+   "icon": "shippingbox.fill"
+  },
+  {
+   "id": "tax",
+   "name": "Taxes",
+   "group": "home",
+   "icon": "building.columns.fill"
+  },
+  {
+   "id": "groceries",
+   "name": "Groceries",
+   "group": "food",
+   "icon": "basket.fill"
+  },
+  {
+   "id": "restaurant",
+   "name": "Restaurants",
+   "group": "food",
+   "icon": "fork.knife"
+  },
+  {
+   "id": "coffee",
+   "name": "Coffee",
+   "group": "food",
+   "icon": "flame.fill"
+  },
+  {
+   "id": "snacks",
+   "name": "Snacks",
+   "group": "food",
+   "icon": "birthday.cake.fill"
+  },
+  {
+   "id": "fuel",
+   "name": "Fuel",
+   "group": "transport",
+   "icon": "fuelpump.fill"
+  },
+  {
+   "id": "taxi",
+   "name": "Taxi",
+   "group": "transport",
+   "icon": "car.fill"
+  },
+  {
+   "id": "transit",
+   "name": "Public transport",
+   "group": "transport",
+   "icon": "tram.fill"
+  },
+  {
+   "id": "parking",
+   "name": "Parking",
+   "group": "home",
+   "icon": "parkingsign"
+  },
+  {
+   "id": "flight",
+   "name": "Flights",
+   "group": "transport",
+   "icon": "airplane"
+  },
+  {
+   "id": "car",
+   "name": "Car costs",
+   "group": "transport",
+   "icon": "car.side.fill"
+  },
+  {
+   "id": "shopping",
+   "name": "Shopping",
+   "group": "life",
+   "icon": "cart.fill"
+  },
+  {
+   "id": "clothes",
+   "name": "Clothes",
+   "group": "life",
+   "icon": "tshirt.fill"
+  },
+  {
+   "id": "health",
+   "name": "Health",
+   "group": "life",
+   "icon": "cross.case.fill"
+  },
+  {
+   "id": "baby",
+   "name": "Baby",
+   "group": "life",
+   "icon": "figure.and.child.holdinghands"
+  },
+  {
+   "id": "education",
+   "name": "Education",
+   "group": "life",
+   "icon": "book.fill"
+  },
+  {
+   "id": "haircut",
+   "name": "Haircut",
+   "group": "life",
+   "icon": "scissors"
+  },
+  {
+   "id": "gifts",
+   "name": "Gifts given",
+   "group": "life",
+   "icon": "gift.fill"
+  },
+  {
+   "id": "subscriptions",
+   "name": "Subscriptions",
+   "group": "fun",
+   "icon": "play.rectangle.fill"
+  },
+  {
+   "id": "cinema",
+   "name": "Cinema",
+   "group": "fun",
+   "icon": "popcorn.fill"
+  },
+  {
+   "id": "sports",
+   "name": "Sports",
+   "group": "fun",
+   "icon": "figure.run"
+  },
+  {
+   "id": "travel",
+   "name": "Holidays",
+   "group": "fun",
+   "icon": "beach.umbrella.fill"
+  },
+  {
+   "id": "hobby",
+   "name": "Hobbies",
+   "group": "fun",
+   "icon": "paintpalette.fill",
+   "removed": true
+  },
+  {
+   "id": "zakat",
+   "name": "Zakat",
+   "group": "giving",
+   "icon": "moon.stars.fill"
+  },
+  {
+   "id": "charity",
+   "name": "Charity",
+   "group": "giving",
+   "icon": "heart.fill"
+  },
+  {
+   "id": "other",
+   "name": "Other",
+   "group": "misc",
+   "icon": "tag.fill"
+  },
+  {
+   "id": "fees",
+   "name": "Bank fees",
+   "group": "misc",
+   "icon": "percent"
+  },
+  {
+   "id": "income",
+   "name": "Income",
+   "group": "income",
+   "icon": "arrow.down.circle.fill"
+  },
+  {
+   "id": "salary",
+   "name": "Salary",
+   "group": "income",
+   "icon": "briefcase.fill"
+  },
+  {
+   "id": "bonus",
+   "name": "Bonus",
+   "group": "income",
+   "icon": "star.fill"
+  },
+  {
+   "id": "cashback",
+   "name": "Cashback",
+   "group": "income",
+   "icon": "creditcard.fill"
+  },
+  {
+   "id": "interest",
+   "name": "Interest",
+   "group": "income",
+   "icon": "percent"
+  },
+  {
+   "id": "dividends",
+   "name": "Dividends",
+   "group": "income",
+   "icon": "chart.pie.fill"
+  },
+  {
+   "id": "profit",
+   "name": "Stock profit",
+   "group": "income",
+   "icon": "chart.line.uptrend.xyaxis"
+  },
+  {
+   "id": "refund",
+   "name": "Refund",
+   "group": "income",
+   "icon": "arrow.uturn.backward"
+  },
+  {
+   "id": "received",
+   "name": "Gifts received",
+   "group": "income",
+   "icon": "gift.fill"
+  },
+  {
+   "id": "savings",
+   "name": "Savings",
+   "group": "savings",
+   "icon": "banknote.fill"
+  },
+  {
+   "id": "transfer",
+   "name": "Transfer",
+   "group": "savings",
+   "icon": "arrow.left.arrow.right"
+  },
+  {
+   "id": "invest",
+   "name": "Investing",
+   "group": "savings",
+   "icon": "chart.bar.fill"
+  },
+  {
+   "id": "cvet",
+   "name": "Vet",
+   "group": "gpets",
+   "icon": "pawprint.fill"
+  },
+  {
+   "id": "cother",
+   "name": "Other",
+   "group": "gpets",
+   "icon": "leaf.fill"
+  },
+  {
+   "id": "cother2",
+   "name": "Other",
+   "group": "gside",
+   "icon": "star.fill"
+  },
+  {
+   "id": "curdu",
+   "name": "زکوٰۃ اور صدقہ",
+   "group": "giving",
+   "icon": "hands.sparkles.fill"
+  },
+  {
+   "id": "chid",
+   "name": "=Hidden, once",
+   "group": "gpets",
+   "icon": "flame.fill",
+   "removed": true
+  },
+  {
+   "id": "cunused",
+   "name": "Bowling",
+   "group": "fun",
+   "icon": "figure.run"
+  },
+  {
+   "id": "ccafe",
+   "name": "Café",
+   "group": "food",
+   "icon": "cup.and.saucer.fill"
+  },
+  {
+   "id": "ccafe2",
+   "name": "Cafe",
+   "group": "food",
+   "icon": "birthday.cake.fill"
+  }
+ ],
+ "entries": [
+  {
+   "id": "e001",
+   "type": "income",
+   "amount": 3000,
+   "wallet": "us1",
+   "category": "salary",
+   "note": "March pay",
+   "date": "2026-01-05"
+  },
+  {
+   "id": "e002",
+   "type": "expense",
+   "amount": 4.5,
+   "wallet": "us1",
+   "category": "coffee",
+   "note": "Latte",
+   "date": "2026-01-06"
+  },
+  {
+   "id": "e003",
+   "type": "expense",
+   "amount": 4.5,
+   "wallet": "us1",
+   "category": "coffee",
+   "note": "Latte",
+   "date": "2026-01-06"
+  },
+  {
+   "id": "e004",
+   "type": "expense",
+   "amount": 42.5,
+   "wallet": "us1",
+   "category": "groceries",
+   "note": "Fruit, \"bread\"; milk\tand tea",
+   "date": "2026-01-06"
+  },
+  {
+   "id": "e005",
+   "type": "expense",
+   "amount": 19.99,
+   "wallet": "us2",
+   "category": "cvet",
+   "note": "Two\nlines",
+   "date": "2026-01-07"
+  },
+  {
+   "id": "e006",
+   "type": "expense",
+   "amount": 5,
+   "wallet": "us3",
+   "category": "cother",
+   "note": "From the second Cash wallet",
+   "date": "2026-01-07"
+  },
+  {
+   "id": "e007",
+   "type": "income",
+   "amount": 12,
+   "wallet": "us1",
+   "category": "cother2",
+   "note": "Other money",
+   "date": "2026-01-08"
+  },
+  {
+   "id": "e008",
+   "type": "expense",
+   "amount": 3,
+   "wallet": "us1",
+   "category": "other",
+   "note": "+ tip",
+   "date": "2026-01-08",
+   "off": true
+  },
+  {
+   "id": "e009",
+   "type": "expense",
+   "amount": 3.1,
+   "wallet": "us1",
+   "category": "chid",
+   "note": "=1+1",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e010",
+   "type": "expense",
+   "amount": 3.2,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "-tea",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e011",
+   "type": "expense",
+   "amount": 3.3,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "@home",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e012",
+   "type": "expense",
+   "amount": 3.4,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "'=already quoted",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e013",
+   "type": "expense",
+   "amount": 3.5,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "-5",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e014",
+   "type": "expense",
+   "amount": 3.6,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "'plain quote",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e015",
+   "type": "expense",
+   "amount": 3.7,
+   "wallet": "us1",
+   "category": "fees",
+   "note": "＝wide",
+   "date": "2026-01-09"
+  },
+  {
+   "id": "e016",
+   "type": "expense",
+   "amount": 250,
+   "wallet": "in1",
+   "category": "curdu",
+   "note": "زکوٰۃ کی رقم 🤲🏽",
+   "date": "2026-01-10"
+  },
+  {
+   "id": "e017",
+   "type": "transfer",
+   "amount": 100,
+   "wallet": "us1",
+   "category": "transfer",
+   "note": "Sent home",
+   "date": "2026-01-11",
+   "to": "in1",
+   "toAmount": 8300
+  },
+  {
+   "id": "e018",
+   "type": "transfer",
+   "amount": 10,
+   "wallet": "us2",
+   "category": "transfer",
+   "note": "",
+   "date": "2026-01-11",
+   "to": "in1",
+   "toAmount": 850
+  },
+  {
+   "id": "e019",
+   "type": "transfer",
+   "amount": 20,
+   "wallet": "us2",
+   "category": "transfer",
+   "note": "",
+   "date": "2026-01-12",
+   "to": "us3"
+  },
+  {
+   "id": "e020",
+   "type": "transfer",
+   "amount": 30,
+   "wallet": "us1",
+   "category": "transfer",
+   "note": "",
+   "date": "2026-01-12",
+   "to": "kw1",
+   "toAmount": 9.215
+  },
+  {
+   "id": "e021",
+   "type": "transfer",
+   "amount": 200,
+   "wallet": "us1",
+   "category": "transfer",
+   "note": "",
+   "date": "2026-01-13",
+   "to": "fund"
+  },
+  {
+   "id": "e022",
+   "type": "transfer",
+   "amount": 15,
+   "wallet": "us1",
+   "category": "transfer",
+   "note": "",
+   "date": "2026-01-13",
+   "to": "loan"
+  },
+  {
+   "id": "e023",
+   "type": "expense",
+   "amount": 1.235,
+   "wallet": "kw1",
+   "category": "taxi",
+   "note": "Three decimals",
+   "date": "2026-01-14"
+  },
+  {
+   "id": "e024",
+   "type": "expense",
+   "amount": 12.5,
+   "wallet": "kw1",
+   "category": "taxi",
+   "note": "",
+   "date": "2026-01-14"
+  },
+  {
+   "id": "e025",
+   "type": "expense",
+   "amount": 1500,
+   "wallet": "jp1",
+   "category": "transit",
+   "note": "地下鉄",
+   "date": "2026-01-15"
+  },
+  {
+   "id": "e026",
+   "type": "income",
+   "amount": 8.25,
+   "wallet": "us1",
+   "category": "refund",
+   "note": "Lamp returned",
+   "date": "2026-01-16"
+  },
+  {
+   "id": "e027",
+   "type": "income",
+   "amount": 4,
+   "wallet": "us1",
+   "category": "groceries",
+   "note": "Refund kept in Groceries",
+   "date": "2026-01-16"
+  },
+  {
+   "id": "e028",
+   "type": "expense",
+   "amount": 6,
+   "wallet": "us1",
+   "category": "ccafe",
+   "note": "",
+   "date": "2026-01-17"
+  },
+  {
+   "id": "e029",
+   "type": "expense",
+   "amount": 7,
+   "wallet": "us1",
+   "category": "ccafe2",
+   "note": "",
+   "date": "2026-01-17"
+  },
+  {
+   "id": "e030",
+   "type": "expense",
+   "amount": 9,
+   "wallet": "us1",
+   "category": "hobby",
+   "note": "Hidden, still kept",
+   "date": "2026-01-18"
+  },
+  {
+   "id": "e031",
+   "type": "expense",
+   "amount": 2,
+   "wallet": "us1",
+   "category": "parking",
+   "note": "Moved group",
+   "date": "2026-01-18"
+  },
+  {
+   "id": "e032",
+   "type": "expense",
+   "amount": 11,
+   "wallet": "old",
+   "category": "fees",
+   "note": "From an archived wallet",
+   "date": "2026-01-19"
+  },
+  {
+   "id": "e033",
+   "type": "expense",
+   "amount": 40,
+   "wallet": "us1",
+   "category": "rent",
+   "note": "Counts now",
+   "date": "2026-12-24",
+   "now": true
+  },
+  {
+   "id": "e034",
+   "type": "expense",
+   "amount": 70,
+   "wallet": "us1",
+   "category": "rent",
+   "note": "Waits for its day",
+   "date": "2026-12-28"
+  }
+ ],
+ "bills": [],
+ "budget": {
+  "startDay": 1,
+  "other": true,
+  "savings": false,
+  "debt": false,
+  "plain": true,
+  "hidden": [],
+  "order": [
+   "daily",
+   "breakdown",
+   "projection"
+  ],
+  "sections": []
+ },
+ "settings": {
+  "currency": "USD",
+  "overviewColor": "#145C5F",
+  "budgetColor": "#8A5A12",
+  "walletsColor": "#2C5C78",
+  "decimals": true,
+  "roundTotals": true,
+  "expenseCategory": "other",
+  "incomeCategory": "income",
+  "transferCategory": "transfer"
+ }
+}

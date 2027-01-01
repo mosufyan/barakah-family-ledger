@@ -22,6 +22,9 @@ export const FLOWS = { expense: "Expenses", income: "Income", savings: "Savings"
 export const TYPES = { expense: "Expense", income: "Income", transfer: "Transfer" };
 export const INSIGHTS = { daily: "Daily budget", breakdown: "Budget breakdown", projection: "Projection" };
 export const GREY = "#6B7FA8";
+/** Greys saved by earlier versions, drawn in slate blue so a chart never has a grey slice. */
+const OLD_GREYS = new Set(["#7A868C", "#5B6B6C", "#8A959B", "#8A949A", "#808080"]);
+export const lively = (color) => (!color || OLD_GREYS.has(color.toUpperCase()) ? GREY : color);
 /** What a wallet can hold, by the names Barakah's investments use. */
 export const INVESTING = new Map(INVEST_CATEGORIES.map((c) => [c.id, c.label]));
 
@@ -71,10 +74,12 @@ export const MOST_TYPED = 9_999_999_999.99;
 /**
  * What a typed amount comes to, or null when it cannot be read. Sums work ("12.50+3"), and so do
  * digits from other scripts (١٢ or １２). "1.2.3" is a slip, not a sum, and is refused.
+ * A comma with one or two digits after it is a decimal point ("12,50", "1.234,56"); any other sits between thousands or lakhs.
  */
 export function typedValue(text, money = "USD") {
   const plain = String(text).normalize("NFKC").replace(/\p{Nd}/gu, (digit) => String(Number.parseInt(digit, 10) >= 0 ? digit : digitOf(digit)))
-    .replace(/[,\s\p{Sc}]/gu, "").replaceAll("−", "-");
+    .replace(/[\s\p{Sc}]/gu, "").replaceAll("−", "-")
+    .replace(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{1,2})(?![\d.,])/g, (_, units, part) => `${units.replaceAll(".", "")}.${part}`).replaceAll(",", "");
   const one = "(?:\\d+\\.?\\d*|\\.\\d+)";
   if (!new RegExp(`^[+-]?${one}(?:[+-]${one})*$`).test(plain)) return null;
   const sum = plain.match(/[+-]?(\d+\.?\d*|\.\d+)/g).reduce((total, part) => total + Number(part), 0);
@@ -102,6 +107,14 @@ export const groupOf = (book, categoryId) => {
 export const titleOf = (book, entry) => entry.note || categoryOf(book, entry.category)?.name || TYPES[entry.type];
 export const openWallets = (book) => book.wallets.filter((w) => !w.archived);
 export const openCategories = (book) => book.categories.filter((c) => !c.removed);
+
+/** What a wallet's form shows for its balance. A debt shows what is still to pay; a wallet that becomes one owes what it showed. */
+export const shownBalance = (was, kind, balance) => (kind !== "debt" ? balance : was === "debt" ? -balance || 0 : Math.abs(balance));
+/** The balance a form's amount stands for, or null when that is what the wallet has already. */
+export function wantedBalance(kind, amount, balance) {
+  const wanted = kind === "debt" ? -amount : amount;
+  return wanted === balance ? null : wanted;
+}
 
 /* ---------- Countries ---------- */
 
@@ -251,14 +264,19 @@ export function showIn(book, currency, rates) {
   book.settings.currency = currency;
 }
 
-/** Takes a wallet away with its entries. Money that moved to or from another wallet stays counted there. */
-export function removeWallet(book, id) {
+/**
+ * Takes a wallet away with its entries. Money that moved to or from another wallet stays counted there,
+ * in that wallet's own currency; a transfer still waiting for its day never happened, so it counts nowhere.
+ */
+export function removeWallet(book, id, today, rates) {
   if (!walletOf(book, id)) return;
-  for (const entry of book.entries.filter((e) => e.type === "transfer")) {
-    const [from, to] = [walletOf(book, entry.wallet), walletOf(book, entry.to)];
-    if (entry.to === id && from) from.opening -= entry.amount;
-    if (entry.wallet === id && to) to.opening += entry.toAmount ?? entry.amount;
+  const { hasCounted, arrived } = dailySums(book, rates, today);
+  const moved = new Map();
+  for (const entry of book.entries.filter((e) => e.type === "transfer" && hasCounted(e))) {
+    if (entry.to === id) plus(moved, entry.wallet, -entry.amount);
+    if (entry.wallet === id) plus(moved, entry.to, arrived(entry));
   }
+  for (const wallet of book.wallets) if (moved.has(wallet.id)) wallet.opening = coins(wallet.currency, wallet.opening + moved.get(wallet.id));
   const other = (x) => x.wallet !== id && x.to !== id;
   book.entries = book.entries.filter(other);
   book.bills = book.bills.filter(other);
@@ -373,10 +391,13 @@ export function dailySums(whole, rates, today, chosen = "") {
     return { all: of(list), outside: of(list.filter((w) => !w.inNetWorth)) };
   };
 
+  /** Whether an entry is in the totals yet: its day has come, or it was added now. Every total here asks this. */
+  const hasCounted = (entry) => countsBy(entry, today);
+  /** Everything dated in a period, with what still waits for its day, for lists. */
   const entriesIn = (period) => book.entries.filter((e) => inPeriod(period, e.date));
   const totals = (entries) => {
     const sum = { income: 0, expenses: 0 };
-    for (const entry of entries) {
+    for (const entry of entries.filter(hasCounted)) {
       if (entry.type === "income") sum.income += worth(entry);
       if (entry.type === "expense") sum.expenses += worth(entry);
     }
@@ -388,13 +409,13 @@ export function dailySums(whole, rates, today, chosen = "") {
     // Saved is income less spending, shown as one figure, so it has no slices (the iPhone app does the same).
     if (flow === "savings") return [];
     const sums = new Map();
-    for (const entry of entries) if (entry.type === flow) plus(sums, entry.category, worth(entry));
+    for (const entry of entries) if (entry.type === flow && hasCounted(entry)) plus(sums, entry.category, worth(entry));
     const byGroup = new Map();
     for (const [id, amount] of sums) {
       const category = categories.get(id);
       const key = category?.group ?? "";
       if (!byGroup.has(key)) byGroup.set(key, []);
-      byGroup.get(key).push({ id, name: category?.name ?? "Other", icon: category?.icon ?? "tag.fill", color: groups.get(key)?.color ?? GREY, amount, parts: [] });
+      byGroup.get(key).push({ id, name: category?.name ?? "Other", icon: category?.icon ?? "tag.fill", color: lively(groups.get(key)?.color), amount, parts: [] });
     }
     return [...byGroup].map(([id, items]) => {
       const parts = items.sort(bigger);
@@ -402,10 +423,10 @@ export function dailySums(whole, rates, today, chosen = "") {
     }).filter((x) => x.amount > 0.004).sort(bigger);
   };
 
-  /** What had been spent by the end of each day. */
+  /** What had been spent by the end of each day. Money added now for a later day is spent today. */
   const running = (period) => {
     const days = new Array(periodLength(period)).fill(0);
-    for (const entry of entriesIn(period)) if (entry.type === "expense") days[daysBetween(period.start, entry.date)] += worth(entry);
+    for (const entry of entriesIn(period)) if (entry.type === "expense" && hasCounted(entry)) days[daysBetween(period.start, entry.date > today && today >= period.start ? today : entry.date)] += worth(entry);
     let sum = 0;
     return days.map((amount) => (sum += amount));
   };
@@ -471,6 +492,21 @@ export function dailySums(whole, rates, today, chosen = "") {
     return new Map([...sums].map(([id, amount]) => [id, coins(home, amount)]));
   };
 
+  /** What counts today, by year and by month. Family asks for every month of every year, so it is sorted out once. */
+  let dated = null;
+  const datedIn = (wantedYear, month) => {
+    if (!dated) {
+      dated = new Map();
+      for (const entry of whole.entries) {
+        if (!countsBy(entry, today)) continue;
+        const [y, m] = partsOf(entry.date);
+        for (const key of [`${y}`, `${y}-${m}`]) (dated.get(key) ?? dated.set(key, []).get(key)).push(entry);
+      }
+    }
+    return dated.get(month ? `${wantedYear}-${month}` : `${wantedYear}`) ?? [];
+  };
+  /** The investment a wallet counts as in Family: as marked, or by a kind that puts money aside to grow. */
+  const investKind = (w) => (w ? w.invest ?? (GROWS.includes(w.kind) ? investingGuess(w.name) : undefined) : undefined);
   /**
    * One total for each category, from the wallets in one country and in its money. No month is the whole year.
    * Investments are what was moved into wallets marked as one, less what came out again.
@@ -478,13 +514,11 @@ export function dailySums(whole, rates, today, chosen = "") {
    */
   const sendLines = (type, code, wantedYear, month, marked = null) => {
     // A wallet marked as an investment, or one whose kind puts money aside to grow.
-    const kindOf = (w) => (!w ? undefined : marked ? marked.get(w.id) : w.invest ?? (GROWS.includes(w.kind) ? investingGuess(w.name) : undefined));
+    const kindOf = (w) => (w && marked ? marked.get(w.id) : investKind(w));
     const sums = new Map();
     const home = currencyOf(code);
     const here = (id) => { const w = wallets.get(id); return w && countryOf(w) === code ? w : null; };
-    for (const entry of whole.entries) {
-      const [y, m] = partsOf(entry.date);
-      if (!countsBy(entry, today) || y !== wantedYear || (month && m !== month)) continue;
+    for (const entry of datedIn(wantedYear, month)) {
       if (type !== "invest") {
         if (entry.type === type && here(entry.wallet)) plus(sums, entry.category, convertOn(entry.date, entry.amount, moneyOf(entry.wallet), home));
       } else if (entry.type === "transfer") {
@@ -505,7 +539,7 @@ export function dailySums(whole, rates, today, chosen = "") {
 
   /** Each country's plan in its own money, then together. */
   const together = (period) => {
-    const list = entriesIn(period).filter((e) => !e.off);
+    const list = entriesIn(period).filter((e) => !e.off && hasCounted(e));
     const each = countries.map((code) => {
       const own = dailySums(whole, rates, today, code);
       return { code, now: own.progress(period), into: (amount) => convert(amount, own.currency, currency) };
@@ -523,7 +557,7 @@ export function dailySums(whole, rates, today, chosen = "") {
   const progress = (period) => {
     if (!country && countries.length > 1) return together(period);
     const rules = book.budget;
-    const list = entriesIn(period).filter((e) => !e.off);
+    const list = entriesIn(period).filter((e) => !e.off && hasCounted(e));
     const spent = new Map();
     for (const entry of list) if (entry.type === "expense") plus(spent, entry.category, worth(entry));
     const sections = rules.sections.map((section) => {
@@ -561,7 +595,7 @@ export function dailySums(whole, rates, today, chosen = "") {
   };
 
   return {
-    book, whole, rate, rates, country, countries, today, currency, cameIn, moneyOf, convert, worth, arrived, saved, balances, netWorth, entriesIn, totals, slices, running, usual, upcoming,
+    book, whole, rate, rates, country, countries, today, currency, cameIn, moneyOf, convert, convertOn, investKind, worth, arrived, saved, balances, netWorth, hasCounted, entriesIn, totals, slices, running, usual, upcoming,
     counts, place, year, years, sendLines, movedInto, progress, kindTotal,
     // With every country together the amounts are converted, so cents and paise would only be noise.
     text: (amount) => moneyText(currency, amount, book.settings.decimals && !mixed),
@@ -581,15 +615,14 @@ export const GROWS = ["investing", "retirement", "children"];
 
 /**
  * Everything Barakah's years show, from Daily: for every country with a wallet and every year with an entry,
- * income and expenses month by month, and investments for the whole year (a month can take out more than it puts in).
+ * income and expenses for all twelve months (one added now can be dated ahead, and taken out again), and investments for the whole year (a month can take out more than it puts in).
  * Lines typed in Barakah's own lists for those years give way to Daily's.
  */
 export function barakahAsks(book, sums) {
-  const [thisYear, thisMonth] = partsOf(sums.today);
   const years = [...new Set(book.entries.filter((e) => countsBy(e, sums.today)).map((e) => partsOf(e.date)[0]))].sort((a, b) => b - a);
   const countries = [...new Set(book.wallets.map(countryOf).filter(Boolean))].sort();
   return countries.flatMap((country) => years.flatMap((y) => {
-    const months = Array.from({ length: y === thisYear ? thisMonth : 12 }, (_, i) => i + 1);
+    const months = Array.from({ length: 12 }, (_, i) => i + 1);
     const flows = months.flatMap((m) => ["income", "expense"].map((type) => ({
       country, type, period: `${y}-${String(m).padStart(2, "0")}`, lines: sums.sendLines(type, country, y, m),
     })));
@@ -619,7 +652,7 @@ const START = [
   ["transport", "Transport", "#8C6BB8", "expense", "fuel|Fuel|fuelpump.fill taxi|Taxi|car.fill transit|Public_transport|tram.fill parking|Parking|parkingsign flight|Flights|airplane car|Car_costs|car.side.fill"],
   ["life", "Lifestyle", "#E0664C", "expense", "shopping|Shopping|cart.fill clothes|Clothes|tshirt.fill health|Health|cross.case.fill baby|Baby|figure.and.child.holdinghands education|Education|book.fill haircut|Haircut|scissors gifts|Gifts_given|gift.fill"],
   ["fun", "Entertainment", "#C75F93", "expense", "subscriptions|Subscriptions|play.rectangle.fill cinema|Cinema|popcorn.fill sports|Sports|figure.run travel|Holidays|beach.umbrella.fill hobby|Hobbies|paintpalette.fill"],
-  ["giving", "Giving", "#5F9A46", "expense", "zakat|Zakat|moon.stars.fill charity|Charity|heart.fill"],
+  ["giving", "Giving", "#5F9A46", "expense", "zakat|Zakat|moon.stars.fill sadaqah|Sadaqah|hands.sparkles.fill mosque|Mosque|moon.stars.fill fitrah|Fitrah|hands.sparkles.fill qurbani|Qurbani|moon.stars.fill charity|Charity|heart.fill"],
   ["misc", "Everything else", "#6B7FA8", "expense", "other|Other|tag.fill fees|Bank_fees|percent"],
   ["income", "Income", "#2FB79A", "income", "income|Income|arrow.down.circle.fill salary|Salary|briefcase.fill bonus|Bonus|star.fill cashback|Cashback|creditcard.fill interest|Interest|percent dividends|Dividends|chart.pie.fill profit|Stock_profit|chart.line.uptrend.xyaxis refund|Refund|arrow.uturn.backward received|Gifts_received|gift.fill"],
   ["savings", "Savings and transfers", "#3D7A9A", "savings", "savings|Savings|banknote.fill transfer|Transfer|arrow.left.arrow.right invest|Investing|chart.bar.fill"],

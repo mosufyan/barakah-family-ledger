@@ -35,7 +35,7 @@ struct DailySendView: View {
                         }
                         Button { checking = true } label: { Text("Review and add").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 40) }
                             .buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand).disabled(!canEdit)
-                        if !canEdit { Text("Only people who may edit Family can send to it.").font(.footnote).foregroundStyle(Color.soft) }
+                        if !canEdit { Text(store.member?.feeds == true ? "Your Daily already goes into Family by itself. There is nothing to send." : "This Daily is just for you. It isn't counted in Family.").font(.footnote).foregroundStyle(Color.soft) }
                         Panel(title: "Keep Family up to date") {
                             if kept.isEmpty { Text("Off. To turn it on, choose Review and add for a whole year, then turn on Keep Family up to date at the end.").foregroundStyle(Color.soft) }
                             ForEach(kept, id: \.country) { one in

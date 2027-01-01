@@ -8,7 +8,7 @@ import { createHousehold } from "../../lib/households.js";
 import { writeLedger } from "../../lib/ledgerStore.js";
 import { createShare } from "../../lib/shares.js";
 
-const ROLES = ["owner", "editor", "viewer"];
+const ROLES = ["owner", "editor", "contributor", "viewer"];
 
 /** A made-up Daily with one wallet and one entry; `mark` is a word only this household has. */
 export const madeUpDaily = (mark) => ({
@@ -23,7 +23,7 @@ export const madeUpDaily = (mark) => ({
 });
 
 /**
- * One made-up household with an owner, an editor and a viewer, and something of each kind:
+ * One made-up household with an owner, an editor, a contributor and a viewer, and something of each kind:
  * a ledger, each person's Daily, a share, an invite, an assistant draft and a chat.
  * Every name and note carries `mark`, so a test can look for it anywhere.
  */

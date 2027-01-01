@@ -68,8 +68,8 @@ describe("Buddy's Scheduled column", () => {
     expect(again.entries.map((e) => [e.note, e.now === true]).sort()).toEqual([["added now", true], ["old", false], ["planned", false]]);
   });
 
-  it("adds no column when nothing was added now", () => {
+  it("always has the column, so every Barakah file has the same ones", () => {
     const plain = freshBook();
-    expect(tableRows(plain, [], {})[0]).not.toContain("Scheduled");
+    expect(tableRows(plain, [], {})[0].at(-1)).toBe("Scheduled");
   });
 });

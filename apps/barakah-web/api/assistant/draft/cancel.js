@@ -5,6 +5,9 @@ import {
   loadStoredAssistantPolicy,
 } from "../../../lib/assistant/ask.js";
 import { cancelDraft, loadDraft } from "../../../lib/assistant/drafts.js";
+import { dailyChips, dayGiven } from "../../../lib/assistant/daily.js";
+import { sanitizeLedgerForCloud } from "../../../lib/ledgerCloud.js";
+import { readLedgerRow } from "../../../lib/ledgerStore.js";
 import { rejectCrossOrigin } from "../../../lib/csrf.js";
 import { error, json, readJson, rateLimited } from "../../../lib/http.js";
 import { takeToken } from "../../../lib/rateLimit.js";
@@ -57,6 +60,12 @@ async function postHandler(request) {
       policy,
       writeStage: "cancelled",
       draftAction,
+      draft: { intent: peek.ok ? peek.intent : null },
+      ledger: sanitizeLedgerForCloud((await readLedgerRow()).payload || {}),
+      member: auth.member,
+      asked: body.recent,
+      today: dayGiven(body.today),
+      ...(draftAction.startsWith("daily_") ? { chips: ["Add a different transaction to Daily", ...(await dailyChips({ member: auth.member, today: body.today, country: body.country, intent: peek.intent }))] } : {}),
     });
 
     return applyCookies(

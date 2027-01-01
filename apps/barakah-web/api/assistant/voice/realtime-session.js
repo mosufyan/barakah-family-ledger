@@ -17,7 +17,7 @@ import {
 } from "../../../lib/assistant/voiceRealtime.js";
 import { rejectCrossOrigin } from "../../../lib/csrf.js";
 import { sql } from "../../../lib/db.js";
-import { error, json, readJson, rateLimited } from "../../../lib/http.js";
+import { error, json, JSON_BODY_MAX_BYTES, readJson, rateLimited } from "../../../lib/http.js";
 import { takeToken } from "../../../lib/rateLimit.js";
 import { applyCookies } from "../../../lib/responseHeaders.js";
 import { wrapApi } from "../../../lib/apiRoute.js";
@@ -136,8 +136,15 @@ async function postHandler(request) {
       );
     }
 
-    const body = (await readJson(request)) || {};
-    const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "start";
+    // Checked before anything is counted or bought.
+    const tooLarge = () => applyCookies(error(413, "That is too large to send."), rlCookie);
+    if (Number(request.headers.get("content-length") || 0) > JSON_BODY_MAX_BYTES) return tooLarge();
+    const sent = await request.arrayBuffer();
+    if (sent.byteLength > JSON_BODY_MAX_BYTES) return tooLarge();
+    const body = await readJson(new Request(request.url, { method: "POST", body: sent }));
+    // The website and the iPhone app start a talk without naming an action.
+    const action = !body || Array.isArray(body) ? "" : body.action === undefined ? "start" : typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+    if (!["start", "locale", "end"].includes(action)) return applyCookies(error(400, "Something went wrong sending that. Try again."), rlCookie);
     if (action === "end") {
       return endS2sSession(auth, body, rlCookie);
     }

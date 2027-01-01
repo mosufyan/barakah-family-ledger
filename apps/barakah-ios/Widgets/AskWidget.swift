@@ -12,7 +12,7 @@ struct AskWidget: Widget {
     }
 }
 
-/// Drawn again when a waiting change runs out.
+/// Drawn again when a waiting change runs out, and when the month of Daily's figures is over.
 private struct AskTimes: TimelineProvider {
     func placeholder(in context: Context) -> Moment { Moment(date: .now, snapshot: .sample) }
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) {
@@ -20,7 +20,7 @@ private struct AskTimes: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         let snapshot = Snapshot.read()
-        let ends = snapshot.waitingUntil.map { $0 > .now ? [Moment(date: $0, snapshot: snapshot)] : [] } ?? []
+        let ends = [snapshot.waitingUntil, snapshot.daily?.until].compactMap { $0 }.filter { $0 > .now }.sorted().map { Moment(date: $0, snapshot: snapshot) }
         completion(Timeline(entries: [Moment(date: .now, snapshot: snapshot)] + ends, policy: .never))
     }
 }
@@ -79,12 +79,15 @@ private struct AskView: View {
             if let daily = snapshot.daily {
                 Link(destination: URL(string: "familyledger://daily")!) {
                     VStack(alignment: .leading, spacing: 4) {
+                        let over = daily.isOver(moment.date)
                         HStack(alignment: .firstTextBaseline) {
-                            Text(daily.title).font(.subheadline)
+                            Text(over ? "A new month in Daily" : daily.title).font(.subheadline)
                             Spacer(minLength: 6)
-                            Text(daily.amount).font(.figure(26)).minimumScaleFactor(0.6).lineLimit(1).privacySensitive().widgetAccentable()
+                            if over { Text("Open Barakah to update").font(.subheadline.weight(.semibold)).widgetAccentable() } else {
+                                Text(daily.amount).font(.figure(26)).minimumScaleFactor(0.6).lineLimit(1).privacySensitive().widgetAccentable()
+                            }
                         }
-                        if daily.used > 0 { ProgressView(value: daily.used).tint(.white).accessibilityHidden(true) }
+                        if !over, daily.used > 0 { ProgressView(value: daily.used).tint(.white).accessibilityHidden(true) }
                     }
                 }
                 .accessibilityElement(children: .combine)

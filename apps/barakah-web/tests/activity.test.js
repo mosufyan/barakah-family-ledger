@@ -185,7 +185,17 @@ describe("sign-ins, security and sharing, by role", () => {
     expect(list.every((e) => e.mine)).toBe(true);
   });
 
-  it("everyone sees what the App owner did here, and when help with money was given or taken back", () => {
+  it("what a person became or stopped is theirs, and what the Barakah admin did is not", () => {
+    const events = ["became_app_owner", "handover_done", "handover_stopped_by_owner", "handover"].map((subject_hash) => ({ kind: "app_owner_action", subject_hash, member_id: "o", created_at: ago(1) }));
+    const of = (me) => Object.fromEntries(buildActivity({ me, members, events }).filter((e) => e.kind === "security").map((e) => [e.message, [e.by, e.mine]]));
+    expect(of(members[0])).toMatchObject({
+      "You became the Barakah admin": ["You", true], "You became the owner": ["You", true], "You stopped the handover": ["You", true],
+      "The Barakah admin arranged for you to become the owner in 7 days": ["", false],
+    });
+    expect(of(members[1])["Sufi became the Barakah admin"]).toEqual(["Sufi", false]);
+  });
+
+  it("everyone sees what the Barakah admin did here, and when help with money was given or taken back", () => {
     const appOwner = [
       { kind: "app_owner_action", subject_hash: "pause", created_at: ago(1) },
       { kind: "app_owner_action", subject_hash: "sign-out", member_id: "e", created_at: ago(1) },
@@ -199,15 +209,15 @@ describe("sign-ins, security and sharing, by role", () => {
       const list = buildActivity({ me, ...given, events: appOwner });
       const said = words(list);
       expect(said).toEqual(expect.arrayContaining([
-        "The App owner paused the household",
-        `The App owner signed ${me.id === "e" ? "you" : "Maryam"} out everywhere`,
-        `The App owner arranged for ${me.id === "e" ? "you" : "Maryam"} to become the owner in 7 days`,
-        "The App owner looked at the yearly totals",
-        `${me.id === "o" ? "You" : "Sufi"} let the App owner see the yearly totals for a while`,
-        `${me.id === "o" ? "You" : "Sufi"} stopped the App owner seeing the yearly totals`,
+        "The Barakah admin paused the household",
+        `The Barakah admin signed ${me.id === "e" ? "you" : "Maryam"} out everywhere`,
+        `The Barakah admin arranged for ${me.id === "e" ? "you" : "Maryam"} to become the owner in 7 days`,
+        "The Barakah admin looked at the yearly totals",
+        `${me.id === "o" ? "You" : "Sufi"} let the Barakah admin see the yearly totals for a while`,
+        `${me.id === "o" ? "You" : "Sufi"} stopped the Barakah admin seeing the yearly totals`,
       ]));
       expect(said.some((w) => /unknown_thing/.test(w))).toBe(false);
-      expect(list.filter((x) => /App owner/.test(x.message)).every((x) => x.kind === "security" || x.kind === "sharing")).toBe(true);
+      expect(list.filter((x) => /Barakah admin/.test(x.message)).every((x) => x.kind === "security" || x.kind === "sharing")).toBe(true);
     }
   });
 

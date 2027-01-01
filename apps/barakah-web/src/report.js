@@ -1,10 +1,13 @@
 import { APP_BRAND, APP_BRAND_SHORT } from "./brand.js";
 import { homeMetrics, showIn, yearMetrics } from "./calc.js";
-import { homeName, homesOf } from "./homes.js";
+import { homeName, placesOf, ratesSaid } from "./homes.js";
 import {
   categoryBreakdown,
+  expenseRate,
+  givingRate,
   homeColor,
   insightNarrative,
+  investRate,
   moneyAllocation,
   savingsRate,
   topDrivers,
@@ -97,7 +100,6 @@ export function buildShareText(state, yearId, currency = "USD") {
   const m = yearMetrics(year);
   const yoy = yearOverYear(state, yearId);
   const drivers = topDrivers(year, 10);
-  const cats = categoryBreakdown(year).slice(0, 8);
   const compare = Object.keys(state.years)
     .sort()
     .map((y) => ({ y, ...yearMetrics(state.years[y]) }));
@@ -109,17 +111,20 @@ export function buildShareText(state, yearId, currency = "USD") {
   const show = showIn(currency, year);
   const fromUsd = show.usd;
   const fromInr = (n) => show.from("IN", n);
-  const more = homesOf(state).filter((x) => x !== "US" && x !== "IN");
+  const { usa, india, both, more } = placesOf(state);
+  const rates = ratesSaid(state, year, both ? String : undefined);
+  // India's categories, or without India those of each country there is.
+  const mixes = india ? ["IN"] : [...(usa ? ["US"] : []), ...more];
 
   const lines = [
     APP_BRAND,
     `${year.label} Annual Report`,
     `Confidential · for family members only`,
-    `Prepared ${when} · Exchange rate ₹${m.fx} for $1 · shown in ${unit}`,
+    `Prepared ${when}${rates.length ? ` · Exchange rate ${rates.join(", ")}` : ""} · shown in ${unit}`,
     ``,
     `— Executive snapshot —`,
-    `USA expenses: ${fromUsd(m.usa)}${yoyLabel(yoy?.usaPct)}`,
-    `India expenses: ${fromInr(m.indiaInr)}${yoyLabel(yoy?.indiaPct)}`,
+    ...(usa ? [`USA expenses: ${fromUsd(m.usa)}${yoyLabel(yoy?.usaPct)}`] : []),
+    ...(india ? [`India expenses: ${fromInr(m.indiaInr)}${yoyLabel(yoy?.indiaPct)}`] : []),
     ...more.map((x) => `${homeName(x)} expenses: ${show.from(x, homeMetrics(m, x).expense)}${yoyLabel(yoy?.homes[x].expense)}`),
     `Zakat: ${fromUsd(m.zakatUsd)}${yoyLabel(yoy?.zakatPct)}`,
     `Sadaqah: ${fromUsd(m.sadaqahUsd)}${yoyLabel(yoy?.sadaqahPct)}`,
@@ -130,31 +135,21 @@ export function buildShareText(state, yearId, currency = "USD") {
     `Total savings: ${fromUsd(m.savings)}${yoyLabel(yoy?.savingsPct)}`,
     ``,
     `— Savings & investments —`,
-    `USA savings (income − expenses): ${fromUsd(m.usaSavings)}`,
-    `India fixed investments: ${fromInr(m.indiaInvestInr)}`,
-    `USA fixed investments: ${fromUsd(m.usaInvest)}`,
+    ...(usa ? [`USA savings (income − expenses): ${fromUsd(m.usaSavings)}`] : []),
+    ...(india ? [`India fixed investments: ${fromInr(m.indiaInvestInr)}`] : []),
+    ...(usa ? [`USA fixed investments: ${fromUsd(m.usaInvest)}`] : []),
     ...more.map((x) => `${homeName(x)} savings: ${fromUsd(homeMetrics(m, x).savings)}, investments: ${show.from(x, homeMetrics(m, x).invest)}`),
     `Investments total: ${fromUsd(m.investPool)}${yoyLabel(yoy?.investPct)}`,
     `Net cash: ${fromUsd(m.net)}`,
-    ``,
-    `— Category mix (India) —`,
   ];
 
-  if (cats.length) {
-    cats.forEach((c) => {
-      lines.push(`${c.meta.label}: ${fromInr(c.amount)} (${c.share})`);
-    });
-  } else {
-    lines.push(`(none yet)`);
+  for (const country of mixes) {
+    const cats = categoryBreakdown(year, country, state.customCategories).slice(0, 8);
+    lines.push(``, `— Category mix (${homeName(country)}) —`, ...(cats.length ? cats.map((c) => `${c.meta.label}: ${show.from(country, c.amount)} (${c.share})`) : ["(none yet)"]));
   }
 
-  lines.push(``, `— Top India transactions —`);
-  if (drivers.length) {
-    drivers.forEach((d, i) => {
-      lines.push(`${i + 1}. ${d.label}: ${fromInr(d.amount)} (${d.share})`);
-    });
-  } else {
-    lines.push(`(none yet)`);
+  if (india) {
+    lines.push(``, `— Top India transactions —`, ...(drivers.length ? drivers.map((d, i) => `${i + 1}. ${d.label}: ${fromInr(d.amount)} (${d.share})`) : ["(none yet)"]));
   }
 
   for (const country of [...(year.usaItems?.length ? ["US"] : []), ...more]) {
@@ -163,10 +158,10 @@ export function buildShareText(state, yearId, currency = "USD") {
   }
 
   lines.push(``, `— Year comparison (${unit}) —`);
-  lines.push(`Year | USA expenses | India expenses | ${more.map((x) => `${homeName(x)} expenses | `).join("")}Zakat | Sadaqah | Savings | Investments | Net savings`);
+  lines.push(`Year | ${usa ? "USA expenses | " : ""}${india ? "India expenses | " : ""}${more.map((x) => `${homeName(x)} expenses | `).join("")}Zakat | Sadaqah | Savings | Investments | Net savings`);
   compare.forEach((c) => {
     const own = showIn(currency, state.years[c.y]).usd;
-    lines.push([c.y, own(c.usa), own(c.indiaUsd), ...more.map((x) => own(homeMetrics(c, x).expenseUsd)), own(c.zakatUsd), own(c.sadaqahUsd), own(c.savings), own(c.investPool), own(c.net)].join(" | "));
+    lines.push([c.y, ...(usa ? [own(c.usa)] : []), ...(india ? [own(c.indiaUsd)] : []), ...more.map((x) => own(homeMetrics(c, x).expenseUsd)), own(c.zakatUsd), own(c.sadaqahUsd), own(c.savings), own(c.investPool), own(c.net)].join(" | "));
   });
 
   lines.push(``, `— ${APP_BRAND} —`);
@@ -202,7 +197,6 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   const isFull = mode === "full";
   const alloc = moneyAllocation(year);
   const wealth = wealthMix(year);
-  const rate = savingsRate(year);
   const narrative = insightNarrative(state, yearId);
   const compareYears = Object.keys(state.years)
     .sort()
@@ -218,11 +212,13 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   const show = showIn(currency, year);
   const fromUsd = show.usd;
   const fromInr = (n) => show.from("IN", n);
-  const more = homesOf(state).filter((x) => x !== "US" && x !== "IN").map((x) => ({ ...homeMetrics(m, x), name: homeName(x), color: homeColor(state, x) }));
+  const { usa, india, both, more: others } = placesOf(state);
+  const more = others.map((x) => ({ ...homeMetrics(m, x), name: homeName(x), color: homeColor(state, x) }));
+  const rates = ratesSaid(state, year, both ? String : undefined);
   // The lists are for the country with the most spent, as there is room for one.
-  const listed = more.reduce((most, x) => (x.expenseUsd > homeMetrics(m, most).expenseUsd ? x.country : most), "IN");
+  const listed = more.reduce((most, x) => (x.expenseUsd > homeMetrics(m, most).expenseUsd ? x.country : most), india ? "IN" : usa ? "US" : others[0]);
   const drivers = topDrivers(year, isFull ? 10 : 3, listed);
-  const cats = categoryBreakdown(year, listed).slice(0, isFull ? 8 : 4);
+  const cats = categoryBreakdown(year, listed, state.customCategories).slice(0, isFull ? 8 : 4);
 
   const buf = document.createElement("canvas");
   buf.width = w * scale;
@@ -305,14 +301,14 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   ctx.fillStyle = "rgba(255,255,255,0.72)";
   ctx.font = "400 22px Sora, sans-serif";
   ctx.fillText(
-    `${isFull ? "Full household summary" : "Annual snapshot"} · ${["India", "USA", ...more.map((x) => x.name)].join(" + ")} · ${unit}`,
+    `${isFull ? "Full household summary" : "Annual snapshot"} · ${[...(india ? ["India"] : []), ...(usa ? ["USA"] : []), ...more.map((x) => x.name)].join(" + ")} · ${unit}`,
     64,
     192
   );
 
   const metricRows = [
-    ["USA expenses", fromUsd(m.usa), yoy?.usaPct, "#c45c48"],
-    ["India expenses", fromUsd(Number(m.indiaUsd.toFixed(0))), yoy?.indiaPct, "#d4a04a"],
+    ...(usa ? [["USA expenses", fromUsd(m.usa), yoy?.usaPct, "#c45c48"]] : []),
+    ...(india ? [["India expenses", fromUsd(Number(m.indiaUsd.toFixed(0))), yoy?.indiaPct, "#d4a04a"]] : []),
     ...more.map((x) => [`${x.name} expenses`, fromUsd(Number(x.expenseUsd.toFixed(0))), yoy?.homes[x.country].expense, x.color]),
     ["Zakat", fromUsd(m.zakatUsd), yoy?.zakatPct, "#6b4f8a"],
     ["Sadaqah", fromUsd(m.sadaqahUsd), yoy?.sadaqahPct, "#8a6a4a"],
@@ -367,15 +363,18 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   // Glance chips (full)
   if (isFull) {
     const chips = [
-      ["Exchange rate", `₹${m.fx} for $1`],
-      ["Spend pool", fromUsd(m.spendPool)],
-      ["Savings rate", rate == null ? "—" : `${rate.toFixed(0)}%`],
-      ["Txn net", fromUsd(m.savings)],
+      // The Dashboard's four rates, in its words, then what the money was changed at.
+      ...[["Savings rate", savingsRate], ["Expense rate", expenseRate], ["Invest rate", investRate], ["Giving rate", givingRate]]
+        .map(([name, of]) => { const value = of(year); return [name, value == null ? "—" : `${value.toFixed(0)}%`]; }),
+      ...(both ? [["Exchange rate", rates[0]]] : []),
+      // One dollar in each of the household's own currencies, four to a row.
+      ...(both ? [] : rates.map((said) => ["One dollar", said.replace(" for $1", "")])),
     ];
     const chipGap = 14;
     const chipW = (w - 128 - chipGap * 3) / 4;
     chips.forEach((chip, i) => {
-      const x = 64 + i * (chipW + chipGap);
+      if (i && i % 4 === 0) y += 92;
+      const x = 64 + (i % 4) * (chipW + chipGap);
       ctx.fillStyle = "rgba(255,255,255,0.08)";
       roundRect(ctx, x, y, chipW, 78, 16);
       ctx.fill();
@@ -399,8 +398,8 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   ctx.fill();
   let sx = barX;
   [
-    { v: m.usa, c: "#c45c48" },
-    { v: m.indiaUsd, c: "#d4a04a" },
+    ...(usa ? [{ v: m.usa, c: "#c45c48" }] : []),
+    ...(india ? [{ v: m.indiaUsd, c: "#d4a04a" }] : []),
     ...more.map((x) => ({ v: x.expenseUsd, c: x.color })),
   ].forEach((s) => {
     const sw = Math.max(4, (s.v / spendTotal) * barW);
@@ -413,7 +412,7 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   ctx.fillStyle = "rgba(255,255,255,0.72)";
   ctx.font = "500 16px Sora, sans-serif";
   ctx.fillText(
-    `Spend mix · USA ${fromUsd(m.usa)} · India ${fromUsd(Number(m.indiaUsd.toFixed(0)))}${more.map((x) => ` · ${x.name} ${fromUsd(Number(x.expenseUsd.toFixed(0)))}`).join("")}`,
+    `Spend mix${usa ? ` · USA ${fromUsd(m.usa)}` : ""}${india ? ` · India ${fromUsd(Number(m.indiaUsd.toFixed(0)))}` : ""}${more.map((x) => ` · ${x.name} ${fromUsd(Number(x.expenseUsd.toFixed(0)))}`).join("")}`,
     64,
     y
   );
@@ -502,9 +501,8 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   if (isFull) {
     // Savings / invest breakdown rows
     const detailRows = [
-      ["USA savings", fromUsd(m.usaSavings)],
-      ["USA invest", fromUsd(m.usaInvest)],
-      ["India invest", fromInr(m.indiaInvestInr)],
+      ...(usa ? [["USA savings", fromUsd(m.usaSavings)], ["USA invest", fromUsd(m.usaInvest)]] : []),
+      ...(india ? [["India invest", fromInr(m.indiaInvestInr)]] : []),
       ...more.map((x) => [`${x.name} invest`, show.from(x.country, x.invest)]),
     ];
     const tall = 168 + Math.max(0, Math.ceil(detailRows.length / 2) - 2) * 42;
@@ -542,13 +540,15 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
       ctx.fillText(`YEAR COMPARISON · ${unit}`, 88, y + 34);
       ctx.fillStyle = "rgba(255,255,255,0.45)";
       ctx.font = "600 13px Sora, sans-serif";
-      const heads = ["Year", "USA", "India", "Savings", "Invest", "Net"];
-      const cols = [88, 180, 340, 520, 700, 880];
+      // There is room for two countries: the USA and India, or the household's first two.
+      const two = both ? ["US", "IN"] : [...(india ? ["IN"] : []), ...(usa ? ["US"] : []), ...others].slice(0, 2);
+      const heads = ["Year", ...two.map(homeName), "Savings", "Invest", "Net"];
+      const cols = [88, ...[180, 340].slice(0, two.length), 520, 700, 880];
       heads.forEach((hLabel, i) => ctx.fillText(hLabel.toUpperCase(), cols[i], y + 58));
       compareYears.forEach((c, idx) => {
         const yy = y + 90 + idx * 36;
         const own = showIn(unit, state.years[c.y]).usd;
-        const vals = [c.y, own(c.usa), own(c.indiaUsd), own(c.savings), own(c.investPool), own(c.net)];
+        const vals = [c.y, ...two.map((x) => own(homeMetrics(c, x).expenseUsd)), own(c.savings), own(c.investPool), own(c.net)];
         ctx.fillStyle = idx % 2 ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.75)";
         ctx.font = "500 16px Sora, sans-serif";
         vals.forEach((v, i) => ctx.fillText(String(v).slice(0, 14), cols[i], yy));
@@ -595,7 +595,9 @@ export function drawShareCard(canvas, state, yearId, mode = "summary", currency 
   out.fillText(APP_BRAND, 88, footY + 36);
   out.fillStyle = "rgba(255,255,255,0.68)";
   out.font = "400 18px Sora, sans-serif";
-  const right = `Rate ₹${m.fx} for $1  ·  Confidential`;
+  const withRates = `Rate ${rates.join(", ")}  ·  Confidential`;
+  // Many currencies do not fit beside the name.
+  const right = rates.length && (both || out.measureText(withRates).width < 620) ? withRates : "Confidential";
   out.fillText(right, w - 88 - out.measureText(right).width, footY + 36);
 }
 

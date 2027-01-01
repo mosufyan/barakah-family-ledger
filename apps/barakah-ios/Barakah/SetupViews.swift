@@ -43,7 +43,7 @@ struct YearsView: View {
                         Button("Add \(earlierYear)", systemImage: "plus") { add(earlierYear) }
                     }
                 } header: { Text("Years").foregroundStyle(Color.soft) } footer: { Quiet {
-                    if canEdit { Text(store.member?.isOwner == true ? "A new year starts with last year's fixed costs, without their amounts. Swipe a year to delete it." : "A new year starts with last year's fixed costs, without their amounts. Only the Owner can delete a year.") }
+                    if canEdit { Text(store.member?.isOwner == true ? "A new year starts with the latest year's fixed costs, with their amounts, and your zakat rules. Swipe a year to delete it." : "A new year starts with the latest year's fixed costs, with their amounts, and your zakat rules. Only the Owner can delete a year.") }
                 } }
                 ForEach((store.revision > 0 ? try? store.core.customCategories() : nil) ?? [], id: \.type) { list in
                     Section("\(Self.lists[list.type] ?? list.type): your own categories") {
@@ -73,7 +73,7 @@ struct YearsView: View {
         .alert("Delete \(deleting ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { year in
             Button("Delete \(year)", role: .destructive) { run { try await store.save(.ledger("year_delete", ["yearId": year]), year: year); return "\(year) deleted" } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Everything in \($0) is deleted for the whole household. Save a backup first if you might need it.") }
+        } message: { Text("Everything in \($0) is deleted for the whole household. Save a backup first if you might need it. If anyone's Daily has transactions in \($0), the year comes back with their totals, but without its fixed costs and Zakat.") }
         .alert("Remove \(removing?.category.label ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             if let removing {
                 Button("Remove", role: .destructive) {
@@ -202,7 +202,7 @@ struct ExportView: View {
     @State private var theme = "light"
     @State private var density = "executive"
     @State private var accent = "teal"
-    @State private var parts: Set<String> = ["cover", "snapshot", "charts", "ledger", "comparison"]
+    @State private var parts: Set<String> = ["cover", "snapshot", "rates", "countries", "charts", "ledger", "comparison"]
     @State private var saving: MadeFile?
     @State private var finished: Finished?
     @State private var choosing = false
@@ -212,11 +212,11 @@ struct ExportView: View {
     @State private var locking = false
 
     private static let accents = [("teal", "Teal", "#2a9d8f"), ("coral", "Coral", "#c45c48"), ("gold", "Gold", "#b8893d"), ("slate", "Slate", "#3d7a9a")]
-    private static let sections = [("cover", "Cover"), ("snapshot", "The year at a glance"), ("charts", "Charts"), ("ledger", "Transactions and fixed costs"), ("comparison", "Years side by side")]
+    private static let sections = [("cover", "Cover"), ("snapshot", "The year at a glance"), ("rates", "Rates and giving"), ("countries", "Each country"), ("charts", "Charts"), ("ledger", "Transactions and fixed costs"), ("comparison", "Years side by side")]
     private static let presets: [(String, Set<String>, String)] = [
-        ("Summary", ["cover", "snapshot"], "compact"), ("With charts", ["cover", "snapshot", "charts", "comparison"], "executive"),
-        ("Everything", ["cover", "snapshot", "charts", "ledger", "comparison"], "executive"), ("Transactions only", ["cover", "ledger"], "compact"),
-        ("Charts only", ["cover", "charts", "comparison"], "relaxed"),
+        ("Summary", ["cover", "snapshot", "rates"], "compact"), ("With charts", ["cover", "snapshot", "rates", "countries", "charts", "comparison"], "executive"),
+        ("Everything", ["cover", "snapshot", "rates", "countries", "charts", "ledger", "comparison"], "executive"), ("Transactions only", ["cover", "ledger"], "compact"),
+        ("Charts only", ["cover", "rates", "countries", "charts", "comparison"], "relaxed"),
     ]
 
     var body: some View {
@@ -236,7 +236,7 @@ struct ExportView: View {
             } header: { Text(store.member?.canEdit == true ? "More to export, and import" : "More to export").foregroundStyle(Color.soft) } footer: { Quiet {
                 Text(store.member?.canEdit == true
                     ? "Everything is every year and your own Daily, as a locked Excel file at first. Import brings back any file Barakah makes, and you tick what comes in."
-                    : "As a viewer you can export reports and your own Daily. Exporting everything and importing are for the owner and editors.")
+                    : "You can export reports and your own Daily. Exporting everything and importing are for the owner and editors.")
             } }
             .listRowBackground(Color("CardFill"))
             Group {
@@ -283,7 +283,8 @@ struct ExportView: View {
                 case "json": backup = try BackupChoice(data)
                 case "xlsx": excel = PickedFile(name: url.lastPathComponent, data: data)
                 default:
-                    guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else { throw Problem("This file can't be read as text. Export it as CSV.") }
+                    guard size <= DailyImport.mostBytes else { throw Problem("This file is too big. Export a shorter time and import it in parts.") }
+                    let text = try DailyImport.text(data)
                     await DailyStore.shared.goHome()
                     await DailyStore.shared.refresh()
                     forDaily = ImportStart(name: url.lastPathComponent, csv: text)

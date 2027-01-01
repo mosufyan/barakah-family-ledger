@@ -29,13 +29,14 @@ flowchart LR
 ## What it does
 
 - **Five tabs**: Daily, Budget, Wallets, Family (Dashboard and Transactions) and More. An **Ask Barakah** bar sits above them, with a microphone, and a **+** to add to Daily.
-- **More** holds Daily tools, Zakat, How to use Barakah, Activity, Years and categories, Reports and backup, People, and Sign-in and security. A household's owner also has Shared files, Chats with you, App owner, Assistant access and Sign-in activity.
+- **More** holds Daily tools, Zakat, How to use Barakah, Activity, Years and categories, Reports and backup, People, and Sign-in and security. A household's owner also has Shared files, Chats with you, Barakah admin, Assistant access and Sign-in activity.
 - **Daily**: each person's own everyday money, private until they share it with the household. Wallets, categories, budgets, repeating bills, receipts, a year view, import and designed exports.
 - **Family** covers any of the countries the household has added. Its income and expenses come from Daily by themselves. Investments do too, unless you choose them yourself. Only fixed costs and chosen investments are added in Family.
-- **Assistant** by typing, asking aloud or talking live. Its answers come with charts the app draws itself, and it shows a card to confirm, change or cancel before any change.
+- **Assistant** by typing, asking aloud or talking live. Its answers come with charts the app draws itself, and it answers questions only: cards that add or change something are built but switched off for now.
 - **Sign-in** is a native form, so iOS offers to save the password, and to keep the authenticator's codes in Passwords. The app can also keep the email and password on this phone only and fill them in after Face ID; it never keeps codes, which have a Paste button. The website's bot check runs inside it. Invite, forgot-password and request-access forms are the website's own.
 - **Passkeys**: sign in with Face ID instead of a password and code, and add, rename and remove yours under Sign-in and security. Sign in with your password once on each phone first. See [Passkeys in the app](#passkeys-in-the-app).
-- **App console** for the App owner, with everything the website's has: overview, health, start links, requests, the assistant's settings, questions, the log, and each household's features, limits, people and handover. It signs out after 15 minutes or as soon as you leave the app. The one exception is the page that sets up its own authenticator: you may be away for 3 minutes to fetch the code, and coming back needs Face ID or the passcode.
+- **Understand me better**: under More, read the notice and turn it on for yourself. An AI service then reads most of what you ask, to understand it better. It is off until you turn it on, and hidden while your website has no such setting.
+- **Admin console** for the Barakah admin, with everything the website's has: overview, health, start links, requests, the assistant's settings, questions, the log, and each household's features, limits, people and handover. It signs out after 15 minutes or as soon as you leave the app. The one exception is the page that sets up its own authenticator: you may be away for 3 minutes to fetch the code, and coming back needs Face ID or the passcode.
 - **How to use Barakah**: a real clip or picture, steps and benefits for every feature, showing only what your role can do. The list is `src/guides.js` in the website, and its tests fail if a page has no guide.
 - **In step with the website**: same account, same data. An open app looks for changes every 30 seconds.
 - **Lock with Face ID**, with the phone's passcode as the fallback.
@@ -92,6 +93,6 @@ With a paid account, the app can ask by itself. The page no longer opens, passke
 
 - `python3 scripts/check-project.py` checks the project without Xcode.
 - The calculations are the website's own code. After changing them, run `node scripts/build-ios-core.mjs` in `apps/barakah-web`; its tests fail if the app's copy is out of date.
-- `scripts/test-daily.sh`, `scripts/test-daily-web.sh`, `scripts/test-share.sh` and `scripts/test-saves.sh` check the app's calculations, secure sharing, and that a save never writes over someone else's newer change, on a Mac. The first also runs `scripts/check-console.mjs`, which fails if the App console's words, limits or actions differ from the website's.
-- `scripts/test-console.sh light` (or `dark`) opens every App console page in a simulator, refusals included, against a made-up service on this Mac. Build the website first.
+- `scripts/test-daily.sh`, `scripts/test-daily-web.sh`, `scripts/test-share.sh` and `scripts/test-saves.sh` check the app's calculations, secure sharing, and that a save never writes over someone else's newer change, on a Mac. The first also runs `scripts/check-console.mjs`, which fails if the Admin console's words, limits or actions differ from the website's.
+- `scripts/test-console.sh light` (or `dark`) opens every Admin console page in a simulator, refusals included, against a made-up service on this Mac. Build the website first.
 - In a debug build, `defaults write` of `TestServer` points the simulator at a local test server.

@@ -1,4 +1,4 @@
-/** Settings and For the owner: a coloured top, a menu of pages, and tabs inside the bigger ones. */
+/** Settings and Manage household: a coloured top, a menu of pages, and tabs inside the bigger ones. */
 import { icon } from "../daily/icons.js";
 import { escapeHtml as e } from "../escapeHtml.js";
 
@@ -13,12 +13,14 @@ export const SPACES = {
         { id: "profile", name: "Profile", about: "Your name, photo and role", icon: "person", color: MINT },
         { id: "security", name: "Sign-in and security", about: "Authenticator, passkeys, password and devices", icon: "lock.fill", color: BLUE, parts: [["authenticator", "Authenticator"], ["passkeys", "Passkeys"], ["password", "Password"], ["devices", "Devices"]] },
         { id: "recovery", name: "If you lose access", about: "Backup codes and the recovery key", icon: "key", color: CORAL },
+        { id: "understand", name: "Understand me better", about: "Let an AI service help with how you ask", icon: "sparkles", color: VIOLET },
       ]],
       ["Help", [
         { id: "guides", name: "How to use Barakah", about: "Short demos of everything you can do", icon: "book.fill", color: "#145C5F" },
       ]],
       ["Household", [
         { id: "people", name: "People", about: "Who shares your family’s money", icon: "person.2.fill", color: MINT, notFor: "owner" },
+        { id: "apphelp", name: "Barakah admin", about: "Let them see your Daily, for a while", icon: "hands.sparkles.fill", color: GOLD, notFor: "owner" },
         { id: "backup", name: "Reports and backup", about: "Reports, copies to keep, and files to bring in", icon: "export", color: GOLD },
       ]],
       ["This device", [
@@ -28,7 +30,7 @@ export const SPACES = {
     ],
   },
   owner: {
-    title: "For the owner", color: "#145C5F",
+    title: "Manage household", color: "#145C5F",
     groups: [
       ["Today", [
         { id: "overview", name: "Overview", about: "What needs you now", icon: "grid", color: MINT },
@@ -37,7 +39,7 @@ export const SPACES = {
       ["Household", [
         { id: "people", name: "People", about: "Roles, requests and invites", icon: "person.2.fill", color: BLUE, parts: [["members", "Members"], ["requests", "Requests"], ["invites", "Invites"]] },
         { id: "shares", name: "Shared files", about: "Links you sent, and who opened them", icon: "send", color: VIOLET },
-        { id: "apphelp", name: "App owner", about: "Help with money, for a while", icon: "hands.sparkles.fill", color: GOLD },
+        { id: "apphelp", name: "Barakah admin", about: "Let them see or change something, for a while", icon: "hands.sparkles.fill", color: GOLD },
       ]],
       ["Controls", [
         { id: "assistant", name: "Assistant access", about: "Who in the family can use it, and for what", icon: "sparkles", color: CORAL, parts: [["permissions", "People"], ["features", "Options"]] },

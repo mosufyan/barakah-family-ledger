@@ -15,6 +15,7 @@ import { error, json, readJson, rateLimited } from "../../lib/http.js";
 import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
 import { wrapApi } from "../../lib/apiRoute.js";
+import { CHANGES_OFF, changesOn } from "../../src/assistant/changes.js";
 
 async function postHandler(request) {
   let rlCookie = "";
@@ -50,6 +51,9 @@ async function postHandler(request) {
     if (!isAdmin && !isDaily && !WRITE_INTENT_ACTIONS.has(action)) {
       return applyCookies(error(400, "Unsupported draft action"), rlCookie);
     }
+
+    // The iPhone's exchange rate page saves today's rate this way, from a button of its own. Nothing else may while changes are off.
+    if (!changesOn() && action !== "fx_fetch") return applyCookies(error(403, CHANGES_OFF.replace(/\*\*/g, "")), rlCookie);
 
     const stored = await loadStoredAssistantPolicy();
     const policy = loadEffectiveAssistantPolicy(stored);

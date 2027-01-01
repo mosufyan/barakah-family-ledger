@@ -1,5 +1,5 @@
 /**
- * The App owner's assistant settings, as the console draws and reads them: the whole app's
+ * The Barakah admin's assistant settings, as the console draws and reads them: the whole app's
  * services, models, voices and pause, and what a household may have. Pure: no requests here.
  */
 import { CHAT_VOICE_LOCALES, CLAUDE_MODELS, GROK_MODELS, ASSISTANT_POLICY_CONSTRAINTS as C } from "../../lib/assistant/policy.js";
@@ -37,7 +37,7 @@ export const SERVICES = [["grok", "Grok", "GROK_API_KEY"], ["claude", "Claude", 
 /** What a household may have, in the order the console shows it. */
 export const FEATURE_WORDS = [
   ["assistant", "Assistant", "Everything else here needs this."],
-  ["smart", "Smart answers", "Grok or Claude words the answer. Costs money for each answer."],
+  ["smart", "Smart answers", "Grok or Claude reads most of what people ask, so Barakah understands more ways of asking. Each person must also turn it on. Costs money each time it helps."],
   ["aloud", "Ask aloud", "Speak a question, hear the answer."],
   ["live", "Live talk", "A spoken conversation. Costs the most."],
   ["shares", "Sharing files", "Sending a year or a report to someone by link."],
@@ -122,13 +122,13 @@ export function appAssistantHtml({ assistant: a, services, models }, { tests = n
       ${switchRow(mode, title, about, a[mode], { prefix: "app" })}
       <label class="c-field" for="app-${message}"><span>Message everyone sees</span><textarea id="app-${message}" name="${message}" rows="2" maxlength="${C.incidentMessageMaxLength}">${e(a[message] || "")}</textarea></label>
     </div>`;
-  return `<fieldset class="c-set"><legend>Who writes the answers</legend>
+  return `<fieldset class="c-set"><legend>Who helps to understand questions</legend>
       <div class="c-grid3">
         <label class="c-field" for="app-first"><span>Ask first</span><select id="app-first" name="chatProvider">${SERVICES.map(([id, name]) => option(id, name, a.chatProvider)).join("")}</select></label>
         <label class="c-field" for="app-grok"><span>Grok model</span><select id="app-grok" name="chatLlmModel">${grokList.map(([id, name]) => option(id, name, grok)).join("")}</select></label>
         <label class="c-field" for="app-claude"><span>Claude model</span><select id="app-claude" name="chatClaudeModel">${claudeList.map(([id, name]) => option(id, name, claude)).join("")}</select></label>
       </div>
-      ${switchRow("chatFallbackEnabled", "Use the other one as backup", `If the first cannot answer, is too slow or runs out of credit, ${other} answers the same question.`, a.chatFallbackEnabled, { prefix: "app" })}
+      ${switchRow("chatFallbackEnabled", "Use the other one as backup", `If the first cannot answer, is too slow or runs out of credit, ${other} is asked instead.`, a.chatFallbackEnabled, { prefix: "app" })}
     </fieldset>
     <fieldset class="c-set"><legend>Connections</legend>
       <ul class="c-services" aria-live="polite">${states}</ul>

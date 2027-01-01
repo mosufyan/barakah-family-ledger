@@ -213,7 +213,8 @@ struct WalletForm: View {
     @State private var typed = ""
     @State private var goal = ""
     @State private var usual = false
-    @State private var before = ""
+    /// Its type and balance as it was opened, or nothing for a new one.
+    private let given: (kind: DailyBook.Kind, balance: Double)?
     @State private var removing = false
     @State private var secret = false
     @StateObject private var run = Runner()
@@ -231,11 +232,9 @@ struct WalletForm: View {
         _wallet = State(initialValue: start)
         _goal = State(initialValue: start.goal.map { Typed.text($0, start.currency) } ?? "")
         _cash = State(initialValue: start.cash.map { Typed.text($0, start.currency) } ?? "")
-        if let wallet {
-            let balance = DailyStore.shared.balances[wallet.id] ?? 0
-            let text = Typed.text(wallet.currency.coins(wallet.kind == .debt ? -balance : balance), wallet.currency)
-            _typed = State(initialValue: text)
-            _before = State(initialValue: text)
+        given = wallet.map { ($0.kind, $0.currency.coins(DailyStore.shared.balances[$0.id] ?? 0)) }
+        if let wallet, let given {
+            _typed = State(initialValue: Typed.text(wallet.kind.shown(given.balance, was: given.kind), wallet.currency))
             _usual = State(initialValue: DailyStore.shared.book.settings.wallet == wallet.id)
         }
         _secret = State(initialValue: DailyStore.shared.sharing.private.contains(wallet?.id ?? ""))
@@ -268,8 +267,7 @@ struct WalletForm: View {
             if wallet.kind == .debt { wallet.invest = nil }
             // Empty means not tracked; only kinds that hold investments keep it.
             wallet.cash = wallet.holdsCash ? Typed.value(cash, wallet.currency).flatMap { $0 >= 0 ? $0 : nil } : nil
-            let sign = wallet.kind == .debt ? -1.0 : 1
-            let wanted = typed == before && !isNew ? nil : sign * (Typed.value(typed, wallet.currency) ?? 0)
+            let wanted = wallet.kind.wanted(Typed.value(typed, wallet.currency) ?? 0, now: given?.balance)
             let usual = usual, isNew = isNew, sums = daily.sums
             return { book in
                 // The first wallet somewhere new must not move the limits already set.
@@ -303,6 +301,11 @@ struct WalletForm: View {
             Section {
                 TextField("Name", text: $wallet.name)
                 Picker("Type", selection: $wallet.kind) { ForEach(DailyBook.Kind.allCases) { Text($0.name).tag($0) } }
+                    .onChange(of: wallet.kind) { old, new in
+                        // The balance as each type shows it, until someone types another.
+                        guard let given, typed == Typed.text(old.shown(given.balance, was: given.kind), wallet.currency) else { return }
+                        typed = Typed.text(new.shown(given.balance, was: given.kind), wallet.currency)
+                    }
                 Picker("Country", selection: Binding(get: { wallet.place }, set: { code in
                     wallet.country = code
                     if !used { wallet.currency = Land.of(code).money }
@@ -333,14 +336,14 @@ struct WalletForm: View {
             if daily.sharing.on {
                 Section {
                     Toggle("Private", isOn: $secret)
-                } footer: { Quiet { Text("The household sees neither this wallet nor its transactions.") } }
+                } footer: { Quiet { Text("Nobody you share with sees this wallet or its transactions.") } }
             }
             Section("Colour") { ColorPick(color: $wallet.color) }
             Section("Icon") { IconPicker(icon: $wallet.icon, color: wallet.color) }
             if !isNew { Section { Button("Delete wallet", role: .destructive) { removing = true } } }
         }
         .alert("Delete \(wallet.name)?", isPresented: $removing) {
-            Button("Delete", role: .destructive) { let id = wallet.id; run { try await daily.change { $0.remove(wallet: id) }; dismiss(); return nil } }
+            Button("Delete", role: .destructive) { let id = wallet.id, sums = daily.sums; run { try await daily.change { $0.remove(wallet: id, today: sums.today, rates: sums.rates) }; dismiss(); return nil } }
             Button("Cancel", role: .cancel) {}
         } message: {
             let count = daily.book.entries.filter { $0.wallet == wallet.id || $0.to == wallet.id }.count

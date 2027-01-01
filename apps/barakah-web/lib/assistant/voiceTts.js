@@ -29,7 +29,7 @@ export async function synthesizeSpeechWithGrok(textRaw, options = {}) {
       ok: false,
       skipped: true,
       latencyMs: Date.now() - started,
-      error: "This isn't available yet. Ask the App owner.",
+      error: "This isn't available yet. Ask the Barakah admin.",
     };
   }
   if (!text) {

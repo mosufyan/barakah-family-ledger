@@ -1,8 +1,14 @@
-import { countsBy, titleOf } from "../src/daily/book.js";
+import { countryOf, dailySums, freshBook, titleOf } from "../src/daily/book.js";
+import { LIMITS } from "../src/limits.js";
+import { mayEditShared } from "../src/roles.js";
 
 /*
- * A Daily that its person lets the rest of the household open. `share` is kept, encrypted,
- * inside the same row as the book: { on, private: [wallet ids], log: [changes, newest first] }.
+ * A Daily that its person lets others in the household open. `share` is kept, encrypted,
+ * inside the same row as the book: { on, only?, private: [wallet ids], log: [changes, newest first] }.
+ *   `on` alone: everyone in the household, people who join later too, to view and edit.
+ *   `only: { everyone: { edit: false } | null, people: [{ id, edit }] }`: anything narrower. `on` is then false, and so is
+ *   the row's own `shared`, so a server from before people could be chosen reads it as not shared and never opens it wider.
+ * Once read (`readShare`), it is always { on, everyone, people, private, log }.
  * What is private never leaves the server, and nothing says that something was left out.
  */
 
@@ -10,7 +16,69 @@ const MOST_LOG = 200;
 /** More changes than this in one save, such as an import, become one line. */
 const MOST_EACH = 25;
 
-export const noShare = () => ({ on: false, private: [], log: [] });
+export const noShare = () => ({ on: false, everyone: null, people: [], private: [], log: [] });
+
+/** A stored share as the rest of the app uses it. `shared` is the row's own column. Anything unclear is less, never more. */
+export function readShare(stored, shared) {
+  // Without the list of private wallets nothing is shared, whatever else is there.
+  if (!Array.isArray(stored?.private)) return noShare();
+  const { only, ...kept } = stored;
+  const base = { ...noShare(), ...kept, on: false, everyone: null, people: [] };
+  if (only && typeof only === "object") {
+    const everyone = only.everyone ? { edit: false } : null;
+    const people = everyone || !Array.isArray(only.people) ? [] : only.people.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, edit: p.edit === true }));
+    return { ...base, on: Boolean(everyone || people.length), everyone, people };
+  }
+  return stored.on === true && shared === true ? { ...base, on: true, everyone: { edit: true } } : base;
+}
+/** What to store for a share, and what the row's `shared` says: true only when it is open to everyone, to view and edit. */
+export function storeShare({ on, everyone, people, private: hidden, log }) {
+  const wide = Boolean(on && everyone?.edit);
+  const only = on && !wide && (everyone || people.length) ? { only: { everyone, people } } : {};
+  return { shared: wide, share: { on: wide, ...only, private: hidden, log } };
+}
+/** What one person may do in a Daily that is not theirs, by their role now: { edit }, or null for nothing at all. */
+export function rightFor(who, person) {
+  const given = who.everyone ?? who.people.find((p) => p.id === person.id);
+  return given ? { edit: given.edit && mayEditShared(person.role) } : null;
+}
+/** Who can open it today: those who left are gone, and a Viewer only looks. */
+export function whoNow(who, others) {
+  return { everyone: who.everyone, people: others.flatMap((m) => {
+    const given = !who.everyone && who.people.some((p) => p.id === m.id) && rightFor(who, m);
+    return given ? [{ id: m.id, ...given }] : [];
+  }) };
+}
+
+/**
+ * Checks who someone asked to share with.
+ * @param {{ on: boolean, everyone?: unknown, people?: unknown }} asked
+ * @param {{ id: string, role: string }[]} others everyone else in the same household
+ * @returns {{ who?: { everyone: { edit: boolean } | null, people: { id: string, edit: boolean }[] } } | { problem: string }}
+ *   no `who` when an app from before people could be chosen asked: then it stays as it is
+ */
+export function whoAsked({ on, everyone, people }, others) {
+  const unclear = { problem: "Something went wrong sending that. Try again." };
+  if (everyone === undefined && people === undefined) return {};
+  const right = (x) => x && typeof x === "object" && typeof x.edit === "boolean";
+  if (everyone !== undefined && everyone !== null && !right(everyone)) return unclear;
+  const list = people ?? [];
+  if (!Array.isArray(list) || !list.every((p) => right(p) && typeof p.id === "string")) return unclear;
+  if (list.length > LIMITS.people) return { problem: `You can share with up to ${LIMITS.people} people.` };
+  if (new Set(list.map((p) => p.id)).size !== list.length) return unclear;
+  if (everyone && list.length) return { problem: "Choose people, or Everyone, not both." };
+  const known = byId(others);
+  if (!list.every((p) => known.has(p.id))) return { problem: "Someone you chose is not in your household. Open Sharing again and choose from the list." };
+  if (on && !everyone && !list.length) return { problem: "Choose who can see your Daily." };
+  return { who: { everyone: everyone ? { edit: everyone.edit } : null, people: list.map((p) => ({ id: p.id, edit: p.edit && mayEditShared(known.get(p.id).role) })) } };
+}
+/** The same people with the same rights, in whatever order. */
+export const sameWho = (a, b) => {
+  const key = ({ everyone, people }) => [everyone?.edit ?? null, people.map((p) => `${p.id} ${p.edit}`).sort()];
+  return JSON.stringify(key(a)) === JSON.stringify(key(b));
+};
+/** Said in the person's own list of changes only. It names nobody. */
+export const WHO_CHANGED = { what: "changed", kind: "who", title: "who can see this Daily", wallets: [] };
 
 const byId = (list) => new Map(list.map((item) => [item.id, item]));
 const plain = ({ by: _by, at: _at, ...rest }) => rest;
@@ -60,21 +128,62 @@ export function changesIn(before, after, by) {
 export const addToLog = (log, lines) => [...lines, ...log].slice(0, MOST_LOG);
 
 /**
- * The book as the rest of the household may see it. Private wallets and everything that
- * touches them are left out. Money that moved between them and a wallet others see
- * is counted in what that wallet began with, so its balance is still right.
+ * The private wallets to remember after sharing is saved. One that was deleted while private stays on the list
+ * for as long as a change still names it, or its name and amounts would show to everyone.
  */
-export function seenByOthers(book, share, today) {
+export function privateAfter(was, wanted, book, log) {
+  const here = new Set((book.wallets ?? []).map((w) => w.id));
+  const named = new Set(log.flatMap((line) => line.wallets));
+  return [...new Set([...wanted, ...was.filter((id) => !here.has(id) && named.has(id))])];
+}
+
+const EVERYDAY = new Map(freshBook().categories.map((c) => [c.id, c.name]));
+/**
+ * What only private wallets use, so it would give them away: countries, and categories and groups someone made
+ * themselves with the limits set on them. The categories everyone starts with say nothing, so they stay.
+ */
+function onlyPrivate(book, secret, hidden) {
+  const items = [...book.entries, ...book.bills];
+  const seen = new Set(items.filter((x) => !hidden(x)).map((x) => x.category));
+  const needed = new Set([book.settings.expenseCategory, book.settings.incomeCategory, book.settings.transferCategory]);
+  const names = new Map(book.categories.map((c) => [c.id, c.name]));
+  const categories = new Set(items.filter(hidden).map((x) => x.category)
+    .filter((id) => !seen.has(id) && !needed.has(id) && !(EVERYDAY.has(id) && EVERYDAY.get(id) === names.get(id))));
+  const left = new Set(book.categories.filter((c) => !categories.has(c.id)).map((c) => c.group));
+  const groups = new Set(book.categories.filter((c) => categories.has(c.id) && !left.has(c.group)).map((c) => c.group));
+  const open = new Set(book.wallets.filter((w) => !secret.has(w.id)).map(countryOf));
+  const countries = new Set(book.wallets.filter((w) => secret.has(w.id)).map(countryOf).filter((c) => !open.has(c)));
+  return { categories, groups, countries };
+}
+/** The budget without limits on what only private wallets use. */
+function budgetWithout(budget, { categories, countries }) {
+  if (!Array.isArray(budget?.sections) || !(categories.size || countries.size)) return budget;
+  const sections = budget.sections.filter((s) => !countries.has(s.country))
+    .map((s) => ({ ...s, lines: s.lines.filter((x) => !categories.has(x.category)), had: s.lines.length }))
+    .filter((s) => s.lines.length || !s.had).map(({ had: _had, ...s }) => s);
+  return { ...budget, sections };
+}
+
+/**
+ * The book as anyone else may see it. Private wallets and everything that
+ * touches them are left out. Money that moved between them and a wallet others see
+ * is counted in what that wallet began with, in its own currency, so its balance is still right.
+ */
+export function seenByOthers(book, share, today, rates) {
   const secret = new Set(share.private);
   const hidden = (item) => touches(item).some((id) => secret.has(id));
+  const crossing = book.entries.filter((entry) => entry.type === "transfer" && hidden(entry));
+  const sums = crossing.length ? dailySums(book, rates, today) : null;
   const moved = new Map();
   const add = (id, amount) => moved.set(id, (moved.get(id) ?? 0) + amount);
-  for (const entry of book.entries) {
-    if (entry.type !== "transfer" || !hidden(entry) || !countsBy(entry, today)) continue;
+  for (const entry of crossing) {
+    if (!sums.hasCounted(entry)) continue;
     add(entry.wallet, -entry.amount);
-    add(entry.to, entry.toAmount ?? entry.amount);
+    add(entry.to, sums.arrived(entry));
   }
-  const { sends: _sends, wallet, ...settings } = book.settings;
+  const { sends: _sends, wallet, countries, ...settings } = book.settings;
+  const alone = onlyPrivate(book, secret, hidden);
+  const shownCountries = countries?.filter((c) => !alone.countries.has(c)) ?? [];
   // Which file each import came from stays with its owner.
   const { imports: _imports, ...rest } = book;
   const own = ({ imp: _imp, ...item }) => item;
@@ -83,12 +192,16 @@ export function seenByOthers(book, share, today) {
     wallets: book.wallets.filter((w) => !secret.has(w.id)).map((w) => (moved.get(w.id) ? { ...w, opening: Math.round((w.opening + moved.get(w.id)) * 1000) / 1000 } : w)),
     entries: book.entries.filter((x) => !hidden(x)).map(own),
     bills: book.bills.filter((x) => !hidden(x)).map(own),
-    settings: { ...settings, ...(wallet && !secret.has(wallet) ? { wallet } : {}) },
+    groups: book.groups.filter((g) => !alone.groups.has(g.id)),
+    categories: book.categories.filter((c) => !alone.categories.has(c.id)),
+    budget: budgetWithout(book.budget, alone),
+    settings: { ...settings, ...(shownCountries.length ? { countries: shownCountries } : {}), ...(wallet && !secret.has(wallet) ? { wallet } : {}) },
   };
 }
 export const logForOthers = (share) => {
   const secret = new Set(share.private);
-  return share.log.filter((line) => !line.wallets.some((id) => secret.has(id))).map(({ wallets: _wallets, ...line }) => line);
+  // Who else it is shared with stays with its person.
+  return share.log.filter((line) => line.kind !== WHO_CHANGED.kind && !line.wallets.some((id) => secret.has(id))).map(({ wallets: _wallets, ...line }) => line);
 };
 
 /**
@@ -100,7 +213,7 @@ export function mergeFromOthers(whole, seen, next, name) {
   const fixed = (book) => [book.wallets.map(({ opening: _opening, ...w }) => w), book.groups, book.categories, book.budget, book.settings];
   if (!same(fixed(seen), fixed(next))) return { problem: `Only ${name} can change wallets, categories, the budget and settings here.`, status: 403 };
   const wallets = new Set(seen.wallets.map((w) => w.id));
-  const categories = new Set(whole.categories.map((c) => c.id));
+  const categories = new Set(seen.categories.map((c) => c.id));
   const merged = { ...whole };
   for (const list of ["entries", "bills"]) {
     const all = byId(whole[list]);

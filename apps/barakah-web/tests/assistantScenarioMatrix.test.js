@@ -145,8 +145,8 @@ describe("assistant scenario matrix — roles & writes", () => {
       "Yeah, can you add a transaction of hundred rupees for shopping?",
       { id: "v1", role: "viewer" }
     );
-    expect(answer).toMatch(/viewer/i);
-    expect(answer).toMatch(/owner or editor/i);
+    expect(answer).toMatch(/look at Family but not change it/);
+    expect(answer).toMatch(/owner or an editor/i);
     expect(answer).not.toMatch(/drafting|On it|Year \*?\*?2026\*?\*? snapshot/i);
   });
 
@@ -204,10 +204,8 @@ describe("assistant scenario matrix — social / ages / phrasings", () => {
   });
 
   it("empty / whitespace / junk degrade safely", async () => {
-    expect(await ask("")).toMatch(/Year \*?\*?2026\*?\*?|snapshot/i);
-    expect(await ask("   ")).toMatch(/Year \*?\*?2026\*?\*?|snapshot/i);
-    expect(await ask("asdfghjkl")).toMatch(/Year \*?\*?2026\*?\*?|snapshot/i);
-    expect(await ask("🎉🎉🎉")).toMatch(/Year 2026|snapshot/i);
+    // Nothing was understood, so no figures are given.
+    for (const nothing of ["", "   ", "asdfghjkl", "🎉🎉🎉"]) expect(await ask(nothing)).toMatch(/^I'm not sure I understood that/);
   });
 });
 

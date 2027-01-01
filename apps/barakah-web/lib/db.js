@@ -36,7 +36,7 @@ export function withHousehold(householdId, fn) {
 }
 
 /**
- * Runs `fn` inside `householdId`, for code that is handed a household to work on (the App owner
+ * Runs `fn` inside `householdId`, for code that is handed a household to work on (the Barakah admin
  * console, a job that visits each household). Already there: runs as is.
  * @template T @param {string} householdId @param {() => Promise<T>} fn @returns {Promise<T>}
  */

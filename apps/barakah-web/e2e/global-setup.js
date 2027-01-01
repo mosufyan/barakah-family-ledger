@@ -62,9 +62,9 @@ export default async function globalSetup(config) {
   const api = await request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
   const res = await api.post("/api/auth/bootstrap", { data: { ...OWNER, ledger: LEDGER } });
   if (!res.ok()) throw new Error(`Test household setup failed: ${res.status()} ${await res.text()}`);
-  // The test owner is also the App owner, with its own console password.
+  // The test owner is also the Barakah admin, with its own console password.
   await makeAppOwner(api, OWNER);
-  // Voice and high limits for the tests. These are the App owner's to set, from the console.
+  // Voice and high limits for the tests. These are the Barakah admin's to set, from the console.
   const consoleApi = await request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
   const { email, code } = await freshCode();
   const login = await consoleApi.post("/api/console/login", { data: { email, password: APP_PASSWORD, code } });
