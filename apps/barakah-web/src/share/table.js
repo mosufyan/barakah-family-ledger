@@ -27,11 +27,15 @@ export function showTables({ view, tools, name, sheets }) {
     const more = view.querySelector("[data-more]");
     let done = 0;
     const add = () => {
-      body.insertAdjacentHTML("beforeend", rows.slice(done, done + AT_ONCE).map((row) => `<tr>${Array.from({ length: wide }, (_, n) => {
-        const text = shown(row[n]);
-        const kind = typeof row[n] === "number" ? ' class="is-number"' : text.length > LONG ? ' class="is-long"' : "";
-        return `<td${kind}>${escapeHtml(text)}</td>`;
-      }).join("")}</tr>`).join(""));
+      for (const row of rows.slice(done, done + AT_ONCE)) {
+        const line = body.insertRow();
+        for (let n = 0; n < wide; n += 1) {
+          const cell = line.insertCell();
+          cell.textContent = shown(row[n]);
+          if (typeof row[n] === "number") cell.className = "is-number";
+          else if (cell.textContent.length > LONG) cell.className = "is-long";
+        }
+      }
       done += AT_ONCE;
       more.hidden = done >= rows.length;
     };
