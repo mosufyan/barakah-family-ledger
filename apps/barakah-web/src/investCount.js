@@ -38,10 +38,10 @@ const radios = (name, legend, choices, chosen) => `<fieldset class="y-count-choi
 
 /** One kind's choices. Each change is sent as it is made. */
 export function groupForm(g, year) {
-  const wallets = g.wallets.map((w, i) => `<div class="y-count-wallet"><div class="d-between"><strong>${escapeHtml(w.name)}</strong><span class="d-amount">${escapeHtml(w.text)}</span></div>
+  const wallets = g.wallets.map((w, i) => `<div class="y-count-wallet"><div class="d-between"><strong>${escapeHtml(w.name)}</strong><span class="y-count-sum"><span class="d-amount">${escapeHtml(w.text)}</span>${w.label ? `<small>${escapeHtml(w.label)}</small>` : ""}</span></div>
     ${g.wallets.length > 1 || w.own ? `<label><span class="sr-only">How ${escapeHtml(w.name)} counts</span><select data-count-wallet="${escapeAttr(w.id)}"><option value="">Same as the group</option>${g.choices.map((x) => `<option value="${x}" ${w.own && w.count === x ? "selected" : ""}>${COUNTS[x]}</option>`).join("")}</select></label>` : ""}
-    ${(w.cash ?? []).map((c) => `<form data-count-cash="${escapeAttr(w.id)}" data-year="${escapeAttr(c.year)}"><label for="cash-${i}-${escapeAttr(c.year)}">${escapeHtml(c.label)}</label><div class="y-count-cash"><input id="cash-${i}-${escapeAttr(c.year)}" inputmode="decimal" autocomplete="off" value="${escapeAttr(c.amount ?? "")}" placeholder="${escapeAttr(w.currency)}" /><button type="submit">Save</button></div></form>`).join("")}
-    ${w.notes.map((x) => `<p class="muted">${escapeHtml(x)}</p>`).join("")}</div>`).join("");
+    ${(w.cash ?? []).map((c) => `<form data-count-cash="${escapeAttr(w.id)}" data-year="${escapeAttr(c.year)}"><label for="cash-${i}-${escapeAttr(c.year)}">${escapeHtml(c.label)}</label><div class="y-count-cash"><input id="cash-${i}-${escapeAttr(c.year)}" inputmode="decimal" autocomplete="off" value="${escapeAttr(c.amount ?? "")}" placeholder="${escapeAttr(w.currency)}" />${c.suggest === undefined ? "" : `<button type="button" class="primary" data-count-use="${escapeAttr(c.suggest)}">${escapeHtml(c.suggestText)}</button>`}<button type="submit">Save</button></div></form>`).join("")}
+    ${w.notes.map((x) => `<p class="${w.unsure ? "y-count-hint" : "muted"}">${escapeHtml(x)}</p>`).join("")}</div>`).join("");
   return `<div class="y-count-form">
     <div class="y-count-now"><div><small>${escapeHtml(g.big.label)}</small><strong>${escapeHtml(g.big.text)}</strong>${g.under ? `<small>${escapeHtml(g.under.label)} ${escapeHtml(g.under.text)}</small>` : ""}</div>${gain(g.gain)}</div>
     ${g.notes.map((x) => `<p class="muted">${escapeHtml(x)}</p>`).join("")}

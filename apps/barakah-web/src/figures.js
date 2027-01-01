@@ -4,7 +4,7 @@ import { categoryMeta, guessCategory } from "./categories.js";
 import { canFetchLiveFx } from "./fx.js";
 import { lineSymbol } from "./yearList.js";
 import { MONEY, currencyOf, flagOf, homeOf } from "./countries.js";
-import { currenciesOf, homeName, homesOf, inHome, kindFor, listFor, rateIn } from "./homes.js";
+import { currenciesOf, homeName, homesOf, inHome, kindFor, listFor, rateIn, rateSaid } from "./homes.js";
 import { expenseRate, givingRate, insightNarrative, investRate, moneyAllocation, savingsRate, topByCategory, wealthMix, yearOverYear } from "./insights.js";
 
 export function dashboardFigures(state, yearId, currency) {
@@ -152,6 +152,19 @@ const ratesOn = (count) => `${count} ${count === 1 ? "currency" : "currencies"}`
 export function ratesLine(state, yearId) {
   const year = state.years[yearId], count = ratesOf(state, year).length;
   return count ? `${yearId} rates: ${year.fxFrozen ? "frozen" : canFetchLiveFx(yearId) ? "follow today" : "stay as they are"}, ${ratesOn(count)}` : "";
+}
+
+/**
+ * The rates behind the totals of Family and Zakat, at the end of the page and only for the year on it:
+ * "1 USD = ₹88.68 INR in 2025, as set in Currencies and rates." A Zakat that is frozen keeps the rates it was frozen with.
+ */
+export function rateWords(state, yearId, page = "family") {
+  const year = state.years[yearId], kept = page === "zakat" && year?.zakatFrozen?.rates;
+  const all = !year ? [] : kept ? Object.entries(kept) : ratesOf(state, year).map((x) => [x.currency, x.rate]);
+  if (!all.length) return "";
+  const said = `1 USD = ${all.map(([code, rate]) => rateSaid(code, rate)).join(", ")}`;
+  if (kept) return `${said}, frozen with Zakat for ${yearId}.`;
+  return !year.fxFrozen && canFetchLiveFx(yearId) ? `${said} today.` : `${said} in ${yearId}, as set in Currencies and rates.`;
 }
 
 /** What to say about a year's rates, one sentence each. */

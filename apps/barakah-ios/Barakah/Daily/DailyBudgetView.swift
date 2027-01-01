@@ -139,11 +139,12 @@ struct DailyBudgetView: View {
         let used = line.planned > 0 ? line.spent / line.planned : line.spent > 0 ? 1.01 : 0
         let goal = giving(line.category)
         let over = !goal && line.spent > line.planned + 0.004
+        let color = daily.book.group(of: line.category)?.color ?? "#6B7FA8"
         return VStack(spacing: 6) {
             ZStack {
-                Circle().stroke(.primary.opacity(0.08), lineWidth: 7)
-                Circle().trim(from: 0, to: min(1, used)).stroke(over ? Color("Bad") : Color(hex: daily.book.group(of: line.category)?.color ?? "#6B7FA8"), style: .init(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
-                Image(systemName: over ? "exclamationmark" : daily.book.category(line.category)?.icon ?? "tag.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(over ? Color("Bad") : .primary)
+                Circle().stroke(Color(hex: color).opacity(0.18), lineWidth: 7)
+                Circle().trim(from: 0, to: min(1, used)).stroke(over ? Color("Bad") : Color(hex: color), style: .init(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
+                Badge(icon: over ? "exclamationmark" : daily.book.category(line.category)?.icon ?? "tag.fill", color: over ? "#E0664C" : color, size: 42)
             }
             .frame(width: 62, height: 62).accessibilityHidden(true)
             Text(daily.book.category(line.category)?.name ?? "Other").font(.footnote.weight(.medium)).lineLimit(2)

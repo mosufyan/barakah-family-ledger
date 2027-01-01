@@ -14,9 +14,32 @@ struct CountrySwitch: View {
     }
 }
 
+/// The rates behind the totals, small at the end of Daily, Budget, Family and Zakat.
+struct RateWords: View {
+    private let words: String
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        if !words.isEmpty { Text(words).font(.caption).foregroundStyle(Color.soft).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
+    }
+}
+
 /// With every country together, the rates behind the totals. Sits at the end of the page.
 struct RatesNote: View {
+    /// What the page adds up: the chosen month, or a whole year.
+    enum Shows { case month, year(Int) }
+    let shows: Shows
     @EnvironmentObject private var daily: DailyStore
+
+    private var years: Set<Int> {
+        switch shows {
+        case .month: [daily.period.start.year, daily.period.end.year]
+        case .year(let year): [year]
+        }
+    }
+
+    /// A month that is not over, which no average counts for yet.
+    private var open: Bool { if case .month = shows { daily.period.end >= daily.sums.today } else { false } }
 
     var body: some View {
         let list = daily.sums.countries
@@ -24,28 +47,31 @@ struct RatesNote: View {
             let codes = Array(Set(list.map { Land.of($0).money })).filter { $0 != .usd }.sorted { $0.rawValue < $1.rawValue }
             if !codes.isEmpty {
                 // With every country together, the rates behind the totals.
-                Text(Self.words(daily.sums.rates, codes, Set(daily.book.entries.map(\.date.year))))
-                    .font(.caption).foregroundStyle(Color.soft).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                RateWords(Self.words(daily.sums.rates, codes, years, now: daily.sums.today.year, open: open))
             }
         }
     }
 
-    /// "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Currencies and rates." Only years with something in them.
-    static func words(_ rates: Rates, _ codes: [Money], _ used: Set<Int>) -> String {
+    /// "1 USD = ₹88.7 INR in 2025, as set in Currencies and rates." Only the years on the screen; a year that follows today's rate says "today".
+    static func words(_ rates: Rates, _ codes: [Money], _ years: Set<Int>, now: Int, open: Bool = false) -> String {
         func say(_ from: Rates, _ list: [Money]) -> String {
             list.map { money in
                 let rate = from[money]
                 return money.symbol.trimmingCharacters(in: .whitespaces) + rate.formatted(.number.precision(.fractionLength(0...(rate < 10 ? 4 : 2)))) + " " + money.rawValue
             }.joined(separator: ", ")
         }
-        let set = rates.years.filter { used.contains($0.key) }.sorted { $0.key > $1.key }.compactMap { year, own -> String? in
-            // A year at today's rate needs no words of its own.
-            let list = codes.filter { (own[$0.rawValue] ?? 0) > 0 }, words = say(Rates(own), list)
-            return list.isEmpty || words == say(rates, list) ? nil : "\(String(year)) uses \(words)"
+        var said: [String] = [], today = Set<Money>(), averaged = false
+        for year in years.sorted(by: >) {
+            let own = rates.years[year] ?? [:], set = codes.filter { (own[$0.rawValue] ?? 0) > 0 }
+            let follows = year == now && say(Rates(own), set) == say(rates, set)
+            if !set.isEmpty, !follows { said.append("1 USD = \(say(Rates(own), set)) in \(String(year)), as set in Currencies and rates.") }
+            today.formUnion(follows ? codes : codes.filter { !set.contains($0) })
+            if !open, year <= now, set.count < codes.count { averaged = true }
         }
-        let others = used.contains { year in codes.contains { (rates.years[year]?[$0.rawValue] ?? 0) <= 0 } }
-        return "1 USD = \(say(rates, codes)) today." + (set.isEmpty ? "" : " \(set.joined(separator: "; ")), as set in Currencies and rates.")
-            + (others ? " \(set.isEmpty ? "A month" : "Any other month") that has ended uses its own average." : "")
+        let rest = codes.filter(today.contains)
+        if !rest.isEmpty { said.append("1 USD = \(say(rates, rest)) today.") }
+        if averaged { said.append("A month that has ended uses its own average.") }
+        return said.joined(separator: " ")
     }
 }
 

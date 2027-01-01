@@ -6,9 +6,9 @@ final class ZzLastFilms: FilmTests {
         go("daily")
         film("years") {
             tap("More"); pause(0.6)
-            find("Years and categories"); tap("Years and categories")
+            find("Years and countries"); tap("Years and countries")
             step(); tap("Add \(Calendar(identifier: .gregorian).component(.year, from: .now) + 1)"); pause(1)
-            step(); bar("Family"); tap("Year before"); pause(1)
+            step(); closeMore(); bar("Family"); tap("Year before"); pause(1)
         }
     }
 

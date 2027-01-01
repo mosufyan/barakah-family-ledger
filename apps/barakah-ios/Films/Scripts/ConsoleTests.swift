@@ -168,6 +168,36 @@ final class ConsoleTests: FilmTests {
 
     // MARK: Daily's search
 
+    /// Categories are in Daily only. Family's own come over with one tap, and Zakat keeps its own.
+    func testCategories() {
+        go("page/tools"); find("Categories"); tap("Categories"); pause(1)
+        need(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Pet care and Tutoring'")).firstMatch); shot("75-categories")
+        need(app.buttons["Add all 2 to Daily"].firstMatch).tap(); pause(2); shot("76-added")
+        XCTAssertFalse(app.buttons["Add all 2 to Daily"].exists, "the offer stays")
+        let field = app.searchFields.firstMatch; if !field.exists { app.swipeDown() }
+        need(field).tap(); field.typeText("Pet"); need(app.buttons["Pet care"].firstMatch); shot("77-found")
+        go("page/years"); pause(1); XCTAssertFalse(app.buttons["Add a category"].exists, "categories are still with the years"); shot("78-years")
+        go("zakat"); find("Add something you own or owe"); tap("Add something you own or owe"); find("Add a category"); shot("79-zakat-own")
+        tap("Add a category"); need(app.alerts.textFields.firstMatch).typeText("Rare coins"); app.alerts.buttons["Add"].tap(); pause(2)
+        need(app.staticTexts["Your own"].firstMatch); need(app.staticTexts["Rare coins"].firstMatch); shot("80-zakat-added")
+    }
+
+    /// The rates at the end of a page are only the chosen year's. Wallets and Daily tools have none.
+    func testRates() {
+        let rate = { (words: String) in self.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 USD = ' AND label CONTAINS %@", words)).firstMatch }
+        let end = { for _ in 0..<14 { self.app.swipeUp(velocity: .fast) }; self.pause(1) }
+        let now = Calendar(identifier: .gregorian).component(.year, from: .now)
+        go("daily"); tap("Year"); need(app.buttons["Year before"].firstMatch).tap(); end()
+        need(rate("in \(now - 1), as set")); XCTAssertFalse(rate("\(now - 2)").exists, "another year's rate is shown"); XCTAssertFalse(rate("today").exists, "today's rate is shown"); shot("70-daily-year")
+        go("daily/budget"); end(); need(rate("today")); XCTAssertFalse(rate("\(now - 2)").exists); shot("71-budget")
+        for (place, name) in [("daily/wallets", "72-wallets"), ("page/tools", "72b-tools")] {
+            go(place); end(); shot(name)
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 USD = '")).firstMatch.exists, "\(place) shows rates")
+        }
+        go("dashboard"); need(app.buttons["Year before"].firstMatch).tap(); pause(1); end(); need(rate("in \(now - 1), as set")); shot("73-family")
+        go("zakat"); end(); need(rate("in \(now - 1), as set")); shot("74-zakat")
+    }
+
     /// It stays in the month on screen. The other months are one tap away, and another month is that month only again.
     func testSearch() {
         go("daily"); tap("List"); pause(1)

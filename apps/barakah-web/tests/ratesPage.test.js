@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratesLine, ratesPage } from "../src/figures.js";
+import { ratesLine, ratesPage, rateWords } from "../src/figures.js";
 import { rateIn } from "../src/homes.js";
 import { normalizeState } from "../src/model.js";
 import { ratesPageHtml } from "../src/pages.js";
@@ -23,6 +23,25 @@ describe("Currencies and rates", () => {
     expect(ratesLine(many, String(NOW - 1))).toBe(`${NOW - 1} rates: stay as they are, 11 currencies`);
     expect(ratesLine(many, String(NOW - 2))).toBe(`${NOW - 2} rates: frozen, 11 currencies`);
     expect(ratesLine(book(["US"]), String(NOW))).toBe("");
+  });
+
+  it("says at the end of Family and Zakat only the rate of the year on the page", () => {
+    const two = book(["US", "IN"]);
+    two.years[NOW - 1].summary.fxRate = 88.68; two.years[NOW - 2].summary.fxRate = 84.43;
+    expect(rateWords(two, String(NOW))).toBe("1 USD = ₹93.53 INR today.");
+    expect(rateWords(two, String(NOW - 1))).toBe(`1 USD = ₹88.68 INR in ${NOW - 1}, as set in Currencies and rates.`);
+    expect(rateWords(two, String(NOW - 2), "zakat")).toBe(`1 USD = ₹84.43 INR in ${NOW - 2}, as set in Currencies and rates.`);
+    two.years[NOW].fxFrozen = true;
+    expect(rateWords(two, String(NOW))).toBe(`1 USD = ₹93.53 INR in ${NOW}, as set in Currencies and rates.`);
+    expect(rateWords(book(["US"]), String(NOW))).toBe("");
+    expect(rateWords(two, "1999")).toBe("");
+  });
+
+  it("keeps the rate a frozen Zakat was frozen with, though the year's moves on", () => {
+    const two = book(["US", "IN"]), id = String(NOW - 1);
+    two.years[id].zakatFrozen = { rates: { INR: 80 }, years: [], rows: [] };
+    expect(rateWords(two, id, "zakat")).toBe(`1 USD = ₹80 INR, frozen with Zakat for ${id}.`);
+    expect(rateWords(two, id)).toBe(`1 USD = ₹93.53 INR in ${id}, as set in Currencies and rates.`);
   });
 
   it("has a row with a flag and the stored rate for each of 12 countries' currencies, rupees first", () => {

@@ -138,7 +138,7 @@ const topRows = (list) => rows(list.map((c) => {
   return `<details class="y-cat"><summary class="d-row">${line}</summary><div class="d-rows y-months">${rest.map((x) => `<div class="d-row is-still"><span class="d-row-words"><span>${escapeHtml(x.name)}</span></span><span class="d-row-end"><span class="d-amount">${x.value}</span></span></div>`).join("")}</div></details>`;
 }));
 
-export function dashboardHtml({ top, figures: f, home, giving, listed, has, years, unit, rates = "", color }) {
+export function dashboardHtml({ top, figures: f, home, giving, listed, has, years, unit, rates = "", rateNote = "", color }) {
   const all = f.homes.map((x) => x.id);
   const one = f.homes.find((x) => x.id === home);
   const list = one ? [...one.stats].sort((a, b) => b.id.includes("savings") - a.id.includes("savings")) : f.totals;
@@ -162,8 +162,12 @@ export function dashboardHtml({ top, figures: f, home, giving, listed, has, year
       ${home === "both" ? chart("Savings over the years", `Savings, investments and what was left in ${unit}`, "trendChart", true, "", "tall") : ""}
     </div>
     ${home === "both" ? years : ""}
+    ${rateNoteHtml(rateNote)}
   </div>`;
 }
+
+/** The rates behind the totals, at the end of Family and Zakat as in Daily. */
+export const rateNoteHtml = (words) => (words ? `<p class="d-rates b-rates">${escapeHtml(words)}</p>` : "");
 
 /** One small line under the totals, which opens the year's exchange rates. */
 const ratesLink = (line) => line ? `<button type="button" class="b-rates-link" data-action="settings-go" data-space="settings" data-page="rates" data-part=""><span>${escapeHtml(line)}</span>${icon("right")}</button>` : "";

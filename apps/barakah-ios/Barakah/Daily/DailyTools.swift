@@ -13,7 +13,7 @@ struct DailyTools: View {
 
     /// Someone else's Daily: what they shared, and what changed.
     private func visiting(_ whose: DailyStore.Whose) -> some View {
-        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false) {
+        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false, rates: nil) {
             VStack(spacing: 6) {
                 Text("\(whose.name)'s tools").font(.system(.title2, design: .serif).weight(.medium))
                 Text("Categories, repeating and settings stay with \(whose.name).").font(.callout).opacity(0.85)
@@ -35,7 +35,7 @@ struct DailyTools: View {
     }
 
     private var own: some View {
-        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false) {
+        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false, rates: nil) {
             VStack(spacing: 6) {
                 Text("Set Daily up your way").font(.system(.title2, design: .serif).weight(.medium))
                 Text("\(daily.seenBy) can see your Daily\(daily.sharing.on ? ", without the wallets you keep private" : "").").font(.callout).opacity(0.85)
@@ -86,11 +86,22 @@ struct DailyCategories: View {
     @State private var making = false
     @State private var search = ""
     @StateObject private var run = Runner()
+    @ObservedObject private var ledger = LedgerStore.shared
+    /// Categories Family once had of its own.
+    @State private var old: [DailyBook.OldCategory] = []
+
+    private struct Source: Equatable { let person: String?, revision: Int, categories: [DailyBook.Category] }
+    /// Only in one's own Daily, and only for someone who may change Family.
+    private var person: String? {
+        guard daily.isOwn, daily.phase == .ready, let member = ledger.member, member.canEdit else { return nil }
+        return member.id
+    }
 
     var body: some View {
         let book = daily.book, hidden = book.categories.filter { $0.removed == true }
         List {
             SwiftUI.Group {
+                if !old.isEmpty, search.isEmpty { fromFamily }
                 ForEach(book.groups) { group in
                     let list = book.categories.filter { $0.group == group.id && $0.removed != true && (search.isEmpty || $0.name.localizedStandardContains(search)) }
                     if search.isEmpty || !list.isEmpty {
@@ -115,6 +126,10 @@ struct DailyCategories: View {
             .listRowBackground(Color.card)
         }
         .page("Categories")
+        .task(id: Source(person: person, revision: ledger.revision, categories: book.categories)) {
+            guard let person, UserDefaults.standard.string(forKey: DailyBook.OldCategory.hidden(person)) != "1" else { return old = [] }
+            old = ledger.core.oldCategories(daily.book)
+        }
         .searchable(text: $search, prompt: "Search categories")
         .toolbar {
             Menu("Add", systemImage: "plus") {
@@ -126,6 +141,29 @@ struct DailyCategories: View {
         .sheet(isPresented: $making) { CategoryForm(category: nil, flow: .expense).environmentObject(daily) }
         .sheet(item: $group) { GroupForm(group: $0).environmentObject(daily) }
         .reports(run)
+    }
+
+    /// One tap brings them here. Family keeps its copy, so old lines there keep their names.
+    private var fromFamily: some View {
+        Section {
+            HStack(spacing: 12) {
+                Badge(icon: "tray.and.arrow.down.fill", color: "#DDA033", size: 34).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("From Family").font(.headline)
+                    Text(old.map(\.name).formatted(.list(type: .and))).font(.subheadline).foregroundStyle(Color.soft)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Button(old.count == 1 ? "Add it to Daily" : "Add all \(old.count) to Daily", systemImage: "plus") {
+                let list = old
+                run { try await daily.change { try $0.bring(list) }; return "\(list.count) \(list.count == 1 ? "category" : "categories") added to Daily" }
+            }
+            Button("Hide this") {
+                if let person { UserDefaults.standard.set("1", forKey: DailyBook.OldCategory.hidden(person)) }
+                withAnimation(Motion.or(.snappy)) { old = [] }
+            }
+            .foregroundStyle(Color.soft).accessibilityLabel("Hide this: categories from Family, on this device")
+        }
     }
 
     private func row(_ category: DailyBook.Category, _ color: String) -> some View {

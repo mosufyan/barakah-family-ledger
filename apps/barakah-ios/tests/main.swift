@@ -1129,6 +1129,22 @@ do {
     same(india.makeRepeating([pick(line("c", "Rent", 20000, "INR", ["in"]))], today: today), 1, "rent in another country is another bill")
     same(india.bills.count, once.bills.count + 1, "and is added")
 
+    // Categories Family once had of its own.
+    var kinds = book
+    kinds.groups = [.init(id: "misc", name: "Everything else")]
+    kinds.categories = [.init(id: "other", name: "Other", group: "misc")]
+    let pets = DailyBook.OldCategory(id: "family-expense-pets", name: "Pet care", group: "misc", icon: "pawprint.fill", used: 2)
+    do {
+        try kinds.bring([pets, .init(id: "x", name: " OTHER ", group: "misc", icon: "tag.fill", used: 0), .init(id: "y", name: "Lost", group: "gone", icon: "tag.fill", used: 0)])
+        same(kinds.categories.map(\.name), ["Other", "Pet care"], "only what is missing, and only into a group that is there")
+        let brought = kinds
+        try kinds.bring([pets])
+        check(kinds == brought, "brought twice, it is there once")
+        kinds.categories += (0..<498).map { .init(id: "c\($0)", name: "c\($0)", group: "misc") }
+    } catch { check(false, "categories could not be brought: \(error)") }
+    let full = kinds
+    do { try kinds.bring([.init(id: "z", name: "One more", group: "misc", icon: "tag.fill", used: 0)]); check(false, "501 categories were accepted") } catch { check(kinds == full, "a full Daily stays as it was") }
+
     // Once it has moved on, the same change made again does not take it back to its first day.
     twice.postBills(through: day("2027-02-10"))
     let moved = twice

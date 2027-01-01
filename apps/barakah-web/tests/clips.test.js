@@ -8,9 +8,9 @@ const dir = new URL("../public/clips/", import.meta.url).pathname;
 
 describe("real clips on How it works", () => {
   it("lists exactly the clips that are on disk", () => {
-    // Only the iPhone app is filmed: the public pages show no website clips.
+    // The public pages show clips of the iPhone app only. Those of the website are for its guides (webClips.test.js).
     expect(Object.keys(CLIP_LIST)).toEqual(["ios"]);
-    expect(readdirSync(dir).filter((f) => !f.startsWith("."))).toEqual(["ios"]);
+    expect(readdirSync(dir).filter((f) => !f.startsWith(".")).sort()).toEqual(["ios", "web"]);
     const onDisk = readdirSync(`${dir}ios`).filter((f) => f.endsWith(".mp4")).map((f) => f.slice(0, -4)).sort();
     expect(CLIP_LIST.ios, "run node scripts/list-clips.mjs").toEqual(onDisk);
   });

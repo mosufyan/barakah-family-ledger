@@ -140,7 +140,11 @@ final class AppFilms: FilmTests {
         film("invite") {
             tap("More"); pause(0.6)
             find("People"); tap("People"); tap("Invite someone")
-            step(); app.textFields["Email"].tap(); type("bilal\(dark ? "2" : "")@example.test\n"); pause(0.8); find("Editor"); tap("Editor"); pause(1.2)
+            step(); app.textFields["Email"].tap(); type("bilal\(dark ? "2" : "")@example.test\n"); pause(0.8); 
+            // Not the word beside someone on the page behind, which would put the form away.
+            let role = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Editor'")).firstMatch
+            for _ in 0..<4 where !role.isHittable { down(0.2) }
+            role.tap(); touched(); pause(1.2)
             step(); tap("Send"); pause(2.2)
         }
     }

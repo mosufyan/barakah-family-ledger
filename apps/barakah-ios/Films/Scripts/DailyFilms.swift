@@ -59,7 +59,7 @@ final class DailyFilms: FilmTests {
             tap("Daily tools"); find("Sharing"); tap("Sharing")
             step(); tap("People I choose"); find("Share with Yusuf Rahman"); tap("Share with Yusuf Rahman"); find("Can view and edit"); tap("Can view and edit"); pause(1)
             step(); find("Rainy Day Savings"); flip("Rainy Day Savings"); pause(0.6); tap("Save"); pause(1)
-            step(); bar("Daily"); tap("Whose Daily"); pause(0.6); tap("Yusuf Rahman's Daily"); pause(1.8)
+            step(); closeMore(); tap("Whose Daily"); pause(0.6); tap("Yusuf Rahman's Daily"); pause(1.8)
         }
         tap("Whose Daily"); tap("My Daily")
     }
@@ -114,7 +114,7 @@ final class DailyFilms: FilmTests {
     func testDailyInvest() {
         go("daily/wallets")
         film("daily-invest") {
-            step(); find("401(k)"); tap("401(k)"); tap("Add what you put in"); pause(0.8); amount("90000"); pause(0.8); tap("Save"); pause(1.4)
+            find("401(k)"); tap("401(k)"); tap("Add what you put in"); pause(0.8); amount("90000"); pause(0.8); tap("Save"); pause(1.4)
             step(); tap("Update value"); pause(2); tap("Cancel")
             step(); pause(2.4)
         }

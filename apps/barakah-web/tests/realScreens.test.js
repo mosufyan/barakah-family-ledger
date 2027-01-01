@@ -15,6 +15,13 @@ describe("real pictures of the app", () => {
     });
   }
 
+  it("the website's are there in dark too, for its guides", () => {
+    const places = new Set(["owner", "editor", "viewer"].flatMap((role) => guidesFor("web", role).map((g) => `${g.open}-dark`)));
+    expect([...places].filter((place) => !existsSync(file(screenOf("web", place))))).toEqual([]);
+    for (const place of places) expect(statSync(file(screenOf("web", place))).size).toBeLessThan(400_000);
+    expect(browserShot("daily", "Daily", "dark")).toContain('src="/screens/web/daily-dark.jpg"');
+  });
+
   it("the iPhone app carries the same pictures for its own Guide", () => {
     const places = new Set(guidesFor("ios", "owner").map((g) => g.open));
     expect([...places].filter((place) => !existsSync(app(place)))).toEqual([]);

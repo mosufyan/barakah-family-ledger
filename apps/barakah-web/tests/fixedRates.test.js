@@ -51,10 +51,20 @@ describe("the rate set for a year in Family, in Daily", () => {
     const home = dailySums(book, rates, "2026-12-21", "IN");
     expect(spent(home, "2025-01-01", "2025-12-31")).toBe(8000);
   });
-  it("says which rate each year uses", () => {
-    expect(ratesWords(rates, ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Currencies and rates. Any other month that has ended uses its own average.");
-    expect(ratesWords(withRates({ INR: 50 }, {}, {}), ["INR"], ["2025"])).toBe("1 USD = ₹50 INR today. A month that has ended uses its own average.");
-    expect(ratesWords(withRates({ INR: 50 }, {}, { 2025: { INR: 80 }, 2026: { INR: 50 } }), ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Currencies and rates.");
+  it("says only the rate of the year on the screen", () => {
+    expect(ratesWords(rates, ["INR"], ["2025"], 2026)).toBe("1 USD = ₹80 INR in 2025, as set in Currencies and rates.");
+    expect(ratesWords(rates, ["INR"], ["2024"], 2026)).toBe("1 USD = ₹84 INR in 2024, as set in Currencies and rates.");
+    expect(ratesWords(rates, ["INR"], ["2026"], 2026)).toBe("1 USD = ₹50 INR today. A month that has ended uses its own average.");
+    expect(ratesWords(rates, ["INR"], ["2026"], 2026, true)).toBe("1 USD = ₹50 INR today.");
+  });
+  it("says today's for a year that follows it, and a year's own once it is over", () => {
+    const same = withRates({ INR: 50 }, {}, { 2026: { INR: 50 } });
+    expect(ratesWords(same, ["INR"], [2026], 2026)).toBe("1 USD = ₹50 INR today.");
+    expect(ratesWords(same, ["INR"], [2026], 2027)).toBe("1 USD = ₹50 INR in 2026, as set in Currencies and rates.");
+  });
+  it("says both years for a month that runs across them, and a currency nobody set", () => {
+    expect(ratesWords(rates, ["INR"], ["2024", "2025"], 2026)).toBe("1 USD = ₹80 INR in 2025, as set in Currencies and rates. 1 USD = ₹84 INR in 2024, as set in Currencies and rates.");
+    expect(ratesWords(withRates({ INR: 50, EUR: 0.9 }, {}, { 2025: { INR: 80 } }), ["INR", "EUR"], ["2025"], 2026)).toBe("1 USD = ₹80 INR in 2025, as set in Currencies and rates. 1 USD = €0.9 EUR today. A month that has ended uses its own average.");
   });
 });
 

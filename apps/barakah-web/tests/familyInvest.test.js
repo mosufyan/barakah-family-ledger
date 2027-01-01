@@ -86,8 +86,35 @@ describe("only what is invested", () => {
     for (const x of [b(2000, null, into), b(undefined, 500, into)]) {
       const s = feed(blank(), x).state;
       expect(list(s)).toEqual([["daily stocks", 5000]]);
-      expect(investView(s, { book: x, sums: sumsOf(s, x), member: "aaa", role: "owner" }, "US", 2026).groups[0].wallets[0].notes[0]).toMatch(/everything moved in counts/);
+      expect(investView(s, { book: x, sums: sumsOf(s, x), member: "aaa", role: "owner" }, "US", 2026).groups[0].wallets[0].notes[0]).toMatch(/still counts everything moved in/);
     }
+  });
+  it("never calls money moved in invested while its cash is unknown, and says what to type", () => {
+    const x = b(2000, null, into), s = feed(blank(), x).state;
+    const [group] = investView(s, { book: x, sums: sumsOf(s, x), member: "aaa", role: "owner" }, "US", 2026).groups;
+    expect([group.big.label, group.wallets[0].label, group.wallets[0].unsure]).toEqual(["Still includes cash", "Moved in, cash included", true]);
+    // It had 9,000 before the year, so nobody can know what of it was cash.
+    expect(group.wallets[0].cash[0].suggest).toBeUndefined();
+    expect(group.wallets[0].notes[0]).toContain("Type the cash it held on 1 Jan 2026");
+  });
+  it("knows that a wallet new in the year held no cash as it began", () => {
+    // 6,200 in, 300 out, a 200 bonus, and 6,100 waits as cash: nothing is invested yet.
+    const moves = [move("a", "2026-02-01", 6200, "brokerage"), move("o", "2026-03-01", 300, "bank", "brokerage"), income("i", "dividends", 200)];
+    const fresh = (choice) => { const x = b(6100, null, moves, { opening: 0 }); if (!choice) delete x.settings.invest; return x; };
+    // Chosen before this was known: what it was is offered, and only a yes changes Family.
+    const was = fresh(true), s = feed(blank(), was).state;
+    expect(list(s)).toEqual([["daily stocks", 5900]]);
+    expect(investView(s, { book: was, sums: sumsOf(s, was), member: "aaa", role: "owner" }, "US", 2026).groups[0].wallets[0].cash[0]).toMatchObject({ amount: null, suggest: 0, suggestText: "Use $0" });
+    const yes = plan(s, was, { cash: [{ id: "brokerage", year: 2026, amount: 0 }] });
+    expect([yes.change.asks, yes.change.beforeText, yes.change.afterText, yes.invest.groups[0].big.label]).toEqual([true, "$5,900", "$0", "What I invested"]);
+    // Chosen now, for the group or the wallet: it is filled in with the choice.
+    for (const change of [{ groups: [{ kind: "stocks", count: "invested" }] }, { wallets: [{ id: "brokerage", count: "invested" }] }]) {
+      const made = plan(feed(blank(), fresh(false)).state, fresh(false), change);
+      expect([made.change.beforeText, made.change.afterText, made.book.wallets[1].yearCash]).toEqual(["$5,900", "$0", [{ year: 2026, cash: 0 }]]);
+    }
+    // One line before the year, and it is not new.
+    const older = fresh(false); older.entries.push(move("z", "2025-12-31", 1, "brokerage"));
+    expect(plan(feed(blank(), older).state, older, { groups: [{ kind: "stocks", count: "invested" }] }).book.wallets[1].yearCash).toBeUndefined();
   });
   it("is never below zero, and says why", () => {
     const x = b(900, 100, []);
@@ -95,7 +122,7 @@ describe("only what is invested", () => {
     const s = feed(blank(), x).state;
     expect(list(s)).toEqual([]);
     const [group] = investView(s, { book: x, sums: sumsOf(s, x), member: "aaa", role: "owner" }, "US", 2026).groups;
-    expect([group.big.text, group.notes[0]]).toEqual(["$0", "More came out than went in during 2026, so this counts as $0."]);
+    expect([group.big.text, group.notes[0]]).toEqual(["$0", "More is waiting as cash, or was taken out, than you moved in during 2026. Nothing new was invested, so this counts as $0."]);
   });
   it("follows cash that moves from one investment into another", () => {
     const x = book([wallet("bank", "spending"), wallet("brokerage", "investing", { cash: 0, yearCash: [{ year: 2026, cash: 2000 }] }), wallet("Roth", "retirement", { cash: 0, yearCash: [{ year: 2026, cash: 0 }] })], [move("a", "2026-02-01", 2000, "Roth", "brokerage")],

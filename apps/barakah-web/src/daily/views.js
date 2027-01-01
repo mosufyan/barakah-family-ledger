@@ -1,14 +1,14 @@
 /** Daily's pages as HTML. Nothing here changes anything: ui.js listens and forms.js edits. */
 import { escapeHtml as e } from "../escapeHtml.js";
 import { countryName, currencyOf, flagOf, MONEY } from "../countries.js";
-import { kindFor } from "../homes.js";
+import { kindFor, rateSaid } from "../homes.js";
 import { barakahAsks, cashText, categoryOf, FLOWS, gainWord, GREY, groupOf, HOLDS_CASH, INSIGHTS, insightsOf, KINDS, knownText, moneyText, openWallets, rateFor, sendAsks, shareText, titleOf, TYPES, updatedText, walletOf } from "./book.js";
 /** The savings tab counts money moved into savings and investing wallets, not income or a saving made. */
 const SHOWN_FLOWS = { ...FLOWS, savings: "Saved" };
 import { addDays, dateOf, daysBetween, inPeriod, lastWeek, makeDay, partsOf, movePeriod, periodLength, REPEATS, weekday } from "./day.js";
 import { colourful, icon } from "./icons.js";
 import { shareStrip, yearBars, yearFacts } from "./yearChart.js";
-import { daily, dailyPeriod, myRole, nameOf as personName, oldFixedLines, seenBy } from "./store.js";
+import { daily, dailyPeriod, myRole, nameOf as personName, oldCategoryList, oldFixedLines, seenBy } from "./store.js";
 import { fillColor, pageColors } from "../pageColors.js";
 import { feedsFamily } from "../roles.js";
 
@@ -79,25 +79,31 @@ function moneyButton() {
   const sign = MONEY.get(now)?.symbol.trim() || now;
   return `<button type="button" class="d-currency ${sign.length > 2 ? "is-code" : ""}" ${act("money", next)} aria-label="Show amounts in ${e(MONEY.get(next)?.name || next)}">${e(sign)}</button>`;
 }
-/** "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Currencies and rates." Only years with something in them. */
-export function ratesWords(rates, codes, used) {
-  const say = (from, list) => list.map((code) => `${MONEY.get(code)?.symbol.trim() ?? ""}${rateFor(from, code).toLocaleString("en-US", { maximumFractionDigits: rateFor(from, code) < 10 ? 4 : 2 })} ${code}`).join(", ");
-  const has = new Set(used);
-  const set = Object.entries(rates.years ?? {}).filter(([id]) => has.has(id)).sort(([a], [b]) => b - a)
-    .map(([id, own]) => [id, codes.filter((code) => own[code] > 0), own]).filter(([, list]) => list.length)
-    .map(([id, list, own]) => [id, say(own, list), say(own, list) === say(rates, list)]);
-  const others = [...has].some((id) => codes.some((code) => !(rates.years?.[id]?.[code] > 0)));
-  // A year at today's rate needs no words of its own.
-  const own = set.filter(([, , same]) => !same).map(([id, words]) => `${id} uses ${words}`);
-  return `1 USD = ${say(rates, codes)} today.${own.length ? ` ${own.join("; ")}, as set in Currencies and rates.` : ""}${others ? ` ${own.length ? "Any other month" : "A month"} that has ended uses its own average.` : ""}`;
+/** "1 USD = ₹88.7 INR in 2025, as set in Currencies and rates." Only the years on the screen; a year that follows today's rate says "today". `open`: a month that is not over, which no average counts for yet. */
+export function ratesWords(rates, codes, years, now, open = false) {
+  const say = (from, list) => list.map((code) => rateSaid(code, rateFor(from, code))).join(", ");
+  const own = [], today = new Set();
+  let averaged = false;
+  for (const year of [...new Set(years.map(Number))].sort((a, b) => b - a)) {
+    const from = rates.years?.[year] ?? {}, set = codes.filter((code) => from[code] > 0);
+    const follows = year === now && say(from, set) === say(rates, set);
+    if (set.length && !follows) own.push(`1 USD = ${say(from, set)} in ${year}, as set in Currencies and rates.`);
+    for (const code of codes) if (follows || !set.includes(code)) today.add(code);
+    if (!open && year <= now && set.length < codes.length) averaged = true;
+  }
+  const rest = codes.filter((code) => today.has(code));
+  return [...own, ...(rest.length ? [`1 USD = ${say(rates, rest)} today.`] : []), ...(averaged ? ["A month that has ended uses its own average."] : [])].join(" ");
 }
-/** With every country together, the rates behind the totals. */
-function ratesLine() {
-  const { countries, country, rates } = daily.sums;
+/** With every country together, the rates behind the totals on the screen: the chosen year's, or the chosen month's. */
+function ratesLine(view) {
+  const { countries, country, rates, today } = daily.sums;
   if (countries.length < 2 || country || typeof rates !== "object") return "";
   const codes = [...new Set(countries.map(currencyOf))].filter((x) => x !== "USD");
   if (!codes.length) return "";
-  return `<p class="d-rates">${e(ratesWords(rates, codes, daily.book.entries.map((x) => x.date.slice(0, 4))))}</p>`;
+  const { start, end } = dailyPeriod();
+  const whole = view.place === "overview" && view.part.overview === "year";
+  const years = whole ? [view.year] : [start.slice(0, 4), end.slice(0, 4)];
+  return `<p class="d-rates">${e(ratesWords(rates, codes, years, Number(today.slice(0, 4)), !whole && end >= today))}</p>`;
 }
 const big = (title, amount, detail) => `<div class="d-big"><p>${title}</p><strong>${amount}</strong><p>${detail}</p></div>`;
 
@@ -374,12 +380,12 @@ function budgetPlan(now) {
     <button type="button" class="d-panel d-new" ${act("section", "")}>${icon("plus")}New section</button>`;
 }
 function budgetLeft(now) {
-  const { sums, book } = daily;
+  const { sums } = daily;
   const dial = (line) => {
     const goal = isGiving(line.category);
     const over = !goal && line.spent > line.planned + 0.004;
     const used = line.planned > 0 ? Math.min(1, line.spent / line.planned) : line.spent > 0 ? 1 : 0;
-    return `<div class="d-dial ${over ? "is-over" : ""}" data-css="--tint:${e(colorOf(line.category))}"><span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${used * 100} 200" transform="rotate(-90 20 20)"/></svg>${icon(over ? "alert" : categoryOf(book, line.category)?.icon)}</span>
+    return `<div class="d-dial ${over ? "is-over" : ""}" data-css="--tint:${e(colorOf(line.category))}"><span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${used * 100} 200" transform="rotate(-90 20 20)"/></svg>${over ? badge("alert", "#E0664C") : categoryBadge(line.category)}</span>
       <strong>${nameOf(line.category)}</strong><small>${goal ? toGo(line) : left(line.left)}</small><small class="sr-only">${sums.text(line.spent)} of ${sums.text(line.planned)} ${goal ? "given" : "spent"}</small></div>`;
   };
   const head = (section) => {
@@ -558,10 +564,13 @@ const PAGES = {
     const words = plain(view.search.trim());
     const row = (x, color, end = "") => `<button type="button" class="d-row" ${act("category", x.id)}>${badge(x.icon, color, "is-small")}<span class="d-row-words">${e(x.name)}</span></button>${end}`;
     const hidden = book.categories.filter((x) => x.removed);
+    // Family once had categories of its own. One tap brings them here, and Family keeps its copy.
+    const old = words ? [] : oldCategoryList();
+    const offer = old.length ? `<section class="d-panel d-old-fixed"><div class="d-row is-tall">${badge("import", "#DDA033")}<span class="d-row-words"><strong>From Family</strong><small>${e(new Intl.ListFormat("en-GB", { type: "conjunction" }).format(old.map((x) => x.name)))}</small></span></div><button type="button" class="primary" ${act("old-categories")}>Add ${old.length === 1 ? "it" : `all ${old.length}`} to Daily</button><button type="button" class="d-link" ${act("old-categories-hide")} aria-label="Hide this: categories from Family, on this device">Hide this</button></section>` : "";
     return {
       title: "Categories", color: "#2B3A4A", action: ["category-new", "New category"],
       hero: `<div class="d-search">${icon("search")}<input type="search" ${act("search")} value="${e(view.search)}" placeholder="Search categories" aria-label="Search categories" autocomplete="off" /></div>`,
-      body: book.groups.map((group) => {
+      body: offer + book.groups.map((group) => {
         const list = book.categories.filter((x) => x.group === group.id && !x.removed && plain(x.name).includes(words));
         return words && !list.length ? "" : panel("", `<header class="d-between"><h3>${e(group.name)}</h3><button type="button" class="d-link" ${act("group", group.id)} aria-label="Edit group ${e(group.name)}">Edit</button></header><div class="d-rows">${list.map((x) => row(x, group.color)).join("")}</div>`);
       }).join("") + (hidden.length ? panel("Hidden", `<div class="d-rows">${hidden.map((x) => row(x, GREY)).join("")}</div>`) : "") + `<button type="button" class="d-panel d-new" ${act("group", "")}>${icon("plus")}New group</button>`,
@@ -685,6 +694,6 @@ export function dailyPage(view) {
       ${inside ? "" : whoseBar() + countrySwitch()}${parts}<div class="d-hero-body">${page.hero}</div></div>
     ${daily.stale ? `<button type="button" class="d-stale" ${act("again")}>${icon("alert")}Not up to date. Try again.</button>` : ""}
     ${daily.familyNote ? `<p class="d-family-note" role="status">${icon("alert")}<span>${e(daily.familyNote)}</span></p>` : ""}
-    <div class="d-body">${visitNote(inside)}${page.body}${["overview", "budget"].includes(view.place) && !inside ? ratesLine() : ""}</div>
+    <div class="d-body">${visitNote(inside)}${page.body}${["overview", "budget"].includes(view.place) && !inside ? ratesLine(view) : ""}</div>
     ${adds ? `<button type="button" class="d-add" data-css="--page:${e(page.color)}" ${act(book.wallets.length ? "add" : "wallet-new")} aria-label="${book.wallets.length ? "Add a transaction" : "Add a wallet"}">${icon("plus")}</button>` : ""}`;
 }

@@ -40,6 +40,12 @@ function showOnce(dialog, { title, text, lines, file }) {
   dialog.querySelector("[data-file]").addEventListener("click", () => void giveFile(`${title}\n\n${lines.join("\n")}\n`, file, "text/plain"));
 }
 
+/** The eight codes that stand in for the authenticator, over the page. */
+const CODES = { title: "Your backup codes", text: "Each one works once. They are shown only now, so keep them somewhere safe.", file: "Barakah backup codes.txt" };
+export function showBackupCodes(codes) {
+  showOnce(openDialog(CODES.title, ""), { ...CODES, lines: codes });
+}
+
 /** The "If you lose access" card in Settings. */
 export async function mountRecovery(root, { member, changed }) {
   const left = member.recoveryCodesLeft || 0;
@@ -64,7 +70,7 @@ export async function mountRecovery(root, { member, changed }) {
         const { recoveryCodes } = await cloudNewSignInCodes(proof);
         member.recoveryCodesLeft = recoveryCodes.length;
         changed?.();
-        showOnce(dialog, { title: "Your backup codes", text: "Each one works once. They are shown only now, so keep them somewhere safe.", lines: recoveryCodes, file: "Barakah backup codes.txt" });
+        showOnce(dialog, { ...CODES, lines: recoveryCodes });
       });
     }
     if (event.target.closest("[data-new-key]")) {

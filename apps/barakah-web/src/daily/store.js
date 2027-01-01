@@ -3,6 +3,7 @@ import { cloudDaily, cloudRates, cloudSaveDaily, cloudShareDaily } from "../clou
 import { learnColors } from "../pageColors.js";
 import { countriesOf, dailySums, freshBook, hasDueBills, postBills, upgradeDaily } from "./book.js";
 import { monthHolding, movePeriod, today } from "./day.js";
+import { addOldCategories, hideOldCategories, isOldCategoriesHidden, oldCategoriesRow } from "./oldCategories.js";
 import { hideOldFixed, isOldFixedHidden, oldFixed, oldFixedRow } from "./oldFixed.js";
 
 /*
@@ -81,6 +82,17 @@ async function getRates() {
 
 /** Family's old fixed costs this person can still make repeating: nothing once hidden here, or in somebody else's Daily. */
 export const oldFixedLines = () => oldFixedRow({ state: old(), book: daily.book, today: daily.sums.today, mayEdit: true, own: !daily.whose, hidden: isOldFixedHidden(daily.me) });
+/** The same for the categories Family once had of its own. */
+export const oldCategoryList = () => oldCategoriesRow({ state: old(), book: daily.book, mayEdit: true, own: !daily.whose, hidden: isOldCategoriesHidden(daily.me) });
+export async function bringOldCategories() {
+  const list = oldCategoryList();
+  await changeDaily((next) => addOldCategories(next, list));
+  return list.length;
+}
+export function hideOldCategoriesHere() {
+  hideOldCategories(daily.me);
+  changed();
+}
 export const oldFixedFirst = () => oldFixed(old(), daily.book, daily.sums.today).first;
 export function hideOldFixedHere() {
   hideOldFixed(daily.me);

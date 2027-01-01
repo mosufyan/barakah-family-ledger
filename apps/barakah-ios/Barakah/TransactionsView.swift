@@ -94,7 +94,7 @@ struct TransactionsView: View {
                 if let data {
                     VStack(spacing: 16) {
                         hero(data).hero(top)
-                        VStack(spacing: 16) { list(data) }.padding(.horizontal, 16).frame(maxWidth: 720)
+                        VStack(spacing: 16) { list(data); RateWords((try? store.core.rates(store.year, owner: false).words) ?? "") }.padding(.horizontal, 16).frame(maxWidth: 720)
                     }
                     .padding(.bottom, 24)
                     .onChange(of: data.kind + country) { category = "" }

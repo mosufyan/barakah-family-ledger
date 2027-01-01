@@ -342,9 +342,14 @@ struct Face: View {
         }
     }
 
+    /// Read once each: the button in the corner of every page draws again with each change on it. In memory only.
+    private static let read = NSCache<NSString, UIImage>()
     static func picture(_ text: String) -> UIImage? {
-        guard text.hasPrefix("data:image/"), let comma = text.firstIndex(of: ",") else { return nil }
-        return Data(base64Encoded: String(text[text.index(after: comma)...])).flatMap(UIImage.init)
+        if let known = read.object(forKey: text as NSString) { return known }
+        guard text.hasPrefix("data:image/"), let comma = text.firstIndex(of: ","),
+              let picture = Data(base64Encoded: String(text[text.index(after: comma)...])).flatMap(UIImage.init) else { return nil }
+        read.setObject(picture, forKey: text as NSString)
+        return picture
     }
 
     /// Small, square and without the camera's details such as where it was taken.

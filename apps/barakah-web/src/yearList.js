@@ -32,13 +32,15 @@ const BY_ID = {
   treasure: "star.fill", "debt-bills": "doc.text.fill", "debt-loans": "building.columns.fill", "debt-people": "arrow.uturn.backward",
   "cash-home": "banknote.fill", "stock-awards": "briefcase.fill",
 };
+/** Each fits the start of a word: "Pet care" is no car, and "Parents" no rent. */
 const WORDS = [
-  [/grocer|food|super/i, "cart.fill"], [/restaurant|dining|eat/i, "fork.knife"], [/fuel|gas|petrol/i, "fuelpump.fill"],
-  [/rent|house|home|mortgage/i, "house.fill"], [/travel|trip|flight|visa/i, "suitcase.fill"], [/health|medic|doctor|pharm/i, "cross.case.fill"],
-  [/insur/i, "umbrella.fill"], [/shop|amazon|cloth/i, "bag.fill"], [/car|auto|uber|taxi/i, "car.fill"], [/school|educat|tuition/i, "graduationcap.fill"],
-  [/gift/i, "gift.fill"], [/zakat|mosque/i, "moon.stars.fill"], [/sadaq|charit|donat/i, "heart.fill"], [/salary|pay|work/i, "briefcase.fill"],
-  [/subscri|netflix|stream/i, "play.rectangle.fill"], [/phone|mobile/i, "phone.fill"], [/electric|power|utilit/i, "bolt.fill"],
-  [/invest|stock|share|fund|crypto/i, "chart.line.uptrend.xyaxis"], [/coffee|cafe/i, "cup.and.saucer.fill"], [/baby|kid|child|family/i, "figure.and.child.holdinghands"],
+  [/\b(?:pets?\b|vet\b|vets\b)/i, "pawprint.fill"],
+  [/\b(?:grocer|food|super)/i, "cart.fill"], [/\b(?:restaurant|dining|eat)/i, "fork.knife"], [/\b(?:fuel|gas|petrol)/i, "fuelpump.fill"],
+  [/\b(?:rent|house|home|mortgage)/i, "house.fill"], [/\b(?:travel|trip|flight|visa)/i, "suitcase.fill"], [/\b(?:health|medic|doctor|pharm)/i, "cross.case.fill"],
+  [/\b(?:insur)/i, "umbrella.fill"], [/\b(?:shop|amazon|cloth)/i, "bag.fill"], [/\b(?:cars?\b|auto|uber|taxi)/i, "car.fill"], [/\b(?:school|tutor|educat|tuition)/i, "graduationcap.fill"],
+  [/\b(?:gift)/i, "gift.fill"], [/\b(?:zakat|mosque)/i, "moon.stars.fill"], [/\b(?:sadaq|charit|donat)/i, "heart.fill"], [/\b(?:salary|pay|work)/i, "briefcase.fill"],
+  [/\b(?:subscri|netflix|stream)/i, "play.rectangle.fill"], [/\b(?:phone|mobile)/i, "phone.fill"], [/\b(?:electric|power|utilit)/i, "bolt.fill"],
+  [/\b(?:invest|stock|share|fund|crypto)/i, "chart.line.uptrend.xyaxis"], [/\b(?:coffee|cafe)/i, "cup.and.saucer.fill"], [/\b(?:baby|kid|child|family)/i, "figure.and.child.holdinghands"],
 ];
 
 export const isSymbol = (name) => typeof name === "string" && ICONS.includes(name);

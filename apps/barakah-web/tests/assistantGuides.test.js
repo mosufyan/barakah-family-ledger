@@ -56,7 +56,7 @@ describe("the assistant knows the Guide", () => {
 
   it("says where to do it when it is only in the other app, and gives both when the app is not known", () => {
     expect(say("How do I use Siri?", "viewer", "web")).toContain("In the iPhone app:\n1. ");
-    expect(say("How do I make a category?", "editor", "web")).toContain("In the iPhone app:\n1. ");
+    expect(say("How do I make a category?", "editor", "web")).toContain("1. Open Daily tools");
     const both = say("How do I add a year?", "owner", "");
     expect(both).toContain("On the website:\n1. ");
     expect(both).toContain("In the iPhone app:\n1. ");

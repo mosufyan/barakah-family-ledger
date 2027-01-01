@@ -9,6 +9,9 @@ enum InvestCount {
         let year: Int, label: String
         /// Nothing until someone typed it: not zero.
         let amount: Double?
+        /// What it must have been, for a wallet that was new that year.
+        let suggest: Double?
+        let suggestText: String?
         var id: Int { year }
     }
     struct Wallet: Decodable, Equatable, Identifiable {
@@ -20,6 +23,9 @@ enum InvestCount {
         let `private`: Bool?
         let amount: Double
         let text: String
+        /// What the figure is: "Invested", or "Moved in, cash included" while the cash is not known.
+        let label: String?
+        let unsure: Bool?
         let cash: [Cash]?
         let notes: [String]?
     }

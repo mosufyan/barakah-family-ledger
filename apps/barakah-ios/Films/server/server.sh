@@ -6,7 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); P=$FILM_PORT
 node "$here/fakes.mjs" & fakes=$!
 trap 'kill $fakes 2>/dev/null' EXIT
-cd "$here/../../../barakah-web"
+# FILM_WEB: another copy of the website, since Vite allows one server per folder (light and dark at once).
+cd "${FILM_WEB:-$here/../../../barakah-web}"
 # No real service is reached: each of these is set to nothing.
 for name in XAI_API_KEY ANTHROPIC_API_KEY TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY SENTRY_DSN SLACK_ALERT_WEBHOOK_URL CURSOR_APP_ID; do export "$name="; done
 env DATABASE_URL= RESEND_API_KEY= GMAIL_USER= GMAIL_APP_PASSWORD= SMTP_HOST=127.0.0.1 SMTP_PORT=$((P + 3)) SMTP_USER=barakah@example.test SMTP_PASS=local-stand-in-only \

@@ -41,6 +41,9 @@ export function choicesOf(state, book, edits = true) {
 const investing = (book, sums, country) => book.wallets.filter((w) => countryOf(w) === country && sums.investKind(w)).map((w) => ({ w, kind: knownKind(sums.investKind(w)) }));
 const knownKind = (kind) => (INVESTING.has(kind) ? kind : "other");
 
+/** Whether a wallet held nothing as a year began: it had no starting balance and nothing happened in it before. Its cash was 0 then, which nobody has to type. */
+const newIn = (book, w, year) => !w.opening && !w.start && !book.entries.some((e) => (e.wallet === w.id || e.to === w.id) && e.date < `${year}-01-01`);
+
 /** What this person picks by hand, and what they said is not, for the others' lists to follow. */
 function recordOf(state, book, sums, choices, country, year, edits) {
   const mine = investing(book, sums, country);
@@ -241,6 +244,8 @@ export function withChoices(given, sums, { country, year, change }, thisYear, ed
   if (!list(change.groups) || !list(change.wallets) || !list(change.cash) || Object.keys(other).length) return { problem: UNCLEAR };
   const mine = new Map(investing(book, sums, country).map((x) => [x.w.id, x]));
   const where = { country, year, thisYear };
+  /** Leaving out waiting cash needs what was there as the year began. For a wallet that was new, that is known. */
+  const begins = ({ w }) => { if (!w.yearCash?.some((x) => x.year === year) && newIn(book, w, year)) w.yearCash = [...(w.yearCash ?? []), { year, cash: 0 }].sort((a, b) => a.year - b.year); };
   for (const { kind, count, show } of groups) {
     if (!INVESTING.has(kind) || (count === undefined && show === undefined) || (count !== undefined && !isCount(count)) || (show !== undefined && !Object.hasOwn(SHOWS, String(show)))) return { problem: UNCLEAR };
     if (count === "pick" && !edits) return { problem: "Only the household owner or an Editor can pick transactions for Family." };
@@ -248,11 +253,13 @@ export function withChoices(given, sums, { country, year, change }, thisYear, ed
     choose(book, { ...where, kind }, { ...(count ? { count } : {}), ...(show ? { show } : {}) });
     // The whole group now, so its wallets go along.
     if (count) for (const { w, kind: its } of mine.values()) if (its === kind && (book.settings.invest ?? []).some((x) => x.wallet === w.id)) choose(book, { ...where, wallet: w.id }, { count: undefined });
+    if (count === "invested") for (const one of mine.values()) if (one.kind === kind) begins(one);
   }
   for (const { id, count } of wallets) {
     if (!mine.has(id) || (count !== null && !isCount(count))) return { problem: UNCLEAR };
     if (count === "pick" && !edits) return { problem: "Only the household owner or an Editor can pick transactions for Family." };
     choose(book, { ...where, wallet: id }, { count: count ?? undefined });
+    if (count === "invested") begins(mine.get(id));
   }
   for (const { id, year: on, amount } of cash) {
     if (!mine.has(id) || !Number.isInteger(on) || on < 1990 || on > thisYear || (amount !== null && !isAmount(amount))) return { problem: UNCLEAR };
@@ -309,7 +316,9 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
     const chosen = choices.group(country, year, kind);
     const count = chosen.count ?? choices.usual(country);
     const show = year === thisYear && count !== "none" && chosen.show === "worth" && !off ? "worth" : "invested";
-    const invested = { label: SHOWS.invested, amount: investedOf(state, book, sums, member, country, String(year), kind) };
+    // Until the cash is known, the figure is all that was moved in, so it is not called invested.
+    const unsure = mine.some((w) => moves.unknown.has(w.id));
+    const invested = { label: unsure ? "Still includes cash" : SHOWS.invested, amount: investedOf(state, book, sums, member, country, String(year), kind) };
     const now = year === thisYear ? worthOf(book, sums, choices, country, year, kind, show === "worth" ? hidden : new Set()) : null;
     const worth = now && { label: SHOWS.worth, amount: now.worth };
     const said = (x) => x && { ...x, text: money(x.amount) };
@@ -319,15 +328,23 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
       const cash = [];
       if (its === "invested") {
         const on = (y) => ({ year: y, label: `Cash in it on 1 Jan ${y}`, amount: w.yearCash?.find((x) => x.year === y)?.cash ?? null });
-        cash.push(on(year), ...(year < thisYear ? [on(year + 1)] : []));
-        if (moves.unknown.has(w.id)) notes.push(year === thisYear && w.cash === undefined ? "Say how much cash is in this wallet. Until then, everything moved in counts."
-          : "Type the cash it held. Until then, everything moved in counts.");
+        const was = on(year);
+        if (was.amount === null && newIn(book, w, year)) Object.assign(was, { suggest: 0, suggestText: `Use ${money(0, w.currency)}` });
+        cash.push(was, ...(year < thisYear ? [on(year + 1)] : []));
+        if (moves.unknown.has(w.id)) {
+          const missing = cash.filter((x) => x.amount === null);
+          notes.push(year === thisYear && w.cash === undefined ? `This still counts everything moved in. Say how much cash is in this wallet to leave it out.`
+            : was.suggest === 0 && missing.length === 1 ? `This still counts everything moved in. The wallet was new in ${year}, so it held no cash on 1 Jan: use ${money(0, w.currency)}.`
+              : `This still counts everything moved in. Type the cash it held on ${missing.map((x) => `1 Jan ${x.year}`).join(" and ")} to leave it out.`);
+        }
       }
       const amount = coins(home, Math.max(0, moves.wallets.get(w.id) ?? 0));
-      return { id: w.id, name: w.name, currency: w.currency, count: its, countText: COUNTS[its], own: Boolean(choices.own(country, year, w.id)), private: hidden.has(w.id), amount, text: money(amount), ...(cash.length ? { cash } : {}), notes };
+      return { id: w.id, name: w.name, currency: w.currency, count: its, countText: COUNTS[its], own: Boolean(choices.own(country, year, w.id)), private: hidden.has(w.id), amount, text: money(amount), unsure: moves.unknown.has(w.id), label: moves.unknown.has(w.id) ? "Moved in, cash included" : its === "invested" ? "Invested" : "", ...(cash.length ? { cash } : {}), notes };
     });
     const notes = [];
-    if ((raw.get(kind) ?? 0) < -0.004) notes.push(`More came out than went in during ${year}, so this counts as ${money(0)}.`);
+    if ((raw.get(kind) ?? 0) < -0.004) notes.push(mine.some((w) => countOf(w) === "invested" && !moves.unknown.has(w.id))
+      ? `More is waiting as cash, or was taken out, than you moved in during ${year}. Nothing new was invested, so this counts as ${money(0)}.`
+      : `More came out than went in during ${year}, so this counts as ${money(0)}.`);
     if (show === "worth") {
       const left = mine.filter((w) => hidden.has(w.id)).length;
       if (left) notes.push(`${left === 1 ? "1 private wallet is" : `${left} private wallets are`} left out of today’s worth.`);

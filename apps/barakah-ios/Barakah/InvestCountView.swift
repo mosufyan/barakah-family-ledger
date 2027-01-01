@@ -206,7 +206,7 @@ private struct InvestCountSheet: View {
                             Section {
                                 one(wallet, group)
                                 ForEach(wallet.cash ?? []) { CashField(model: model, wallet: wallet.id, currency: wallet.currency.flatMap(Money.init(rawValue:)) ?? Land.of(list.country).money, cash: $0) }
-                                notes(wallet.notes)
+                                if wallet.unsure == true { ForEach(wallet.notes ?? [], id: \.self) { Label($0, systemImage: "exclamationmark.circle.fill").font(.footnote).labelStyle(HintStyle()) } } else { notes(wallet.notes) }
                             } header: { if wallet.id == group.wallets.first?.id { SoftTitle(words: "One wallet can be different") } }
                         }
                     }
@@ -252,6 +252,7 @@ private struct InvestCountSheet: View {
     private func one(_ wallet: InvestCount.Wallet, _ group: InvestCount.Group) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Line(alignment: .firstTextBaseline) { Text(wallet.name).fontWeight(.medium); Gap(); Text(wallet.text).monospacedDigit().amount() }.accessibilityElement(children: .combine)
+            if let label = wallet.label, !label.isEmpty { Text(label).font(.footnote).foregroundStyle(Color.soft) }
             Picker("How \(wallet.name) counts", selection: Binding(get: { wallet.own ? wallet.count : "" }, set: { new in
                 if new != (wallet.own ? wallet.count : "") { model.choose(.wallet(id: wallet.id, new.isEmpty ? nil : new)) }
             })) {
@@ -261,6 +262,13 @@ private struct InvestCountSheet: View {
             .pickerStyle(.menu).labelsHidden().tint(Color.brand).padding(.leading, -12)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Something still to do, in amber beside its words.
+private struct HintStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) { configuration.icon.foregroundStyle(Color(red: 0.87, green: 0.63, blue: 0.2)).accessibilityHidden(true); configuration.title }
     }
 }
 
@@ -284,6 +292,10 @@ private struct CashField: View {
         let amount = Typed.value(typed, currency)
         VStack(alignment: .leading, spacing: 8) {
             Line { Text(cash.label); Gap(); AmountField(label: cash.label, currency: currency, typed: $typed, empty: "Amount", focused: $focused) }
+            if let suggest = cash.suggest, let words = cash.suggestText, typed.isEmpty, cash.amount == nil {
+                Button(words) { focused = false; model.choose(.cash(id: wallet, year: cash.year, suggest)) }
+                    .buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
+            }
             if typed != was {
                 Button("Save") { focused = false; model.choose(.cash(id: wallet, year: cash.year, typed.isEmpty ? nil : amount)) }
                     .buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand).disabled(!typed.isEmpty && (amount ?? -1) < 0)

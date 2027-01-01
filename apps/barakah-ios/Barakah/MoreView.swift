@@ -12,7 +12,7 @@ enum Page: String, Hashable {
         switch self {
         case .tools: return ("Daily tools", "wrench.and.screwdriver.fill", "#E0664C")
         case .activity: return ("Activity", "clock.arrow.circlepath", "#3D7A9A")
-        case .years: return ("Years and categories", "calendar", "#DDA033")
+        case .years: return ("Years and countries", "calendar", "#DDA033")
         case .rates: return ("Currencies and rates", "arrow.left.arrow.right", "#5F9A46")
         case .exports: return ("Reports and backup", "square.and.arrow.up", "#E0664C")
         case .shares: return ("Shared files", "lock.doc.fill", "#8C6BB8")

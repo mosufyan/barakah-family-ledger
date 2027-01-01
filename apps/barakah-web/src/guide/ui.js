@@ -52,14 +52,19 @@ export function browserHtml(place) {
 export const screenOf = (app, place) => `/screens/${app}/${String(place).replaceAll("/", "-")}.jpg`;
 /** The iPhone app's real screen, in a frame with the proportions of an iPhone 18 Pro. */
 export const phoneShot = (place, name = "") => `<div class="r-phone"><img src="${screenOf("ios", place)}" alt="${e(name ? `${name} in the iPhone app` : "The iPhone app")}" width="402" height="874" loading="lazy" decoding="async" /></div>`;
+const pageLook = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 /** The website's real page, in a browser window as tall as the iPhone beside it. */
-export const browserShot = (place, name = "") => `<div class="r-browser"><div class="g-chrome" aria-hidden="true"><i></i><i></i><i></i><span>barakah.mohammedsufyan.com</span></div><img src="${screenOf("web", place)}" alt="${e(name ? `${name} on the website` : "The website")}" width="1180" height="874" loading="lazy" decoding="async" /></div>`;
+export const browserShot = (place, name = "", look = "light") => `<div class="r-browser"><div class="g-chrome" aria-hidden="true"><i></i><i></i><i></i><span>barakah.mohammedsufyan.com</span></div><img src="${screenOf("web", look === "dark" ? `${place}-dark` : place)}" alt="${e(name ? `${name} on the website` : "The website")}" width="1180" height="874" loading="lazy" decoding="async" /></div>`;
 
 /** Where a real clip of one app is kept, and the picture shown before it plays. */
 export const clipOf = (app, clip) => `/clips/${app}/${clip}`;
 const clipHtml = (app, clip, label, width, height) => `<video src="${clipOf(app, clip)}.mp4" poster="${clipOf(app, clip)}.jpg" width="${width}" height="${height}" muted loop playsinline preload="none" data-clip aria-label="${e(label)}"></video>`;
 /** A real clip of the iPhone app, in the same frame as its picture. */
 export const phoneClip = (clip, name = "") => `<div class="r-phone">${clipHtml("ios", clip, name ? `${name} in the iPhone app, a short clip` : "The iPhone app, a short clip", 402, 874)}</div>`;
+const SIGN = { Play: "M8 5v14l11-7z", Pause: "M8 5v14M16 5v14" };
+const playButton = (does) => `<button type="button" class="g-play" data-g="play"><svg class="d-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${SIGN[does]}"/></svg><span>${does}</span></button>`;
+/** Which step a clip is showing. `starts` holds where each step after the first begins, as a part of the whole. */
+export const stepAt = (starts, part) => starts.filter((x) => x <= part + 0.002).length;
 /** Long enough to read, and a whole demo lasts ten to twenty seconds. */
 export const stepTime = (steps) => Math.max(4000, Math.ceil(10_000 / steps));
 
@@ -75,24 +80,72 @@ export function openGuide(id, { role, homes, go }) {
     <header>${badge(guide.icon, guide.color)}<h2 tabindex="-1">${e(guide.title)}</h2>
       <button type="button" class="g-round" data-g="close" aria-label="Close">${icon("close")}</button></header>
     <p class="g-about">${e(guide.about)}</p>
-    <div class="g-demo">${browserShot(guide.open, guide.title)}</div>
+    <div class="g-demo">${browserShot(guide.open, guide.title, pageLook())}<div class="g-bar" hidden>${playButton("Play")}<div class="g-track" aria-hidden="true"></div></div></div>
     <div class="g-words"><ol class="g-steps">${guide.steps.map((s, i) => `<li><button type="button" data-g="step" data-step="${i}"><b aria-hidden="true">${i + 1}</b><span>${e(s.words)}</span></button></li>`).join("")}</ol>
       <h3>Why it helps</h3><ul class="g-good">${guide.good.map((x) => `<li>${icon("check")}<span>${e(x)}</span></li>`).join("")}</ul></div>
     <footer><button type="button" class="primary" data-g="try">Try it</button></footer></div>`, "daily-sheet is-wide g-window");
   applyDataCss(dialog);
-  // The steps are read in the reader's own time: choosing one marks where they are.
-  let at = 0;
+  // Without a clip, the steps are read in the reader's own time: choosing one marks where they are.
+  let at = 0, clip = null;
   const show = () => dialog.querySelectorAll("[data-step]").forEach((b, i) => (i === at ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) return dialog.close();
     const button = event.target.closest("[data-g]");
     const does = button?.dataset.g;
     if (does === "close") dialog.close();
-    if (does === "step") { at = Number(button.dataset.step); show(); }
+    if (does === "step") { at = Number(button.dataset.step); show(); clip?.to(at); }
+    if (does === "play") clip?.press();
     if (does === "try") { dialog.close(); go(guide.open); }
   });
   dialog.querySelector("h2").focus();
   show();
+  // The list of clips, and the clip, are asked for only now that a guide is open.
+  void import("./web-clips.json").then(({ default: clips }) => {
+    const name = pageLook() === "dark" ? `${id}-dark` : id;
+    if (!clips[name] || !dialog.isConnected || !dialog.open) return;
+    clip = playClip(dialog, name, guide.title, clips[name], (step) => { if (step !== at) { at = step; show(); } });
+  }, () => { /* The still picture stays. */ });
+}
+
+/** Lays the website's own clip of a guide (scripts/web-films.mjs) over its still picture. It starts by itself, unless the person asked for less motion. */
+function playClip(dialog, name, title, starts, tell) {
+  const still = dialog.querySelector(".r-browser img"), bar = dialog.querySelector(".g-bar"), track = bar.querySelector(".g-track");
+  still.insertAdjacentHTML("afterend", `<video class="g-clip" width="1440" height="1066" muted loop playsinline preload="none" disablepictureinpicture aria-label="${e(`${title} on the website, a short clip without sound`)}"></video>`);
+  const video = dialog.querySelector(".g-clip");
+  video.muted = true;
+  const edges = [0, ...starts, 1];
+  track.innerHTML = starts.concat(1).map((end, i) => `<i data-css="--w:${Math.max(0.02, end - edges[i])}"><b></b></i>`).join("");
+  applyDataCss(track);
+  const parts = [...track.querySelectorAll("b")];
+  const where = () => {
+    const part = video.duration ? video.currentTime / video.duration : 0;
+    parts.forEach((b, i) => b.style.setProperty("--done", Math.min(1, Math.max(0, (part - edges[i]) / (edges[i + 1] - edges[i])))));
+    tell(stepAt(starts, part));
+  };
+  const label = () => {
+    const does = video.paused ? "Play" : "Pause";
+    bar.querySelector(".g-play span").textContent = does;
+    bar.querySelector(".g-play path").setAttribute("d", SIGN[does]);
+  };
+  const load = () => { if (!video.getAttribute("src")) { video.src = `${clipOf("web", name)}.mp4`; video.preload = "auto"; } };
+  const play = () => { load(); video.play().catch(() => { /* The browser wants a click first: the button is there. */ }); };
+  video.addEventListener("loadeddata", () => video.classList.add("is-in"));
+  for (const kind of ["play", "pause"]) video.addEventListener(kind, label);
+  for (const kind of ["timeupdate", "seeked"]) video.addEventListener(kind, where);
+  // A clip that cannot be played leaves the picture and the steps as they were.
+  video.addEventListener("error", () => { if (!video.getAttribute("src")) return; video.remove(); bar.hidden = true; tell(0); });
+  dialog.addEventListener("close", () => { video.pause(); video.removeAttribute("src"); video.load(); });
+  bar.hidden = false;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
+  return {
+    press: () => (video.paused ? play() : video.pause()),
+    /** Goes to where a step begins. A paused clip stays paused there. */
+    to: (step) => {
+      load();
+      const jump = () => { video.currentTime = Math.min(video.duration - 0.05, (step ? starts[step - 1] : 0) * video.duration + 0.02); };
+      if (video.readyState) jump(); else video.addEventListener("loadedmetadata", jump, { once: true });
+    },
+  };
 }
 
 let typed = "";

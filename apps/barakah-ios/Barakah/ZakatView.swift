@@ -57,6 +57,7 @@ struct ZakatView: View {
                             owing(data)
                             rules(data)
                             if !data.years.isEmpty { years(data) }
+                            RateWords(data.rateNote ?? "")
                         }
                         .padding(.horizontal, 16).frame(maxWidth: 720)
                     }
@@ -744,11 +745,20 @@ private struct AssetPicker: View {
     let groups: [LedgerCore.Zakat.Kind]
     let pick: (LedgerCore.Asset) -> Void
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: LedgerStore
+    @StateObject private var run = Runner()
     @State private var search = ""
+    @State private var naming = false
+    @State private var name = ""
+    @State private var removing: LedgerCore.Category?
+
+    /// The categories the household made for Zakat.
+    private var own: [LedgerCore.Category] { (store.revision > 0 ? try? store.core.customCategories() : nil)?.first { $0.type == "zakat" }?.rows ?? [] }
 
     private func here(_ group: String?) -> [LedgerCore.Asset] {
-        assets.filter { asset in
-            (group.map { $0 == asset.group } ?? !groups.contains { $0.id == asset.group })
+        let mine = Set(own.map(\.id))
+        return assets.filter { asset in
+            (mine.contains(asset.category) ? nil : groups.first { $0.id == asset.group }?.id) == group
                 && (search.isEmpty || asset.label.localizedCaseInsensitiveContains(search) || asset.rule.localizedCaseInsensitiveContains(search))
         }
     }
@@ -758,11 +768,25 @@ private struct AssetPicker: View {
             List {
                 ForEach(groups) { group in section(group.label, here(group.id)) }
                 section("Your own", here(nil))
+                if search.isEmpty {
+                    Section { Button("Add a category", systemImage: "plus") { name = ""; naming = true } } footer: { Quiet { Text("For something the list does not have. Swipe one of your own to remove it.") } }
+                        .listRowBackground(Color.card)
+                }
             }
             .scrollContentBackground(.hidden)
             .overlay { if !search.isEmpty, assets.allSatisfy({ !$0.label.localizedCaseInsensitiveContains(search) && !$0.rule.localizedCaseInsensitiveContains(search) }) { ContentUnavailableView.search(text: search) } }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Gold, 401(k), loans")
             .page("Add to zakat")
+            .reports(run)
+            .alert("New category", isPresented: $naming) {
+                TextField("Name", text: $name)
+                Button("Add") { let name = name; run { try await store.save(.ledger("category_add", ["type": "zakat", "label": name])); return "\(name) added" } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("For Zakat.") }
+            .alert("Remove \(removing?.label ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { category in
+                Button("Remove", role: .destructive) { run { try await store.save(.ledger("category_remove", ["type": "zakat", "id": category.id])); return "Category removed" } }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("Anything already saved under it stays.") }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
@@ -781,6 +805,9 @@ private struct AssetPicker: View {
                             }
                         }
                         .padding(.vertical, 2)
+                    }
+                    .swipeActions(allowsFullSwipe: false) {
+                        if let category = own.first(where: { $0.id == asset.category }) { Button("Remove") { removing = category }.tint(.red) }
                     }
                 }
             }

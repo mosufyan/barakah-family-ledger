@@ -10,6 +10,7 @@ import CryptoKit
 import Foundation
 
 struct Problem: LocalizedError { let words: String; init(_ words: String) { self.words = words }; var errorDescription: String? { words } }
+typealias DailyProblem = Problem
 
 /// One household on a server that turns away a save made on an old version.
 @MainActor enum Server {
@@ -202,7 +203,7 @@ S
 }
 S
 } > "$work/Saves.swift"
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Barakah/InvestCount.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/Daily/OldFixed.swift
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Barakah/InvestCount.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/Daily/OldFixed.swift Barakah/Daily/OldCategories.swift
 "$work/saves"
 
 # Daily, the whole of its own code: turning sharing on after another device added something.
@@ -372,5 +373,5 @@ S
 { echo "import Foundation"; sed -n '/^struct GoodToKnow: Decodable/,/^}/p' Barakah/RoleViews.swift | sed '/@MainActor static/d'; } >"$work/GoodToKnow.swift"
 # A command has no notifications to plan.
 sed 's/^        reminding.async {/        if false {/' Barakah/Daily/DailyStore.swift >"$work/DailyStore.swift"
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/Shapes.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift "$work/SafeJSON.swift" "$work/DailyStore.swift" Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/PageColours.swift Barakah/InvestCount.swift Barakah/Daily/OldFixed.swift
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/Shapes.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift "$work/SafeJSON.swift" "$work/DailyStore.swift" Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/PageColours.swift Barakah/InvestCount.swift Barakah/Daily/OldFixed.swift Barakah/Daily/OldCategories.swift
 "$work/daily"

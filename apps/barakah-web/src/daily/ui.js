@@ -6,7 +6,7 @@ import { exportForm } from "./exports.js";
 import { budgetForm, givingGoalForm, categoryForm, countriesForm, drawColors, entryForm, oldFixedForm, pickColorPage, resetColors, shareForm, groupForm, importForm, saveColor, saveSetting, sectionForm, sendForm, settingsBody, sheet, valueForm, walletForm } from "./forms.js";
 import { openWallets, showIn, stopSending, walletOf } from "./book.js";
 import { partsOf, today } from "./day.js";
-import { changeDaily, chooseCountry, closeDaily, configureDaily, daily, hideOldFixedHere, refreshDaily, visitDaily } from "./store.js";
+import { bringOldCategories, changeDaily, chooseCountry, closeDaily, configureDaily, daily, hideOldCategoriesHere, hideOldFixedHere, refreshDaily, visitDaily } from "./store.js";
 export { refreshDaily };
 import { act, comingRow, dailyPage, dayWords, entryList, nothing, panel } from "./views.js";
 
@@ -155,6 +155,20 @@ const does = {
   "old-fixed": () => oldFixedForm(options),
   "old-fixed-hide"() {
     hideOldFixedHere();
+    options.toast("Hidden on this device");
+    host.querySelector(".d-back")?.focus({ preventScroll: true });
+  },
+  async "old-categories"() {
+    try {
+      const count = await bringOldCategories();
+      options.toast(`${count} ${count === 1 ? "category" : "categories"} added to Daily`);
+    } catch (error) {
+      options.toast(error.message);
+    }
+    host.querySelector(".d-back")?.focus({ preventScroll: true });
+  },
+  "old-categories-hide"() {
+    hideOldCategoriesHere();
     options.toast("Hidden on this device");
     host.querySelector(".d-back")?.focus({ preventScroll: true });
   },

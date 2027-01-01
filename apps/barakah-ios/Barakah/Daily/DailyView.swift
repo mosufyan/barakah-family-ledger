@@ -83,6 +83,8 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
     @Binding var choice: Choice
     /// One of the bar's own pages, not one under More.
     var main = true
+    /// The rates behind this page's totals. Nothing where there are none.
+    var rates: RatesNote.Shows? = .month
     @ViewBuilder let hero: Hero
     @ViewBuilder let content: Content
 
@@ -113,7 +115,7 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
                             .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                             .background(Color.orange.opacity(0.14), in: .rect(cornerRadius: 14)).padding(.horizontal, 16)
                     }
-                    VStack(spacing: 16) { VisitNote(); content; RatesNote() }.padding(.horizontal, 16).frame(maxWidth: 720)
+                    VStack(spacing: 16) { VisitNote(); content; if let rates { RatesNote(shows: rates) } }.padding(.horizontal, 16).frame(maxWidth: 720)
                 }
                 .padding(.bottom, 16)
             }

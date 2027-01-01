@@ -22,6 +22,8 @@ xcrun simctl shutdown "$udid" 2>/dev/null || true; xcrun simctl boot "$udid"; xc
 xcrun simctl ui "$udid" appearance "$mode"
 xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+# A simulator that has once seen the Mac's keyboard hides its own, and the keys a film taps are then off the screen.
+for key in AutomaticMinimizationEnabled HardwareKeyboardLastSeen; do xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences $key -bool false; done
 # The simulator can forget that Face ID is set up, and the app then asks for a passcode: so it is told again before every film.
 enrol() { xcrun simctl spawn "$udid" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 -p com.apple.BiometricKit.enrollmentChanged; }
 enrol

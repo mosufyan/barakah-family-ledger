@@ -12,7 +12,7 @@ struct DashboardView: View {
     private var home: String { store.homes.homes.count > 1 && store.homes.homes.contains { $0.id == chosen } ? chosen : "" }
 
     /// Kept between redraws: a tab change or an open sheet redraws this page, and each fresh read runs the ledger engine.
-    private final class Memo { var key = "", rates = ""; var value: LedgerCore.Dashboard? }
+    private final class Memo { var key = "", rates = "", words = ""; var value: LedgerCore.Dashboard? }
     @State private var memo = Memo()
 
     private var data: LedgerCore.Dashboard? {
@@ -20,7 +20,8 @@ struct DashboardView: View {
         let money = store.homes.currency(currency), key = "\(store.year)|\(money)|\(store.revision)"
         if memo.key == key { return memo.value }
         (memo.key, memo.value) = (key, try? store.core.dashboard(store.year, currency: money))
-        memo.rates = (try? store.core.rates(store.year, owner: false).line) ?? ""
+        let rates = try? store.core.rates(store.year, owner: false)
+        (memo.rates, memo.words) = (rates?.line ?? "", rates?.words ?? "")
         return memo.value
     }
 
@@ -93,6 +94,7 @@ struct DashboardView: View {
                                     HomeClocks(places: store.homes.homes.map(\.place))
                                 }
                                 .font(.footnote).foregroundStyle(Color.soft)
+                                RateWords(memo.words)
                             }
                             .padding(.horizontal, 16).frame(maxWidth: 720)
                         }

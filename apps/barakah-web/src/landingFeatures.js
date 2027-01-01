@@ -16,14 +16,14 @@ import { changesOn } from "./assistant/changes.js";
 export const PARTS = [
   { id: "track", icon: "basket.fill", name: "Track", line: "Every day's money, in seconds.", features: [
     ["Add a transaction", "daily-add"], ["Bills that add themselves", "daily-repeat"], ["Your month at a glance", "daily-overview"],
-    ["What is left to spend", "daily-budget"], ["Every account", "daily-wallets"], ["Receipts", "receipts"], ["Bring in a file", "daily-import"], ["Take a copy", "daily-export"],
+    ["What is left to spend", "daily-budget"], ["Every account", "daily-wallets"], ["What investments gained", "daily-invest"], ["Receipts", "receipts"], ["Bring in a file", "daily-import"], ["Take a copy", "daily-export"],
   ] },
   { id: "family", icon: "house.fill", name: "Family", line: "Every home and country, added up for you.", features: [
-    ["The year at a glance", "dashboard"], ["Find any transaction", "find-entry"],
+    ["The year at a glance", "dashboard"], ["Find any transaction", "find-entry"], ["Investments", "year-invest"], ["Exchange rates", "exchange-rate"],
     ["Reports", "reports"], ["A new year", "years"],
   ] },
   { id: "give", icon: "moon.stars.fill", name: "Give", line: "Zakat and giving, worked out with you.", features: [
-    ["Your zakat", "zakat"], ["What you own", "zakat-assets"], ["Gold and silver prices", "gold"], ["Your scholar's rules", "zakat-rules"], ["Giving goals", "giving-goal"],
+    ["Your zakat", "zakat"], ["What you own", "zakat-assets"], ["Gold and silver prices", "gold"], ["Your scholar's rules", "zakat-rules"], ["Freeze a finished year", "zakat-freeze"], ["Giving goals", "giving-goal"],
   ] },
   { id: "ask", icon: "hands.sparkles.fill", name: "Ask", line: "Ask in your own words, or just say it.", features: [
     ["Ask a question", "ask"], ...(changesOn() ? [["About your Daily", "assistant-daily"], ["Make a change", "assistant-ledger"]] : []), ["Talk aloud", "talk"],

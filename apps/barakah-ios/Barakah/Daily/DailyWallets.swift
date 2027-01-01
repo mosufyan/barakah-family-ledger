@@ -13,7 +13,7 @@ struct DailyWallets: View {
     var body: some View {
         NavigationStack {
             let sums = daily.sums, open = sums.book.wallets.filter { !$0.archived }, everywhere = daily.book.wallets.filter { !$0.archived }
-            DailyPage(title: "Wallets", color: daily.book.settings.top(.wallets), choices: [(0, "")], choice: $choice) {
+            DailyPage(title: "Wallets", color: daily.book.settings.top(.wallets), choices: [(0, "")], choice: $choice, rates: nil) {
                 VStack(spacing: 0) {
                     TabView(selection: $card) {
                         if everything {
