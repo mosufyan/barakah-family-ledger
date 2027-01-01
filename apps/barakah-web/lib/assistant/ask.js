@@ -349,10 +349,11 @@ function multiYearAnswer(text, yearIds, { ledger, availableYears }) {
   ].filter((l) => l != null).join("\n") + note;
 }
 
-function groundedAnswerFromMessage(message, { ledger, members, yearId, canWrite = true, today } = {}) {
+/** `oneYear` says the years were looked at already: "gone up" always means two, so asking again would never end. */
+function groundedAnswerFromMessage(message, { ledger, members, yearId, canWrite = true, today, oneYear = "" } = {}) {
   const text = String(message || "").toLowerCase();
   const availableYears = listLedgerYearIds(ledger);
-  const namedYears = yearsAsked(message, ledger, today);
+  const namedYears = oneYear ? [oneYear] : yearsAsked(message, ledger, today);
   const asksWhichYear = /\b(?:which|what) year\b/.test(text) && ASKS_EXTREME.test(text);
   const yearIds = asksWhichYear && namedYears.length < 2 ? availableYears : namedYears;
   const isSocial = isSocialChitchat(message);
@@ -385,7 +386,7 @@ function groundedAnswerFromMessage(message, { ledger, members, yearId, canWrite 
   if (extraNote) {
     const single = groundedAnswerFromMessage(
       String(message).replace(/\b20\d{2}\b/g, " ").concat(` ${askedYear}`),
-      { ledger, members, yearId: askedYear, canWrite, today }
+      { ledger, members, yearId: askedYear, canWrite, today, oneYear: askedYear }
     );
     return `${single}${extraNote}`;
   }
