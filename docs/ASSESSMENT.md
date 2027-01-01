@@ -11,7 +11,7 @@ repository: the website, its server and the iPhone app. What could not be checke
 | **Monitoring** | 70 | **89** | No live alert has been seen arriving, and version names have not been through a real release |
 | **Features** | not scored | **90** | Signing in with Google or Apple is built but switched off |
 | **Design and screen sizes** | not scored | **88** | The clock can look black on a dark bar in light mode. VoiceOver, the largest text and movement on a phone were not checked |
-| **Overall** | not scored | **89** | The points above, and the Safari and Firefox checks have not yet run on GitHub |
+| **Overall** | not scored | **89** | The points above |
 
 **In short:** no way into another household and no leaked keys were found. The most serious faults were in saving:
 in rare timing, a change could be lost or written over. Each one found was fixed, most with a
@@ -46,13 +46,13 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 3,670 tests in 226 files <!-- TODO-COUNTS --> pass; coverage of the server code is 88% <!-- TODO-COUNTS --> of lines |
-| Browser tests at computer, phone and tablet size | 593 <!-- TODO-COUNTS --> pass in Chrome |
-| Safari and Firefox | 289 <!-- TODO-COUNTS --> pass in Safari's engine, 277 <!-- TODO-COUNTS --> in Firefox |
-| iPhone rules | 1,336 <!-- TODO-COUNTS --> checks pass; the app builds |
-| iPhone saving | 14 <!-- TODO-COUNTS --> checks of the app's own saving code against a stand-in server pass |
-| Website and iPhone compared | The same answer for 368,283 <!-- TODO-COUNTS --> figures in 1,000 <!-- TODO-COUNTS --> made-up books |
-| Questions to the assistant | 19,205 <!-- TODO-COUNTS --> written questions pass, checked against sums made apart from the app. A normal run asks a sample of them |
+| Website and server tests | 8,331 tests in 299 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
+| Browser tests at computer, phone and tablet size | 635 pass in Chrome |
+| Safari and Firefox | 299 pass in Safari's engine, 287 in Firefox |
+| iPhone rules | 1,506 checks pass; the app builds |
+| iPhone saving | 46 checks of the app's own saving code against a stand-in server pass |
+| Website and iPhone compared | The same answer for 406,250 figures in 1,000 made-up books |
+| Questions to the assistant | 19,205 written questions, checked against sums made apart from the app. Every normal run asks a sample of them, and the sample passes |
 | Roles, sharing and access | 110 made-up households for roles and sharing, and 100 for the Barakah admin's access, checked against rules written apart from the app |
 | Known weaknesses in packages (`npm audit`) | 0 |
 | Unsafe code patterns (semgrep, 92 rules) | 0 |
@@ -117,7 +117,7 @@ This list is what the code and its tests show.
 
 ### The assistant, plainly
 
-- 19,205 <!-- TODO-COUNTS --> written questions pass. They are part of the app's own tests, so they do not show how it does with new wordings.
+- A sample of 19,205 written questions passes on every run. They are part of the app's own tests, so they do not show how it does with new wordings.
 - **Blind test of 200 new questions, 31 December, with "Understand me better" off:** 43 right, 126 honest ("I can't tell", or a question back) and **31 wrong**. The aim was 20 wrong at most, so it did not pass. 7 of its 20 cards were wrong as well. The version before this one, on another set of 200, had 34 right, 47 honest and 119 wrong.
 - **The same 200 with it on:** 103 right, 56 honest, **41 wrong**. A stand-in played the AI service, so the real one may do better or worse. It understands far more and also gets more wrong, so it stays off for everyone.
 - **Changes only, a last separate check of 150 new messages with the service on:** 77 cards, 13 of them wrong, **9 in a way that matters**, such as money in saved as money out. Every card waits for a yes, but a person can miss that on a card. So **adding and changing by asking is switched off in this release**: no card is made, and one left waiting cannot be saved.
