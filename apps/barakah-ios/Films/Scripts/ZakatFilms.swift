@@ -58,9 +58,9 @@ final class ZakatFilms: FilmTests {
     }
 
     func testCategories() {
-        go("zakat")
+        go("zakat"); find("Add something you own or owe")
         film("categories") {
-            find("Add something you own or owe"); tap("Add something you own or owe"); pause(0.6); find("Add a category")
+            pause(0.8); tap("Add something you own or owe"); pause(0.9); for _ in 0..<4 { app.swipeUp(velocity: .fast); pause(0.3) }; find("Add a category")
             step(); tap("Add a category"); need(app.alerts.textFields.firstMatch); type("Rare coins"); pause(0.6); app.alerts.buttons["Add"].tap(); pause(1.8)
         }
     }
