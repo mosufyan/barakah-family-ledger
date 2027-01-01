@@ -81,6 +81,8 @@ for (const [kind, name] of [["csv", /\.csv$/], ["excel", /\.xlsx$/], ["picture",
   signedIn(`a ${kind} file arrives as it was`, async ({ page, browser }) => {
     const other = await visit(browser, await share(page, { kind }), page.viewportSize());
     await expect(other.page.locator("h1")).toHaveText(name);
+    // The button is below the picture, and moves down while it loads.
+    if (kind === "picture" || kind === "full") await expect.poll(() => other.page.locator(".shared-view img").evaluate((img) => img.complete && img.naturalHeight > 0)).toBe(true);
     const saving = other.page.waitForEvent("download");
     await other.page.getByRole("button", { name: "Save the file" }).click();
     expect((await saving).suggestedFilename()).toMatch(name);
