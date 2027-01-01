@@ -149,7 +149,7 @@ struct Answer {
                 figures.append(Figure(id: figures.count, label: String(match.1), value: String(match.2)))
             } else {
                 if !line.isEmpty, !figures.isEmpty { parts.append(.figures(figures)); figures = [] }
-                lines.append(line.replacing(/^[-*]\s+/, with: "•  ").replacing(/^#+\s+/, with: ""))
+                lines.append(line.replacing(/^[-*]\s+/, with: "•  ").replacing(/^#+\s+(.+)$/) { "**" + $0.1.replacing("**", with: "") + "**" })
             }
         }
         endTable()

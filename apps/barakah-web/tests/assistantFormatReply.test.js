@@ -10,6 +10,17 @@ function esc(s) {
 }
 
 describe("formatAssistantReplyHtml", () => {
+  it("makes a heading of a line that begins with #, and never shows the marks", () => {
+    for (const marks of ["#", "##", "###"]) {
+      const html = formatAssistantReplyHtml(`You spent $10.\n\n${marks} What went up\n- **Car:** $4\n${marks} Good <b>steps</b>\nWalk more.`, esc);
+      expect(html).toContain("<p>You spent $10.</p>");
+      expect(html).toMatch(/<p class="assistant-msg-head">[^\n]*?📈[^\n]*?<span>What went up<\/span><\/p><ul/);
+      expect(html).toContain("<span>Good &lt;b&gt;steps&lt;/b&gt;</span></p><p>Walk more.</p>");
+      expect(html).not.toContain("#");
+    }
+    expect(formatAssistantReplyHtml("You are #1 in\n#family", esc)).toContain("You are #1 in #family");
+  });
+
   it("renders bold and bullet lists as HTML", () => {
     const html = formatAssistantReplyHtml(
       "Year **2026** snapshot:\n- **Income:** $10\n- **Expenses:** $4\n• **Net:** $6",

@@ -14,7 +14,8 @@ async function expectAccessible(page) {
 test("a new household starts from a link, can be paused, and can let the Barakah admin help", async ({ page, browser }, info) => {
   test.slow();
   const household = `Made-up Rivera ${info.project.name}`;
-  const email = NEW_OWNER.email.replace("@", `-${info.project.name}@`);
+  // A second try needs an address of its own: the first may have started the household already.
+  const email = NEW_OWNER.email.replace("@", `-${info.project.name}-${info.retry}@`);
   await signInToConsole(page);
   await page.locator(".c-nav").getByRole("button", { name: "Start links" }).click();
   await page.getByLabel("Their email").fill(email);
@@ -34,6 +35,8 @@ test("a new household starts from a link, can be paused, and can let the Barakah
   await them.getByLabel("Choose a password").fill(NEW_OWNER.password);
   await them.getByRole("button", { name: "Start the household" }).click();
   await expect.poll(async () => (await them.request.get("/api/auth/me")).json().then((m) => m.authenticated)).toBe(true);
+  // The page starts again by itself once they are in. Reloading it before that is done can hang WebKit on Linux.
+  await expect(them.locator(".tabs")).toBeVisible();
   const { updatedAt } = await (await them.request.get("/api/ledger")).json();
   const saved = await them.request.put("/api/ledger", { headers: { origin: new URL(them.url()).origin }, data: { expectedUpdatedAt: updatedAt || "new", ledger: {
     activeYear: "2026", onboardingDone: true,
