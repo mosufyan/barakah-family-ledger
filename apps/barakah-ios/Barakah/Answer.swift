@@ -44,6 +44,17 @@ struct Answer {
 
     /// Puts names and currencies on the charts, and takes away what they repeat.
     private mutating func tidy() {
+        /// A line says what a slice is worth only when its amount is the slice's. "Groceries: $785 a month, up $148" in another list is about something else.
+        func says(_ row: Figure, _ slice: Slice) -> Bool {
+            guard row.label.hasPrefix(slice.label), let number = row.value.firstMatch(of: /\d[\d,]*(?:\.\d+)?/).flatMap({ Double($0.0.replacingOccurrences(of: ",", with: "")) }) else { return false }
+            return abs(number - abs(slice.value)) <= 0.51
+        }
+        /// Whether the line says more than the ring does.
+        func saysMore(_ row: Figure) -> Bool { row.value.wholeMatch(of: /\D*\d[\d,]*(?:\.\d+)?\**(?:\s*\([\d.]+%\))?\**/) == nil }
+        // The one currency the whole answer is in, for a chart that none of its lists puts in words.
+        let signs = Set(parts.flatMap { part -> [Character] in
+            switch part { case .text(let words): words.filter { "$₹".contains($0) }.map { $0 }; case .figures(let all): all.flatMap { $0.value.filter { "$₹".contains($0) } }; default: [] }
+        })
         var rows = parts.flatMap { if case let .figures(rows) = $0 { return rows } else { return [] } }
         for index in parts.indices {
             switch parts[index] {
@@ -51,19 +62,20 @@ struct Answer {
                 // Only the list says which currency the amounts are in.
                 var found = 0
                 for slice in slices.indices {
-                    guard let row = rows.first(where: { $0.label.hasPrefix(slices[slice].label) }) else { continue }
-                    slices[slice].written = row.value.replacing(/\s*\([\d.]+%\)$/, with: "")
+                    guard let row = rows.first(where: { says($0, slices[slice]) }) else { continue }
+                    // The amount alone: "a month, 35% of income" has no room beside a ring, and stays in the list below it.
+                    slices[slice].written = row.value.firstMatch(of: /^\D*\d[\d,]*(?:\.\d+)?/).map { String($0.0).replacingOccurrences(of: "*", with: "") } ?? row.value
                     found += 1
                 }
                 // A slice the answer has no line for, such as "Left over", is written like the others.
-                if found > 0, let sign = slices.compactMap(\.written?.first).first(where: { "$₹".contains($0) }) {
+                if let sign = slices.compactMap(\.written?.first).first(where: { "$₹".contains($0) }) ?? (signs.count == 1 ? signs.first : nil) {
                     for slice in slices.indices where slices[slice].written == nil {
                         let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(2)).locale(Locale(identifier: sign == "₹" ? "en_IN" : "en_US"))
                         slices[slice].written = "\(sign)\(slices[slice].value.formatted(style))"
                     }
                 }
                 parts[index] = .ring(title: title, slices)
-                if found == slices.count { rows.removeAll { row in slices.contains { row.label.hasPrefix($0.label) } } }
+                if found == slices.count { rows.removeAll { row in !saysMore(row) && slices.contains { says(row, $0) } } }
             case .plot(let title, var series, let unit) where series.count > 1:
                 // "_Bars show income; the line shows expenses._" names the two.
                 guard let next = parts.indices.first(where: { $0 > index }), case .text(let words) = parts[next],
@@ -78,7 +90,7 @@ struct Answer {
         parts = parts.compactMap { part in
             if case .text("") = part { return nil }
             guard drawn, case .figures(let all) = part else { return part }
-            let left = all.filter { row in rows.contains { $0.label == row.label } }
+            let left = all.filter { row in rows.contains { $0.label == row.label && $0.value == row.value } }
             return left.isEmpty ? nil : .figures(left)
         }
         // The headline, then the picture, then the words behind it.

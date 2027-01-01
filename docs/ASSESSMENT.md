@@ -46,9 +46,9 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 8,571 tests in 311 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
-| Browser tests at computer, phone and tablet size | 635 pass in Chrome |
-| Safari and Firefox | 299 pass in Safari's engine, 287 in Firefox |
+| Website and server tests | 8,634 tests in 313 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
+| Browser tests at computer, phone and tablet size | 776 pass in Chrome |
+| Safari and Firefox | 343 pass in Safari's engine, 331 in Firefox |
 | iPhone rules | 2,787 checks pass; the app builds |
 | iPhone saving | 72 checks of the app's own saving code against a stand-in server pass |
 | Website and iPhone compared | The same answer for 585,674 figures in 1,000 made-up books |
@@ -119,6 +119,9 @@ This list is what the code and its tests show.
 | A very large request was read in full before the sender was known | **Fixed.** Each address has its own size limit, and sign-in is checked before anything over 64 KB is read |
 | When more Zakat was paid than due, the assistant did not say that nothing was left | **Fixed.** It says so, and how much more was paid |
 | In the first days of a year the assistant stopped at "I couldn't find that" | **Fixed.** It says this year has nothing yet, then gives the latest year that has it, by name |
+| "Has my rent gone up?" kept the server busy for up to 49 seconds, for everyone, when a household had one year of records | **Fixed** in 1.0.4, in both places it could start. Over 20,000 questions are asked of such a household on every run |
+| New rules for everyday questions answered with a confident figure when they had read only part of the question, such as a shop that was not there | **Fixed** before they were released. A rule now answers only when it has used every word, and each case has a test |
+| On the iPhone, a chart in an answer could show an amount that belonged to another list in the same answer | **Fixed** in 1.0.4. The name and the amount must both match |
 | On a phone, the Assistant button lost its name for screen readers after scrolling | **Fixed** |
 
 ### The assistant, plainly
