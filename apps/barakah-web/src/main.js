@@ -2036,7 +2036,7 @@ function renderZakat(year) {
         </td>
         <td class="zakat-notes">
           <span>${escapeHtml(frozen && r.notes === "Edit to set value" ? "" : r.notes || "")}</span>
-          ${r.rate ? `<span class="zakat-counted">${Math.round(r.rate * 100)}% is due on this</span>` : r.counts !== 100 ? `<span class="zakat-counted">${r.counts}% counts, ${money(r.counted)}</span>` : ""}
+          ${r.rate ? `<span class="zakat-counted">${Math.round(r.rate * 100)}% is due on this</span>` : r.counts !== 100 ? `<span class="zakat-counted">${escapeHtml(r.counts)}% counts, ${escapeHtml(money(r.counted))}</span>` : ""}
           ${!frozen && r.category === "investments" && !r.manual && zakatTwiceNote(sheet) ? `<span class="zakat-small">${zakatTwiceNote(sheet)}</span>` : ""}
           ${
             r.manual && zakatFillsItself(r.category) && !isMetalZakatCategory(r.category)
@@ -2044,7 +2044,7 @@ function renderZakat(year) {
               : ""
           }
         </td>
-        <td class="num txn-table-num is-primary">${r.owed ? "−" : ""}${money(r.amount)}</td>
+        <td class="num txn-table-num is-primary">${r.owed ? "−" : ""}${escapeHtml(money(r.amount))}</td>
         <td class="txn-table-ops">${actions}</td>
       </tr>`;
     })

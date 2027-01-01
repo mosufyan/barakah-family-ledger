@@ -284,7 +284,7 @@ const worthRow = (f, y) => `${word(44, y, "Net worth today", { size: 29, bold: 6
 /** The wallets, the net worth, or both in one card. */
 function walletsBlock(f, { wallets, worth }) {
   const [more, part] = f.invested.count ? [50 + investedLines(f).length * 30, (y) => investedRow(f, y + 46)] : [0, () => ""];
-  if (!wallets) return worth ? card("", 112 + more, `${worthRow(f, 68)}${part(68)}`) : null;
+  if (!wallets) return worth ? { ...card("", 112 + more, `${worthRow(f, 68)}${part(68)}`), label: "Net worth" } : null;
   const say = (w) => (x) => moneyText(w.currency, x, f.book.settings.decimals);
   const shown = f.wallets.slice(0, 16);
   const list = rows("Wallets today", shown, shown.some((w) => w.invest && investWords(w.invest, String)) ? 100 : 74, (w, y) => `${mark(44, y, 50, w.icon, w.color)}${word(114, y + 23, w.name, { size: 27, room: 480 })}${word(114, y + 49, [KINDS[w.kind], w.invest && cashWords(w.invest, say(w))].filter(Boolean).join(" · "), { size: 21, color: SOFT, room: 560 })}${w.invest ? word(114, y + 76, investWords(w.invest, say(w)), { size: 21, color: SOFT, room: 840 }) : ""}${word(956, y + 34, moneyText(w.currency, w.balance, f.book.settings.decimals), { size: 27, bold: 600, end: true })}`);

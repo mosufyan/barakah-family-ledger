@@ -116,7 +116,7 @@ signedIn("the assistant already knows an edit made a moment ago", async ({ page 
   });
   await form.locator('button[type="submit"]').click();
   await openAssistant(page);
-  await page.getByLabel("Message", { exact: true }).fill("What zakat assets do we have?");
+  await page.getByLabel("Message", { exact: true }).fill("What zakat assets do we have in 2026?");
   await page.locator('[data-assistant-send="1"]').click();
   await expect(page.locator(".assistant-msg--assistant").last()).toContainText(`$${worth.toLocaleString("en-US")}`, { timeout: 15_000 });
 });

@@ -40,7 +40,7 @@ const radios = (name, legend, choices, chosen) => `<fieldset class="y-count-choi
 export function groupForm(g, year) {
   const wallets = g.wallets.map((w, i) => `<div class="y-count-wallet"><div class="d-between"><strong>${escapeHtml(w.name)}</strong><span class="d-amount">${escapeHtml(w.text)}</span></div>
     ${g.wallets.length > 1 || w.own ? `<label><span class="sr-only">How ${escapeHtml(w.name)} counts</span><select data-count-wallet="${escapeAttr(w.id)}"><option value="">Same as the group</option>${g.choices.map((x) => `<option value="${x}" ${w.own && w.count === x ? "selected" : ""}>${COUNTS[x]}</option>`).join("")}</select></label>` : ""}
-    ${(w.cash ?? []).map((c) => `<form data-count-cash="${escapeAttr(w.id)}" data-year="${c.year}"><label for="cash-${i}-${c.year}">${escapeHtml(c.label)}</label><div class="y-count-cash"><input id="cash-${i}-${c.year}" inputmode="decimal" autocomplete="off" value="${c.amount ?? ""}" placeholder="${escapeAttr(w.currency)}" /><button type="submit">Save</button></div></form>`).join("")}
+    ${(w.cash ?? []).map((c) => `<form data-count-cash="${escapeAttr(w.id)}" data-year="${escapeAttr(c.year)}"><label for="cash-${i}-${escapeAttr(c.year)}">${escapeHtml(c.label)}</label><div class="y-count-cash"><input id="cash-${i}-${escapeAttr(c.year)}" inputmode="decimal" autocomplete="off" value="${escapeAttr(c.amount ?? "")}" placeholder="${escapeAttr(w.currency)}" /><button type="submit">Save</button></div></form>`).join("")}
     ${w.notes.map((x) => `<p class="muted">${escapeHtml(x)}</p>`).join("")}</div>`).join("");
   return `<div class="y-count-form">
     <div class="y-count-now"><div><small>${escapeHtml(g.big.label)}</small><strong>${escapeHtml(g.big.text)}</strong>${g.under ? `<small>${escapeHtml(g.under.label)} ${escapeHtml(g.under.text)}</small>` : ""}</div>${gain(g.gain)}</div>
@@ -54,7 +54,7 @@ export function groupForm(g, year) {
 
 /** Before and after, for a yes. */
 export const changeForm = (c) => `<dl class="y-count-change"><div><dt>Before</dt><dd>${escapeHtml(c.beforeText)}</dd></div><div><dt>After</dt><dd>${escapeHtml(c.afterText)}</dd></div></dl>
-  ${c.years.length ? `<p><strong>Also changes</strong></p>${c.years.map((y) => `<p>${y.year}: ${escapeHtml(y.beforeText)} to ${escapeHtml(y.afterText)}</p>`).join("")}` : ""}
+  ${c.years.length ? `<p><strong>Also changes</strong></p>${c.years.map((y) => `<p>${escapeHtml(y.year)}: ${escapeHtml(y.beforeText)} to ${escapeHtml(y.afterText)}</p>`).join("")}` : ""}
   ${c.notes.map((x) => `<p class="muted">${escapeHtml(x)}</p>`).join("")}
   <p class="form-error" role="alert" hidden></p>
   <div class="auth-actions"><button type="button" class="primary" data-action="invest-count-yes">Yes, change it</button><button type="button" data-action="invest-count-no">Cancel</button></div>`;
