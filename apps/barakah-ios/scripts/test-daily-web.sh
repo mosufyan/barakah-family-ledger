@@ -62,9 +62,9 @@ if (way === "make") {
       frequent: b.frequent(book, "expense").map((c) => c.id), usualOnes: ["expense", "income", "transfer"].map((t) => b.usualCategory(book, t)), wallet: b.usualWallet(book)?.id ?? "",
       csv: writeTable(book, list, { now: today }), wide: writeTable(book, list, { wallets: book.wallets, now: today, from: period.start, rates }),
     };
-    const put = (x) => [x.putIn ?? "none", x.gain ?? "none", x.percent ?? "none", x.cash ?? "none", x.inside ?? "none", x.worth];
+    const put = (x) => [x.putIn ?? "none", x.gain ?? "none", x.percent ?? "none", x.cash ?? "none", x.inside ?? "none", x.worth, x.cost ?? "none", x.stake];
     const invests = (o, kind) => { const t = o.investing(kind && o.book.wallets.filter((w) => w.kind === kind)); return [t.count, t.known, t.cashKnown, b.knownText(t), b.cashText(t), put(t), Object.fromEntries([...t.each].map(([id, x]) => [id, [...put(x), x.updated ?? "", b.updatedText(x.updated), x.gain === null ? "" : b.gainWord(x.gain), x.percent === null ? "" : b.shareText(x.percent)]]))]; };
-    mine.investing = [invests(s), ...b.HOLDS_CASH.map((k) => invests(s, k)), ...b.countriesOf(book).map((c) => invests(b.dailySums(book, rates, today, c)))];
+    mine.investing = [invests(s), ...Object.keys(b.KINDS).map((k) => { const t = s.kindTotal(k); return [t.all, t.outside, t.waiting]; }), ...b.HOLDS_CASH.map((k) => invests(s, k)), ...b.countriesOf(book).map((c) => invests(b.dailySums(book, rates, today, c)))];
     mine.countries = b.countriesOf(book); mine.each = mine.countries.map((c) => { const o = b.dailySums(book, rates, today, c), l = o.entriesIn(period), q = o.progress(period); return [o.currency, o.netWorth(), o.totals(l).income, o.totals(l).expenses, q.planned, q.spent, q.left, q.savings, q.debt, o.text(q.left), l.map((x) => o.entryText(x)), slim(o.slices(l, "savings")), year(o.year(thisYear, "expense")), b.usualWallet(book, c)?.id ?? ""]; });
     for (const [name, change] of [["settled", (x) => b.settle(x, rates)], ["shown", (x) => b.showIn(x, to, rates)]]) { const x = structuredClone(book); change(x); const o = b.dailySums(x, rates, today), q = o.progress(period); mine[name] = [x.settings.countries ?? [], x.settings.currency, x.wallets.map((w) => w.country ?? ""), x.budget.sections.map((z) => [z.country ?? "", z.lines.map((y) => y.amount)]), q.planned, q.spent, q.left]; }
     const file = readImport(mine.csv.split("\r\n").length > 2 ? mine.csv : "a,b\n1,2"), got = importInto(file, book, today, { rates }), slimmer = (g) => [g.book.entries.map((e) => [e.type, e.amount, e.toAmount ?? 0, e.note, e.date, b.categoryOf(g.book, e.category)?.name ?? "", e.off === true, e.now === true]), g.book.wallets.map((w) => [w.name, w.currency, w.kind, w.color, w.opening, w.archived, w.start ?? "none", w.valuedOn ?? ""]), g.book.groups.length, g.book.categories.length, g.skipped.map((x) => [x.row, x.reason])];
@@ -98,13 +98,13 @@ let all = try cases.enumerated().map { n, one -> [String: Any] in
         "text": [s.text(p.left), s.total(p.left), s.currency.short(p.left), s.currency.short(-p.income * 40)], "week": ["\(week.start)", "\(week.end)"],
         "frequent": book.frequent(.expense).map(\.id), "usualOnes": DailyBook.EntryKind.allCases.map { book.usualCategory($0) }, "wallet": book.usualWallet?.id ?? "", "csv": csv, "wide": wide,
     ]
-    func put(_ x: DailySums.Invested) -> [Any] { [x.putIn, x.gain, x.percent, x.cash, x.inside, x.worth].map { $0 ?? "none" as Any } }
+    func put(_ x: DailySums.Invested) -> [Any] { [x.putIn, x.gain, x.percent, x.cash, x.inside, x.worth, x.cost, x.stake].map { $0 ?? "none" as Any } }
     func invests(_ t: DailySums.Together) -> [Any] {
         [t.count, t.known, t.cashKnown, t.knownText ?? "", t.cashText ?? "", put(t.all), t.each.mapValues { x in
             put(x) + [x.updated.map { "\($0)" } ?? "", x.updated.map(DailySums.Invested.updated) ?? "", x.gain.map(DailySums.Invested.word) ?? "", x.percent.map(DailySums.Invested.share) ?? ""] as [Any]
         }]
     }
-    out["investing"] = [invests(s.investing())] + [DailyBook.Kind.investing, .retirement, .children].map { invests(s.investing(of: $0)) } + book.countries.map { invests(DailySums(book, rates: rates, today: today, country: $0).investing()) }
+    out["investing"] = [invests(s.investing())] + DailyBook.Kind.allCases.map { let t = s.kindTotal($0); return [t.all, t.outside, t.waiting] as [Any] } + [DailyBook.Kind.investing, .retirement, .children].map { invests(s.investing(of: $0)) } + book.countries.map { invests(DailySums(book, rates: rates, today: today, country: $0).investing()) }
     out["countries"] = book.countries
     out["each"] = book.countries.map { c -> [Any] in
         let o = DailySums(book, rates: rates, today: today, country: c), l = o.entries(in: period), q = o.progress(period), t = o.totals(l)

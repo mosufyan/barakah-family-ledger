@@ -60,8 +60,7 @@ describe("how to use Barakah", () => {
     const change = ["categories", "zakat-assets", "zakat-rules", "assistant-ledger", "backup"];
     for (const app of APPS) {
       expect(ids(app, "owner")).toEqual(expect.arrayContaining([...owner, ...change]));
-      // On the website only the Owner has the button to add a category; on the iPhone Editors have it too.
-      expect(ids(app, "editor")).toEqual(expect.arrayContaining(change.filter((id) => app === "ios" || id !== "categories")));
+      expect(ids(app, "editor")).toEqual(expect.arrayContaining(change));
       for (const id of owner) for (const role of ["editor", "viewer"]) expect(ids(app, role)).not.toContain(id);
       for (const id of change) expect(ids(app, "viewer")).not.toContain(id);
       // Everyone has their own Daily, so everyone may change what is in it.
@@ -69,7 +68,6 @@ describe("how to use Barakah", () => {
       // And everyone may let the Barakah admin help with their own Daily.
       for (const role of ["owner", "editor", "contributor", "viewer"]) expect(ids(app, role)).toContain("app-owner-help");
       expect(ids(app, "owner")).not.toContain("ask-person");
-      expect(ids(app, "editor").includes("categories")).toBe(app === "ios");
       for (const role of ["", "admin", undefined]) expect(guidesFor(app, role)).toEqual([]);
       for (const role of ["editor", "viewer"]) for (const g of guidesFor(app, role)) expect(g.open).not.toMatch(/^owner|page\/(shares|chats|assistant|health)/);
     }

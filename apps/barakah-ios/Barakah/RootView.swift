@@ -160,11 +160,17 @@ struct ProfileButton: ToolbarContent {
         var body: some View {
             Button { store.openMore() } label: {
                 SwiftUI.Group {
-                    if let letter = store.member?.name.trimmingCharacters(in: .whitespaces).first { Text(String(letter).uppercased()) } else { Image(systemName: "person.fill") }
+                    if let photo = store.member?.avatarData.flatMap(Face.picture) {
+                        Image(uiImage: photo).renderingMode(.original).resizable().scaledToFill().frame(width: 36, height: 36).clipShape(.circle)
+                    } else {
+                        SwiftUI.Group {
+                            if let letter = store.member?.name.trimmingCharacters(in: .whitespaces).first { Text(String(letter).uppercased()) } else { Image(systemName: "person.fill") }
+                        }
+                        .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#2E1D00"))
+                        .frame(width: 36, height: 36)
+                        .background(LinearGradient(colors: [Color(hex: "#FFDC86"), Color(hex: "#F2A65A")], startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
+                    }
                 }
-                .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#2E1D00"))
-                .frame(width: 36, height: 36)
-                .background(LinearGradient(colors: [Color(hex: "#FFDC86"), Color(hex: "#F2A65A")], startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
                 .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5) }
                 .frame(width: 44, height: 44).contentShape(.rect)
             }

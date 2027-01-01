@@ -456,7 +456,8 @@ describe("what the household is told", () => {
     expect(owner.join()).not.toMatch(/4567|7654|98\.76|groceries|savings/i);
     expect((await feed(b, "owner")).join()).not.toMatch(/looked at/);
     const rows = await sql(`select detail::text as detail from app_console_log where household_id = $1`, [a.id]);
-    expect(rows.map((r) => r.detail).join()).not.toMatch(/4567|7654|groceries/);
+    // Without the random ids: one can hold these digits by chance.
+    expect(rows.map((r) => r.detail).join().replace(/"[0-9a-f]{32}"/g, '""')).not.toMatch(/4567|7654|groceries/);
     const grant = await grantFor(a.id, "family");
     await logLook("family_viewed", a.id, grant, null, new Date(Date.now() + 61 * 60_000));
     expect(await logged(a, "family_viewed")).toBe(2);

@@ -85,6 +85,10 @@ const LEDGER = {
   years: { [LAST - 2]: year(String(LAST - 2), 0.82), [LAST - 1]: year(String(LAST - 1), 0.91), [LAST]: year(String(LAST), 1) },
   audit: [],
 };
+// In January nobody has typed their Zakat yet, so the new year offers to copy the one before.
+if (NOW.slice(5, 7) === "01") LEDGER.years[LAST].zakatAssets = [];
+// The checks only: categories Family had of its own.
+if (process.env.FILM_CONSOLE) LEDGER.customCategories = { expense: [{ id: "custom-pet-care", label: "Pet care" }], income: [{ id: "custom-tutoring", label: "Tutoring" }], invest: [], fixed: [], zakat: [] };
 
 /* ---------- Amina's Daily ---------- */
 let seed = 20261228;
@@ -214,6 +218,8 @@ function makeBook() {
     add("transfer", day(m, 25), between(1500, 2100, 10), "checking", "transfer", "Pay the card", { to: "card" });
     add("transfer", day(m, 9), 500, "checking", "transfer", "Sent to India", { to: "inbank", toAmount: 500 * 88 + between(-300, 500, 50) });
     add("transfer", day(m, 13), 120, "checking", "transfer", "Cash", { to: "cashus" });
+    // Before the 4th, when the monthly ones go out, a new year would have nothing invested yet.
+    if (m === 12 && Number(NOW.slice(8)) < 4) { add("transfer", day(m, 1), 800, "checking", "transfer", "Index funds", { to: "broker" }); add("transfer", day(m, 1), 200, "checking", "transfer", "College fund", { to: "college" }); }
     // India
     add("expense", day(m, 12), between(2400, 3600, 10), "inbank", "electricity", "Electricity, Hyderabad house");
     add("expense", day(m, 8), 4500, "inbank", "repairs", "House maintenance");
@@ -294,13 +300,17 @@ console.log("daily saved", book.entries.length, "entries", saved.barakah ? "(Fam
 
 // Receipts: small made-up pictures drawn here.
 const receipt = (name) => new URL(`./${name}.jpg`, import.meta.url);
+// The checks only: a photo in the corner of each page. The films keep the letter.
+if (process.env.FILM_CONSOLE) await owner("POST", "/api/auth/avatar", { avatarData: `data:image/jpeg;base64,${readFileSync(receipt("photo")).toString("base64")}` });
 const give = async (find, name) => {
   const entry = [...book.entries].reverse().find(find);
   await owner("POST", "/api/receipts", { entry: entry.id, name: `${name}.jpg`, data: readFileSync(receipt(name)).toString("base64") });
   return entry;
 };
 await give((e) => e.note === "Zakat for the year", "zakat-receipt");
-await give((e) => e.note === "Orphan sponsorship", "sponsorship-receipt");
+const sponsored = await give((e) => e.note === "Orphan sponsorship", "sponsorship-receipt");
+// Early in a month the films look at the one before, so that one has it too.
+if (Number(TODAY.slice(8)) < 15) await give((e) => e.note === "Orphan sponsorship" && e.date < `${sponsored.date.slice(0, 7)}-01`, "sponsorship-receipt");
 await give((e) => e.note === "Qurbani", "qurbani-receipt");
 
 // Two more people.

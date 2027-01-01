@@ -29,7 +29,7 @@ flowchart LR
 ## What it does
 
 - **Five tabs**: Daily, Budget, Wallets, Family (Dashboard and Transactions) and Zakat. An **Ask Barakah** bar sits above them, with a microphone, and a **+** to add to Daily.
-- **More** opens from your profile button, at the top right of each of them. It holds Daily tools, How to use Barakah, Activity, Years and categories, Reports and backup, People, and Sign-in and security. A household's owner also has Shared files, Chats with you, Barakah admin, Assistant access and Sign-in activity.
+- **More** opens from your profile button, at the top right of each of them. It holds Daily tools, How to use Barakah, Activity, Years and countries, Reports and backup, People, and Sign-in and security. A household's owner also has Shared files, Chats with you, Barakah admin, Assistant access and Sign-in activity.
 - **Daily**: each person's own everyday money, private until they share it with the household. Wallets, categories, budgets, repeating bills, receipts, a year view, import and designed exports.
 - **Family** covers any of the countries the household has added. Its income and expenses come from Daily by themselves. Investments do too, unless you choose them yourself. Only chosen investments are added in Family.
 - **Assistant** by typing, asking aloud or talking live. Its answers come with charts the app draws itself, and it answers questions only: cards that add or change something are built but switched off for now.

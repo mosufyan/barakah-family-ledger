@@ -5,10 +5,10 @@
 export const GUIDE_FILMS = new Set([
   "activity", "alerts", "app-owner-help", "ask", "ask-person", "assistant-controls", "assistant-daily",
   "assistant-ledger", "backup", "categories", "change-entry", "daily-add", "daily-budget",
-  "daily-categories", "daily-everything", "daily-export", "daily-import", "daily-overview", "daily-repeat",
+  "daily-categories", "daily-everything", "daily-export", "daily-import", "daily-invest", "daily-overview", "daily-repeat",
   "daily-saved", "daily-share", "daily-start", "daily-wallets", "daily-year", "dashboard", "devices",
-  "faceid", "find-entry", "giving-goal", "gold", "health", "invite", "look", "manage-people",
+  "exchange-rate", "faceid", "find-entry", "giving-goal", "gold", "health", "invite", "look", "manage-people",
   "messages", "passkeys", "photo", "plan-ahead", "receipts", "recovery", "recovery-key", "reports", "roles", "secure-share",
-  "shared-files", "start-household", "two-step", "widgets", "years", "zakat",
-  "zakat-date",
+  "shared-files", "start-household", "two-step", "widgets", "year-invest", "years", "zakat",
+  "zakat-assets", "zakat-date", "zakat-freeze", "zakat-rules",
 ]);

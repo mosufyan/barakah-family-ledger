@@ -22,7 +22,8 @@ struct DailyOverview: View {
             let entries = sums.entries(in: daily.period)
             DailyPage(
                 title: "Daily", color: daily.book.settings.top(.overview),
-                choices: [(.overview, "Overview"), (.spending, "Spending"), (.year, "Year"), (.list, "List")], choice: $part
+                choices: [(.overview, "Overview"), (.spending, "Spending"), (.year, "Year"), (.list, "List")], choice: $part,
+                rates: part == .year ? .year(year) : .month
             ) {
                 VStack(spacing: 6) {
                     if part == .year { YearPager(year: $year) } else { MonthPager() }

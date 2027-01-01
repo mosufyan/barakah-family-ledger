@@ -7,13 +7,13 @@ const one = (n, id) => sumsOf(n).investing().each.get(id);
 
 describe("what was put in, what it is worth, and the gain", () => {
   it("adds and takes off transfers after what was put in before", () => {
-    expect(one(0, "fund")).toEqual({ worth: 6720, putIn: 5600, gain: 1120, percent: 0.2, cash: 2000, inside: 4720, updated: "2026-12-12" });
+    expect(one(0, "fund")).toEqual({ worth: 6720, putIn: 5600, gain: 1120, percent: 1120 / 3600, cost: 3600, stake: 4720, cash: 2000, inside: 4720, updated: "2026-12-12" });
   });
   it("shows a loss, and a fee lowers the gain only", () => {
-    expect(one(1, "fund")).toMatchObject({ worth: 800, putIn: 1000, gain: -200, percent: -0.2, cash: null, inside: null, updated: null });
+    expect(one(1, "fund")).toMatchObject({ worth: 800, putIn: 1000, gain: -200, percent: -0.2, cost: null, stake: 800, cash: null, inside: null, updated: null });
   });
   it("is no change when it is worth what was put in, and cash is never more than it is worth", () => {
-    expect(one(2, "fund")).toMatchObject({ worth: 300, putIn: 300, gain: 0, percent: 0, cash: 300, inside: 0 });
+    expect(one(2, "fund")).toMatchObject({ worth: 300, putIn: 300, gain: 0, percent: null, cost: null, stake: 0, cash: 300, inside: 0 });
   });
   it("has no percentage when more came out than went in", () => {
     expect(one(3, "fund")).toMatchObject({ worth: 600, putIn: -400, gain: 1000, percent: null });
@@ -41,7 +41,23 @@ describe("what was put in, what it is worth, and the gain", () => {
     const all = sumsOf(9).investing();
     expect(all).toMatchObject({ worth: 1800, putIn: 1400, gain: 100, known: 2, count: 3, cash: 100, inside: 900, cashKnown: 1 });
     expect(all.each.has("d")).toBe(false);
-    expect([knownText(all), cashText(all)]).toEqual(["2 of 3 wallets have what you put in", "1 of 3 wallets says how much is cash"]);
+    expect([knownText(all), cashText(all)]).toEqual(["2 of 3 wallets have what you put in", "1 of 3 wallets says how much is cash. The rest counts as invested."]);
+  });
+  it("keeps cash that waits out of what is invested, and the parts come to the whole", () => {
+    const book = freshBook(), w = (id, kind, opening, more = {}) => ({ id, name: id, kind, currency: "USD", country: "US", icon: "", color: "", opening, inNetWorth: true, archived: false, ...more });
+    book.wallets = [w("mostly", "investing", 1900, { start: 2000, cash: 1500 }), w("allCash", "investing", 800, { start: 800, cash: 800 }), w("unsaid", "investing", 300, { start: 250 }), w("sold", "investing", 900, { start: 1000, cash: 900 }), w("till", "cash", 70), w("old", "retirement", 400, { start: 300, cash: 100, inNetWorth: false })];
+    const sums = dailySums(book, RATES, TODAY), all = sums.investing(book.wallets.filter((x) => x.kind === "investing")), one = (id) => all.each.get(id);
+    expect(one("mostly")).toMatchObject({ stake: 400, cost: 500, gain: -100, percent: -0.2 });
+    expect(one("allCash")).toMatchObject({ stake: 0, cost: null, gain: 0, percent: null });
+    expect(one("unsaid")).toMatchObject({ stake: 300, cost: null, gain: 50, percent: 0.2 });
+    // All of it was sold at a loss: $100 of $1,000 is not "100%".
+    expect(one("sold")).toMatchObject({ stake: 0, cost: null, gain: -100, percent: null });
+    expect(all).toMatchObject({ worth: 3900, stake: 700, cash: 3200, cost: 850, gain: -150 });
+    expect(all.stake + all.cash).toBe(all.worth);
+    expect(all.stake - all.cost).toBe(all.gain);
+    const kinds = Object.fromEntries(["cash", "investing", "retirement"].map((k) => [k, sums.kindTotal(k)]));
+    expect(kinds).toEqual({ cash: { all: 3270, outside: 0, waiting: 3200 }, investing: { all: 700, outside: 0, waiting: 3200 }, retirement: { all: 400, outside: 400, waiting: 0 } });
+    expect(kinds.cash.all + kinds.investing.all).toBe(sums.netWorth());
   });
   it("has nothing for no wallets", () => {
     expect(dailySums(freshBook(), {}, TODAY).investing()).toMatchObject({ worth: 0, putIn: null, gain: null, count: 0, known: 0 });

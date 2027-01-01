@@ -166,6 +166,17 @@ body:has(.app-bar) { background: var(--paper); }
 .b-page .txn-table-btn-danger { color: var(--coral); }
 .b-page .year-compare-wrap { border: 0; box-shadow: none; }
 
+/* Beside Your rules there is less room than the table's usual width: nothing in it may be cut off. */
+@media (min-width: 1024px) {
+  .b-page .zakat-table { min-width: 0; }
+  .b-page .zakat-table td:first-child:not([colspan]) { min-width: 11.2rem; }
+  .b-page .zakat-table :is(th, td) { padding-inline: 0.5rem; }
+  .b-page .zakat-table .txn-table-actions { gap: 0.3rem; flex-wrap: nowrap; }
+}
+@media (min-width: 1024px) and (max-width: 1139px) {
+  .b-page .zakat-table .txn-table-actions { flex-direction: column; align-items: stretch; }
+  .b-page .zakat-table .txn-table-btn { min-height: 2.4rem; padding-inline: 0.7rem; }
+}
 /* On a phone each entry is a row with its amount, like the iPhone app */
 @media (max-width: 1023px) {
   .b-page .txn-table-wrap { overflow: visible; padding: 0; }
@@ -411,6 +422,7 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
 
 .b-round.is-code { width: auto; min-width: 2.75rem; padding-inline: 0.7rem; border-radius: 999px; font-size: 0.8rem; }
 /* The line under Family's totals that opens the year's rates */
+.b-rates { grid-column: 1 / -1; justify-self: center; margin: 1.25rem auto 0; max-width: 40rem; text-align: center; font-size: 0.85rem; color: var(--muted); opacity: 1; }
 .b-rates-link { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; margin-top: 0.4rem; padding: 0.3rem 0; border: 0; border-radius: 0.6rem; background: transparent; box-shadow: none; color: var(--muted); font-size: 0.92rem; text-align: left; }
 .b-rates-link span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .b-rates-link .d-icon { flex: none; width: 1rem; height: 1rem; }
@@ -574,6 +586,11 @@ a.button.primary { display: inline-flex; align-items: center; justify-content: c
 .y-count-wallet .d-between { display: flex; justify-content: space-between; gap: 1rem; }
 .y-count-wallet .d-between strong { overflow-wrap: anywhere; min-width: 0; }
 .y-count-wallet form { gap: 0.3rem; }
+.y-count-sum { display: grid; justify-items: end; text-align: end; flex: none; max-width: 55%; }
+.y-count-sum small { color: var(--muted); font-size: 0.86rem; }
+.y-count-tip { padding: 0.1rem 0.5rem; border-radius: 99px; background: color-mix(in srgb, #7b5cc4 18%, var(--card)); color: var(--ink); font-size: 0.8rem; font-style: normal; font-weight: 600; white-space: nowrap; }
+.y-count-hint { padding: 0.7rem 0.85rem; border-radius: 1rem; background: color-mix(in srgb, #dda033 20%, var(--card)); color: var(--ink); }
+.y-count-cash button { flex: none; }
 .y-count-cash { display: flex; gap: 0.5rem; }
 .y-count-cash input { flex: 1; min-width: 0; }
 .y-count-change { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }

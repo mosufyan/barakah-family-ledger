@@ -14,9 +14,9 @@ import { icon } from "./daily/icons.js";
 import { jewel, playJewel } from "./tabJewels.js";
 import { categorySections, compareWords, lineSymbol, lineTitle, looseWords, monthSections, yearCompare } from "./yearList.js";
 import { facts, shareStrip, yearBars, yearFacts, yearKey } from "./daily/yearChart.js";
-import { dashboardFigures, ratesLine, ratesPage, SEARCH_RATES_OVER } from "./figures.js";
+import { dashboardFigures, ratesLine, ratesPage, rateWords, SEARCH_RATES_OVER } from "./figures.js";
 import { activityList } from "./activity.js";
-import { activityHtml, bigFigure, dashboardHtml, homeSwitch, moonHtml, offerClearing, pageTop, pills, ratesPageHtml, togetherName, YEAR_HERE } from "./pages.js";
+import { activityHtml, bigFigure, dashboardHtml, rateNoteHtml, homeSwitch, moonHtml, offerClearing, pageTop, pills, ratesPageHtml, togetherName, YEAR_HERE } from "./pages.js";
 import { currencyOf, flagOf, MONEY } from "./countries.js";
 import { EVERY, fromWhere, linesTogether } from "./together.js";
 import { currenciesOf, fixedRates, homeName, homesOf, inHome, isHome, kindFor, kindParts, listOfKind, MOST_HOMES, listFor, rateIn, setListFor, setTargetFor, yearsWith } from "./homes.js";
@@ -448,7 +448,6 @@ let turnstileState = { enabled: false, siteKey: "" };
 let pendingMfaToken = "";
 let mfaSetupSecret = "";
 let mfaSetupQr = "";
-let mfaRecoveryCodes = null;
 let landingAuthError = "";
 let landingAuthNotice = "";
 /** Keep email filled after a failed sign-in / forgot attempt (password never echoed). */
@@ -494,12 +493,8 @@ const viewer = () => {
   return !canEdit(state);
 };
 
-/** Owners can create custom category labels for Transactions. */
-function canManageCategories() {
-  if (viewer()) return false;
-  if (householdMember) return Boolean(householdMember.isOwner);
-  return true;
-}
+/** Zakat's own categories, for whoever may change Zakat. All the others are in Daily. */
+const canManageCategories = () => !viewer();
 
 function catsFor(kind) {
   return categoriesForKind(kind, state.customCategories);
@@ -1071,42 +1066,27 @@ function closeTxnModals() {
   closeZakatDeleteModal();
 }
 
-/** Owner modal: pick transaction type + type a new category name. */
+/** A category of the household's own for Zakat. */
 function openAddCategoryModal() {
   if (!canManageCategories()) {
     openAuthModal("login");
-    toast(viewer() ? "Sign in to make changes" : "Only the Owner can add categories");
+    toast("Sign in to make changes");
     return;
   }
   closeTxnModals();
-  const defaultType =
-    tab === "zakat"
-      ? "zakat"
-      : txnType === "income" || txnType === "invest"
-        ? txnType
-        : "expense";
   const host = document.createElement("div");
   host.dataset.categoryAddModal = "1";
   host.className = "txn-modal-host";
   host.innerHTML = `
     <div class="auth-backdrop" data-action="category-add-dismiss"></div>
     <div class="auth-card txn-add-card" role="dialog" aria-modal="true" aria-labelledby="category-add-title">
-      <p class="eyebrow">Categories</p>
+      <p class="eyebrow">Zakat</p>
       <h2 id="category-add-title">Add category</h2>
-      <p class="muted">Choose the type, then enter a category name. It appears in that type’s list (A–Z).</p>
+      <p class="muted">For something you own that Zakat’s list does not have. Categories for income and spending are in Daily tools.</p>
       <form class="auth-form txn-add-form" data-category-add-form>
         <label class="field">
-          <span>Category type</span>
-          <select data-category-add="type" required>
-            <option value="expense" ${defaultType === "expense" ? "selected" : ""}>Expenses</option>
-            <option value="income" ${defaultType === "income" ? "selected" : ""}>Income</option>
-            <option value="invest" ${defaultType === "invest" ? "selected" : ""}>Investments</option>
-            <option value="zakat" ${defaultType === "zakat" ? "selected" : ""}>Zakat assets</option>
-          </select>
-        </label>
-        <label class="field">
           <span>Category name</span>
-          <input data-category-add="label" type="text" maxlength="80" placeholder="e.g. Pet care" required autofocus autocomplete="off" />
+          <input data-category-add="label" type="text" maxlength="80" placeholder="e.g. Rare coins" required autofocus autocomplete="off" />
         </label>
         <p class="banner warn-banner txn-add-error" data-category-add-error hidden></p>
         <div class="auth-actions">
@@ -1119,7 +1099,6 @@ function openAddCategoryModal() {
   applyDataCss(host);
   document.body.appendChild(host);
 
-  const typeSelect = host.querySelector('[data-category-add="type"]');
   const labelInput = host.querySelector('[data-category-add="label"]');
   const errEl = host.querySelector("[data-category-add-error]");
   const showFormError = (msg) => {
@@ -1145,11 +1124,11 @@ function openAddCategoryModal() {
     e.preventDefault();
     clearFormError();
     if (!canManageCategories()) {
-      showFormError("Only owners can add categories");
+      showFormError("Sign in to make changes");
       return;
     }
     const parsed = parseCustomCategoryForm({
-      type: typeSelect.value,
+      type: "zakat",
       label: labelInput.value,
       customCategories: state.customCategories,
     });
@@ -2109,6 +2088,7 @@ function renderZakat(year) {
           </table>
         </div>
       </section>
+      ${rateNoteHtml(rateWords(state, year.id, "zakat"))}
       </div>
     </div>
   `;
@@ -2536,7 +2516,6 @@ async function doLogout() {
     void dailyPage?.then(({ forgetDaily }) => forgetDaily());
     mfaSetupSecret = "";
     mfaSetupQr = "";
-    mfaRecoveryCodes = null;
     pendingMfaToken = "";
     authScreen = "home";
     landingAuthError = "";
@@ -3868,6 +3847,7 @@ function renderDashboard(year) {
   const listed = dashHome === "both" ? most : dashHome;
   return dashboardHtml({
     rates: ratesLine(state, year.id),
+    rateNote: rateWords(state, year.id),
     top: topOptions({ action: "dash-currency", now: dashCurrency, all: currenciesOf(state) }),
     color: topColor("family"),
     figures: dashboardFigures(state, year.id, dashCurrency),
@@ -4179,6 +4159,10 @@ function openInvestCount(kind) {
     if (el.name === "count" || el.name === "show") void send({ groups: [{ kind, [el.name]: el.value }] });
     else if (el.dataset.countWallet) void send({ wallets: [{ id: el.dataset.countWallet, count: el.value || null }] });
   });
+  host.addEventListener("click", (e) => {
+    const use = e.target.closest("[data-count-use]"), form = use?.closest("form");
+    if (form) void send({ cash: [{ id: form.dataset.countCash, year: Number(form.dataset.year), amount: Number(use.dataset.countUse) }] });
+  });
   host.addEventListener("submit", (e) => {
     e.preventDefault();
     const form = e.target;
@@ -4249,9 +4233,6 @@ function renderTransactions(year) {
   const totalPrimary = say(total);
   const listFiltered = items.length !== rawList.length;
   const totalAlt = pair.other ? `≈ ${pair.beside(total)} ${pair.at}` : "";
-  const categoryBtn = canManageCategories()
-    ? `<button type="button" data-action="add-category">New category</button>`
-    : "";
 
   const footerLabel = every
     ? `${typeLabel} in all countries, ${escapeHtml(year.label)}`
@@ -4284,7 +4265,7 @@ function renderTransactions(year) {
           ${chosenHere
               ? `<p class="txn-from-daily">${investChosen(state, txnCountry) ? "You choose these" : "Some of these are picked by hand"}: add what you invested, or pick the transfers from Daily that were investments.</p>
                 <div class="d-pills txn-invest-actions"><button type="button" class="is-main" data-action="add-txn" ${disabled}>${icon("plus")}Add investment</button><button type="button" data-action="invest-pick" ${disabled}>${icon("import")}Pick from Daily</button></div>`
-              : `<p class="txn-from-daily">These come from Daily by themselves, month by month. To add or change one, use Daily.</p>`}${categoryBtn ? `<div class="d-pills">${categoryBtn}</div>` : ""}`,
+              : `<p class="txn-from-daily">These come from Daily by themselves, month by month. To add or change one, use Daily.</p>`}`,
       })}
         ${investSource}
         ${items.length ? `<div class="y-view">${pills("txn-view", { month: "By month", category: "By category" }, txnView, "How to list")}</div>` : ""}
@@ -4298,6 +4279,7 @@ function renderTransactions(year) {
                 ? `<div class="d-nothing">${icon("list")}<strong>No investments yet for ${escapeHtml(year.label)}</strong><p>Add what you invested in ${escapeHtml(countryLabel)}, or pick it from Daily.</p></div>`
               : `<div class="d-nothing">${icon("list")}<strong>Nothing in Daily for ${escapeHtml(year.label)}</strong><p>As soon as Daily has ${escapeHtml(typeLabel.toLowerCase())} in ${escapeHtml(every ? "any country" : inHome(txnCountry))}, it shows here.</p></div>`,
         })}
+        ${rateNoteHtml(rateWords(state, year.id))}
     </div>
   `;
 }
@@ -4551,11 +4533,6 @@ function authenticatorHtml() {
           : ""
       }
       <p class="muted">Status: <strong>${mfaOn ? "Authenticator on" : "Authenticator off"}</strong></p>
-      ${
-        mfaRecoveryCodes?.length
-          ? `<div class="field stack-mt-10"><label>Backup codes (save these now)</label><textarea readonly rows="4">${escapeHtml(mfaRecoveryCodes.join("\n"))}</textarea></div>`
-          : ""
-      }
       ${
         mfaSetupSecret
           ? `<div class="mfa-setup stack-mt-12">
@@ -6173,7 +6150,6 @@ document.addEventListener("click", (e) => {
         void dailyPage?.then(({ forgetDaily }) => forgetDaily());
         mfaSetupSecret = "";
         mfaSetupQr = "";
-        mfaRecoveryCodes = null;
         pendingMfaToken = "";
         authScreen = "home";
         landingAuthError = "";
@@ -6228,7 +6204,6 @@ document.addEventListener("click", (e) => {
         mfaSetupSecret = res.secret || "";
         const qr = String(res.qrDataUrl || "");
         mfaSetupQr = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr) ? qr : "";
-        mfaRecoveryCodes = null;
         toast(res.message || "Scan the QR code with your authenticator app");
       })
       .catch((err) => toast(err.message || "Could not start setting up the authenticator. Try again."))
@@ -6249,19 +6224,21 @@ document.addEventListener("click", (e) => {
     const code = document.querySelector("[data-mfa-enable-code]")?.value || "";
     cloudBusy = true;
     render();
-    cloudMfaEnable({ secret: mfaSetupSecret, code })
-      .then((res) => {
+    // What shows the codes is fetched first: once it is on, they come only this once.
+    let showBackupCodes;
+    import("./recovery/ui.js")
+      .then((page) => { ({ showBackupCodes } = page); return cloudMfaEnable({ secret: mfaSetupSecret, code }); })
+      .then(async (res) => {
         mfaSetupSecret = "";
         mfaSetupQr = "";
-        mfaRecoveryCodes = res.recoveryCodes || [];
-        if (householdMember) {
-          householdMember.mfaEnabled = true;
-          householdMember.mfaSetupRequired = false;
-        }
+        const codes = res.recoveryCodes || [], waiting = householdMember?.mfaSetupRequired;
+        if (!householdMember) return;
+        Object.assign(householdMember, { mfaEnabled: true, mfaSetupRequired: false, recoveryCodesLeft: codes.length });
+        // The codes first: they are shown only now, whatever else goes wrong.
+        if (codes.length) showBackupCodes(codes);
         toast(res.message || "Authenticator enabled");
-        if (householdMember) {
-          openHousehold(householdMember).catch((err) => toast(err.message || "Could not open Family. Try again."));
-        }
+        // An owner who had to turn it on first has not seen Family yet.
+        if (waiting) await openHousehold(householdMember).catch((err) => toast(err.message || "Could not open Family. Try again.")).finally(hideLoading);
       })
       .catch((err) => toast(err.message || "Could not turn on the authenticator. Try again."))
       .finally(() => {
@@ -6284,7 +6261,6 @@ document.addEventListener("click", (e) => {
     cloudMfaDisable({ password, code })
       .then((res) => {
         if (householdMember) householdMember.mfaEnabled = false;
-        mfaRecoveryCodes = null;
         toast(res.message || "Authenticator disabled");
       })
       .catch((err) => toast(err.message || "Could not turn off the authenticator. Try again."))

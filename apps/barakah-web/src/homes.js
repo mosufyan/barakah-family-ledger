@@ -79,6 +79,8 @@ export function rateIn(year, currency) {
   return Number(year?.rates?.[currency]) || MONEY.get(currency)?.about || 1;
 }
 export const rateFor = (year, country) => rateIn(year, currencyOf(country));
+/** "₹88.68 INR": how much of a currency one dollar buys, in words. */
+export const rateSaid = (code, rate) => `${MONEY.get(code)?.symbol.trim() ?? ""}${rate.toLocaleString("en-US", { maximumFractionDigits: rate < 10 ? 4 : 2 })} ${code}`;
 
 /**
  * Each year's own rates, as { "2025": { INR: 88.7 } }, so Daily adds a year up as Family does.

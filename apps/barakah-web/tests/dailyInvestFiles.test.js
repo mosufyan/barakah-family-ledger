@@ -48,13 +48,14 @@ describe("the report", () => {
   const sheets = (b, parts) => Object.fromEntries(reportSheets(reportFigures(b, RATES, TODAY, { start: "2026-01-01", end: TODAY }), parts));
   it("gives the figures only with the wallets and net worth parts", () => {
     const none = JSON.stringify(sheets(made(), {}));
-    for (const word of ["You put in", "Gain", "In investments"]) expect(none).not.toContain(word);
+    for (const word of ["You put in", "Gain", "Invested now"]) expect(none).not.toContain(word);
     const both = sheets(made(), { wallets: true, worth: true });
     const [head, ...rows] = both.Wallets;
-    expect(head.slice(4)).toEqual(["You put in", "Cash in it", "In investments", "Gain, or loss with a minus", "Gain (%)", "Updated"]);
-    expect(rows.find((r) => r[0] === "fund").slice(3)).toEqual([7500, 7000, 2000, 5500, 500, 7.1, "2026-12-12"]);
-    expect(rows.find((r) => r[0] === "plan").slice(4)).toEqual(Array(6).fill(""));
-    expect(both.Summary).toContainEqual(["Investments in it, worth now", 8400]);
-    expect(both.Summary).toContainEqual(["You put in", 7000]);
+    expect(head.slice(4)).toEqual(["You put in, cash included", "Cash, not invested", "Invested now", "You invested", "Gain, or loss with a minus", "Gain (%)", "Updated"]);
+    expect(rows.find((r) => r[0] === "fund").slice(3)).toEqual([7500, 7000, 2000, 5500, 5000, 500, 10, "2026-12-12"]);
+    expect(rows.find((r) => r[0] === "plan").slice(4)).toEqual(Array(7).fill(""));
+    expect(both.Summary).toContainEqual(["Investments in it, worth now", 6400]);
+    expect(both.Summary).toContainEqual(["Cash, not invested", 2000]);
+    expect(both.Summary).toContainEqual(["You put in, cash included", 7000]);
   });
 });

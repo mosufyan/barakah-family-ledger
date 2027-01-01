@@ -171,9 +171,10 @@ button.d-row:hover { background: var(--surface); box-shadow: 0 0 0 0.4rem var(--
 .d-invest > div { min-width: 0; }
 .d-invest dt { color: var(--muted); font-size: 0.86rem; }
 .d-invest dd { margin: 0; font: 500 1.2rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.d-all { color: var(--muted); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
 .d-invest .is-wide { grid-column: 1 / -1; }
-.d-invest .is-cash, .d-mix > :first-child { --tint: #1f8f78; }
-.d-invest .is-inside, .d-mix > :last-child { --tint: #7b5cc4; }
+.d-invest .is-cash, .d-mix > :last-child { --tint: #1f8f78; }
+.d-invest .is-inside, .d-mix > :first-child { --tint: #7b5cc4; }
 .d-invest :is(.is-cash, .is-inside) dt::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-inline-end: 0.4rem; border-radius: 50%; background: var(--tint); }
 .d-mix { display: flex; gap: 3px; height: 0.6rem; border-radius: 9px; overflow: hidden; }
 .d-mix > i { flex: var(--part) 1 0; background: var(--tint); }
@@ -243,11 +244,11 @@ button.d-row:hover { background: var(--surface); box-shadow: 0 0 0 0.4rem var(--
 .d-dial { display: grid; justify-items: center; text-align: center; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
 .d-dial > span { position: relative; width: 4rem; height: 4rem; display: grid; place-items: center; }
 .d-dial svg:first-child { position: absolute; inset: 0; fill: none; stroke-width: 4; stroke-linecap: round; }
-.d-dial circle { stroke: color-mix(in srgb, currentColor 10%, transparent); }
+.d-dial circle { stroke: color-mix(in srgb, var(--tint) 20%, transparent); }
 .d-dial circle + circle { stroke: var(--tint); }
 .d-dial strong { font-size: 0.88rem; font-weight: 600; }
 .d-dial.is-over circle + circle { stroke: var(--coral); }
-.d-dial.is-over small, .d-dial.is-over .d-icon { color: var(--coral); }
+.d-dial.is-over small { color: var(--coral); }
 /* Giving goal: a ring that fills towards the month's goal, green and ticked once reached. */
 .d-goal { display: flex; align-items: center; gap: 1rem; }
 .d-goal-ring { position: relative; flex: none; width: 3.6rem; height: 3.6rem; display: grid; place-items: center; color: #5f9a46; }

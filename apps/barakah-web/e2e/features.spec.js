@@ -104,6 +104,8 @@ test("chips change the words and the clip, and the arrow keys move between them"
 });
 
 test("every feature shows exactly one iPhone and no browser window, and every clip and picture is served", async ({ page }) => {
+  const asked = [];
+  page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/clips/web/")) asked.push(request.url()); });
   await page.goto(HOW);
   await expect(page.locator("[data-h-band]")).toHaveCount(6);
   const seen = await page.evaluate(() => [...document.querySelectorAll("[data-h-tab]")].map((tab) => {
@@ -118,7 +120,7 @@ test("every feature shows exactly one iPhone and no browser window, and every cl
       quiet: media.tagName !== "VIDEO" || (media.muted && media.loop && media.hasAttribute("playsinline") && media.preload === "none" && !media.autoplay),
     };
   }));
-  expect(seen.length).toBeGreaterThanOrEqual(29);
+  expect(seen.length).toBeGreaterThanOrEqual(33);
   for (const one of seen) {
     expect(one, one.id).toMatchObject({ phones: 1, media: 1, browsers: 0, words: true, quiet: true });
     expect(one.steps, one.id).toBeGreaterThanOrEqual(2);
@@ -135,8 +137,8 @@ test("every feature shows exactly one iPhone and no browser window, and every cl
     if (res.status() !== 200 || !kind.test(res.headers()["content-type"] || "")) missing.push(src);
   }
   expect(missing).toEqual([]);
-  // Nothing on the public pages asks for a website clip any more.
-  expect((await page.request.get("/clips/web/dashboard.mp4")).headers()["content-type"] || "").not.toMatch(/video/);
+  // The website's own clips are for its guides, after signing in.
+  expect(asked).toEqual([]);
 });
 
 test("a clip plays while it is on screen, and Pause stops it and stays chosen", async ({ page }) => {

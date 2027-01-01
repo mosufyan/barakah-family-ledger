@@ -4,15 +4,17 @@
 #   scripts/test-console.sh light|dark          APP=<a simulator Barakah.app>  uses that build
 #   CONSOLE_TESTS=testEveryPage               only that one
 #   CONSOLE_SHOTS=<folder>                      keeps a picture of each page
+#   FILM_SIM=<name>                             another simulator, while the films use theirs
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-light}
 case $mode in light) port=${FILM_PORT:-3050}; dark=0 ;; dark) port=${FILM_PORT:-3060}; dark=1 ;; *) echo "light or dark?"; exit 1 ;; esac
 work=${FILM_WORK:-${TMPDIR:-/tmp}/barakah-films}/console-$mode; mkdir -p "$work"
+sim=${FILM_SIM:-Barakah Films $mode}
 export FILM_PORT=$port FILM_MAIL=$work/mail.log FILM_CONSOLE=$work/console.key FILM_CHAT=1
 rm -f "$FILM_MAIL" "$FILM_CONSOLE"
-udid=$(xcrun simctl list devices available | grep -F "    Barakah Films $mode (" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
-[ -n "$udid" ] || udid=$(xcrun simctl create "Barakah Films $mode" "iPhone 18 Pro")
+udid=$(xcrun simctl list devices available | grep -F "    $sim (" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+[ -n "$udid" ] || udid=$(xcrun simctl create "$sim" "iPhone 18 Pro")
 xcrun simctl shutdown "$udid" 2>/dev/null || true; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" >/dev/null
 xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl spawn "$udid" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true

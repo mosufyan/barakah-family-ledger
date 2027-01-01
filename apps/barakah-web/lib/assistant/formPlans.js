@@ -1,5 +1,5 @@
 /** The kinds of question about later, and about what is set aside, owed or planned. Used by formAnswer.js only. */
-import { dailySums, GROWS, HOLDS_CASH, knownText, putInBy, shareText } from "../../src/daily/book.js";
+import { dailySums, GROWS, HOLDS_CASH, knownText, putInBy, shareOf, shareText } from "../../src/daily/book.js";
 import { currencyOf } from "../../src/countries.js";
 import { homeName } from "../../src/homes.js";
 import { addDays, addMonths, monthHolding } from "../../src/daily/day.js";
@@ -315,7 +315,7 @@ export const PLANS = {
       const word = (x) => (x.gain === null ? "what you put in is not recorded, so I can't say its gain or loss" : x.gain === 0 ? "no gain or loss" : `a ${x.gain > 0 ? "gain" : "loss"} of`);
       const rows = list.map((w) => ({ w, ...all.each.get(w.id) })).sort((a, b) => ((b.percent ?? -Infinity) - (a.percent ?? -Infinity)) * (c.form.order === "least" ? -1 : 1)), known = rows.filter((x) => x.percent !== null), unit = (x) => (n) => c.money(n, x.w.currency);
       return lines(c.head(found.length ? c.title("worth", found) : "Investments", `today, ${dayName(c.today)}`), "", c.form.order && known.length > 1 && `**${clean(known[0].w.name)}** did ${c.form.order === "least" ? "worst" : "best"}${known.length < rows.length ? " of those with what you put in recorded" : ""}.`,
-        `Worth **${say(all.worth)}** now. ${all.gain === null ? "What you put in is not recorded, so I can't say the gain or loss." : `You put in **${say(all.putIn)}**: ${word(all)}${all.gain ? ` **${say(Math.abs(all.gain))}**${all.percent === null ? "" : ` (${shareText(Math.abs(all.percent))})`}` : ""}.${knownText(all) ? ` ${knownText(all)}.` : ""}`}`, "",
+        `Worth **${say(all.worth)}** now. ${all.gain === null ? "What you put in is not recorded, so I can't say the gain or loss." : `You put in **${say(all.putIn)}**: ${word(all)}${all.gain ? ` **${say(Math.abs(all.gain))}**${all.percent === null ? "" : ` (${shareText(Math.abs(all.percent))} ${shareOf(all)})`}` : ""}.${knownText(all) ? ` ${knownText(all)}.` : ""}${all.cash ? ` **${say(all.cash)}** of it is cash, not invested.` : ""}`}`, "",
         rows.map((x) => `- **${clean(x.w.name)}:** worth ${unit(x)(x.worth)}, ${x.putIn === null ? "" : `${unit(x)(x.putIn)} put in, `}${word(x)}${x.gain ? ` ${unit(x)(Math.abs(x.gain))}` : ""}`), all.known < all.count && "\nOpen a wallet in Daily and choose **Add what you put in**.");
     }
     const total = each.reduce((n, x) => n + x.gain, 0), say = (n) => `${n < 0 ? "down" : "up"} **${c.money(Math.abs(n))}**`;

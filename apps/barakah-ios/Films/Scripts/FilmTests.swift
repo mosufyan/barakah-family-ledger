@@ -18,7 +18,19 @@ import notify
         continueAfterFailure = false
         XCUIDevice.shared.appearance = dark ? .dark : .light
         open()
+        full()
     }
+
+    /// Early in a month or a year there is little to see, so the films look at the one before.
+    private func full() {
+        guard name.contains("Films ") else { return }
+        let now = Calendar.current.dateComponents([.month, .day], from: .now)
+        if now.month == 1 { go("dashboard"); let before = app.buttons["Year before"].firstMatch; need(before).tap(); pause(0.8) }
+        if now.day! < 15 { go("daily"); need(app.buttons["Month before"].firstMatch).tap(); pause(0.8) }
+    }
+
+    /// Back to the year it is now, for what only the newest year has.
+    func newest() { let after = app.buttons["Year after"].firstMatch; if after.exists, after.isEnabled { after.tap(); pause(1) } }
 
     /// When a film gets stuck, say what was on the screen.
     override func tearDown() async throws {
@@ -161,6 +173,12 @@ import notify
         // Scrolling down makes the bar small; a tap on what is left of it brings its buttons back.
         for _ in 0..<3 where !app.tabBars.buttons[name].isHittable { app.windows.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.095, dy: 0.945)).tap(); pause(0.8) }
         need(app.tabBars.buttons[name]).tap(); touched(); pause(1); quiet()
+    }
+
+    /// More lies over the whole app: back to its first page, then close it.
+    func closeMore() {
+        for _ in 0..<3 where !app.buttons["Close"].firstMatch.isHittable { app.buttons["BackButton"].firstMatch.tap(); pause(0.7) }
+        need(app.buttons["Close"].firstMatch).tap(); touched(); pause(0.9); quiet()
     }
 
     /// A slow scroll a person can follow.

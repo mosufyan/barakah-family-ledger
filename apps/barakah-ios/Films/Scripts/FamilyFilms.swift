@@ -43,16 +43,6 @@ final class FamilyFilms: FilmTests {
         }
     }
 
-    func testCategories() {
-        go("daily")
-        film("categories") {
-            tap("More"); pause(0.6)
-            find("Years and categories"); tap("Years and categories")
-            step(); find("Add a category"); tap("Add a category")
-            step(); let name = need(app.alerts.textFields.firstMatch); type("Quran class"); _ = name; pause(0.6); app.alerts.buttons["Add"].tap(); pause(1.4)
-        }
-    }
-
     func testExchangeRate() {
         go("more")
         film("exchange-rate") {
@@ -86,9 +76,13 @@ final class FamilyFilms: FilmTests {
 
     func testYearInvest() {
         go("dashboard")
+        newest()
         film("year-invest") {
             tap("Transactions"); tap("🇺🇸 USA"); kind("Invest")
-            step(); find("529 plan, $2,400"); tap("529 plan, $2,400"); pause(1.4)
+            step(); find("How your investments count")
+            let plan = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '529 plan' AND label CONTAINS 'moved in'")).firstMatch
+            for _ in 0..<4 where !plan.isHittable { down(0.25) }
+            plan.tap(); touched(); pause(1.4)
             step(); tap("Don’t count"); pause(1.8); tap("Cancel"); pause(0.8)
             step(); find("Today’s worth, Everyone"); tap("Today’s worth, Everyone"); pause(1.4); tap("Done"); pause(1.8)
         }

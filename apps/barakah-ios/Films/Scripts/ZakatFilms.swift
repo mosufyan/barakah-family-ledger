@@ -18,8 +18,14 @@ final class ZakatFilms: FilmTests {
             find("Add something you own or owe"); tap("Add something you own or owe")
             step(); find("401(k)"); pause(0.6); tap("401(k)"); pause(0.5)
             step(); amounts("52000")
-            step(); down(0.3); pause(1.6); tap("Save"); pause(0.8)
+            tap("Save"); pause(1.2)
+            step(); for _ in 0..<4 { up(0.45) }; newest(); find("Copy from last year"); tap("Copy from last year"); pause(2); tap("Cancel")
+            step(); find("Add something you own or owe"); tap("Add something you own or owe"); find("401(k)"); tap("401(k)"); pause(0.5)
+            let tax = app.textFields["e.g. 22"], penalty = app.textFields["e.g. 10"]
+            for _ in 0..<4 where !penalty.isHittable { down(0.2) }
+            need(tax).tap(); type("22"); need(penalty).tap(); type("10"); pause(1.8)
         }
+        tap("Cancel")
     }
 
     private func amounts(_ digits: String) {
@@ -44,9 +50,29 @@ final class ZakatFilms: FilmTests {
             find("Your rules"); pause(0.6)
             step(); find("Shares kept for years"); pause(2)
             step(); up(0.3); tap("Hanafi"); pause(0.6); tap("Rounded"); pause(1)
+            step(); find("Investments count as"); pause(0.8); tap("What you invested"); tap("Today’s worth"); pause(1.4)
             step(); for _ in 0..<5 { up(0.45) }; pause(1.6)
         }
         find("Your rules"); find("Weights for the nisab"); tap("Rounded"); tap("Hanafi")
+        find("Investments count as"); tap("Today’s worth"); tap("What you invested")
+    }
+
+    func testCategories() {
+        go("zakat")
+        film("categories") {
+            find("Add something you own or owe"); tap("Add something you own or owe"); pause(0.6); find("Add a category")
+            step(); tap("Add a category"); need(app.alerts.textFields.firstMatch); type("Rare coins"); pause(0.6); app.alerts.buttons["Add"].tap(); pause(1.8)
+        }
+    }
+
+    func testZakatFreeze() {
+        go("zakat")
+        film("zakat-freeze") {
+            find("Freeze Zakat"); tap("Freeze Zakat")
+            step(); pause(2.4)
+            step(); need(app.navigationBars.buttons["Freeze"]).tap(); pause(2.4)
+            step(); find("Unfreeze"); tap("Unfreeze"); pause(1.2); need(app.alerts.buttons["Unfreeze"]).tap(); pause(1.6)
+        }
     }
 
     func testZakatDate() {

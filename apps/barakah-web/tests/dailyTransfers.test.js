@@ -174,7 +174,7 @@ describe("wallet kind totals", () => {
       { id: "cash", name: "Cash", kind: "cash", icon: "banknote.fill", color: "#5F9A46", currency: "USD", opening: 50, inNetWorth: true, archived: false },
     );
     const sums = dailySums(book, { INR: 85 }, "2026-12-20");
-    expect(sums.kindTotal("retirement")).toEqual({ all: 1300, outside: 1000 });
+    expect(sums.kindTotal("retirement")).toEqual({ all: 1300, outside: 1000, waiting: 0 });
     expect(sums.netWorth("retirement")).toBe(300);
     expect(checkDailyBook(book).problem).toBeUndefined();
   });

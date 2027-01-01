@@ -11,7 +11,7 @@ import { writeRiskForIntent } from "../src/assistant/confirmCard.js";
 import { moneyIn } from "../src/calc.js";
 import { VOICE_LOCALE_IDS, listPublicVoiceLocales } from "../lib/assistant/voiceLocales.js";
 import { categoriesForKind, categoryMeta, guessCategoryForKind, OFFERED_BUCKETS } from "../src/categories.js";
-import { dashboardFigures, ratesLine, ratesPage, SEARCH_RATES_OVER, totalFigures } from "../src/figures.js";
+import { dashboardFigures, ratesLine, ratesPage, rateWords, SEARCH_RATES_OVER, totalFigures } from "../src/figures.js";
 import { GOLD_KARATS, isMetalZakatCategory, metalFinalAmount, percentOfLiveRate, rateForKarat, zakatMetal } from "../src/metals.js";
 import { buildCsvExport, buildExcelSheets, buildWholeSheets } from "../src/exportFormats.js";
 import { bringYears, importPlan, readData } from "../src/barakahData.js";
@@ -29,6 +29,7 @@ import { addPickedInvestments, canPickInvest, investCandidates, investChosen, in
 import { canFetchLiveFx } from "../src/fx.js";
 import { plainLists } from "../src/pages.js";
 import { copiedBefore } from "../src/daily/copied.js";
+import { oldCategories } from "../src/daily/oldCategories.js";
 import { oldFixed } from "../src/daily/oldFixed.js";
 import { applyDailySend, fromDaily, planDailySends, waitingSends } from "../src/daily/send.js";
 import { firstGuide } from "../src/guide/first.js";
@@ -219,6 +220,7 @@ globalThis.LedgerCore = {
       investBy: sheet.rules?.investBy || "invested",
       investNotes: zakatInvestNotes(state, sheet),
       twiceNote: zakatTwiceNote(sheet),
+      rateNote: rateWords(state, yearId, "zakat"),
       canFreeze: canFreezeZakat(state, yearId),
       freeze: freezeAsk(state, yearId, currency, todayIs().slice(0, 4)),
       frozen: frozenSaid(state, yearId, currency),
@@ -276,7 +278,7 @@ globalThis.LedgerCore = {
   /** The page "Currencies and rates" at one year, and the line in Family that opens it. */
   rates(yearId, owner) {
     const page = ratesPage(state, yearId, owner);
-    return JSON.stringify({ ...page, line: ratesLine(state, yearId), search: page.rates.length > SEARCH_RATES_OVER });
+    return JSON.stringify({ ...page, line: ratesLine(state, yearId), words: rateWords(state, yearId), search: page.rates.length > SEARCH_RATES_OVER });
   },
 
   /** Ledger changes with what the server sent (sign-ins, security, sharing), as the role allows. */
@@ -300,6 +302,9 @@ globalThis.LedgerCore = {
         rows: (state.customCategories?.[type] || []).map((c) => ({ id: c.id, label: c.label, icon: c.icon || "", symbol: lineSymbol({ label: c.label }, c.id), color: c.color || "#7A868C" })),
       }))
     ),
+
+  /** Family's own categories that this Daily does not have. */
+  oldCategories: (bookJson) => JSON.stringify(oldCategories(state, JSON.parse(bookJson))),
 
   /** Family's old fixed costs that this Daily could repeat instead. */
   oldFixed: (bookJson, today) => JSON.stringify(oldFixed(state, JSON.parse(bookJson), today)),

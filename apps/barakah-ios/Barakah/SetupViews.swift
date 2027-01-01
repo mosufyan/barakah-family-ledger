@@ -3,17 +3,13 @@ import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The years in the ledger and the categories the household made.
+/// The countries and years in the ledger. Categories are in Daily tools, and Zakat's own on its page.
 struct YearsView: View {
     @EnvironmentObject private var store: LedgerStore
     @StateObject private var run = Runner()
-    @State private var adding: String?
-    @State private var name = ""
     @State private var deleting: String?
     @State private var choosing = false
-    @State private var removing: (type: String, category: LedgerCore.Category)?
 
-    private static let lists = ["expense": "Expenses", "income": "Income", "invest": "Investments", "zakat": "Zakat"]
     private var canEdit: Bool { store.member?.canEdit == true }
     private var nextYear: String { String((store.years.compactMap(Int.init).max() ?? 2025) + 1) }
     private var earlierYear: String { String((store.years.compactMap(Int.init).min() ?? 2025) - 1) }
@@ -45,44 +41,16 @@ struct YearsView: View {
                 } header: { Text("Years").foregroundStyle(Color.soft) } footer: { Quiet {
                     if canEdit { Text(store.member?.isOwner == true ? "Your zakat rules are copied from the latest year. Everything else starts empty. Swipe a year to delete it." : "Your zakat rules are copied from the latest year. Everything else starts empty. Only the Owner can delete a year.") }
                 } }
-                // Family's old "fixed" categories stay saved, with nothing left to choose them for.
-                ForEach((store.revision > 0 ? try? store.core.customCategories() : nil)?.filter { $0.type != "fixed" } ?? [], id: \.type) { list in
-                    Section("\(Self.lists[list.type] ?? list.type): your own categories") {
-                        ForEach(list.rows) { category in
-                            HStack(spacing: 12) {
-                                Badge(icon: category.symbol ?? "tag.fill", color: category.color ?? "#6B7FA8", size: 30).accessibilityHidden(true)
-                                Text(category.label)
-                            }
-                            .swipeActions(allowsFullSwipe: false) {
-                                if canEdit { Button("Remove") { removing = (list.type, category) }.tint(.red) }
-                            }
-                        }
-                        if canEdit { Button("Add a category", systemImage: "plus") { name = ""; adding = list.type } }
-                    }
-                }
             }
             .listRowBackground(Color.card)
         }
         .sheet(isPresented: $choosing) { HouseholdCountries() }
-        .page("Years and categories")
+        .page("Years and countries")
         .reports(run)
-        .alert("New category", isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }), presenting: adding) { type in
-            TextField("Name", text: $name)
-            Button("Add") { run { try await store.save(.ledger("category_add", ["type": type, "label": name])); return "\(name) added" } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("For \((Self.lists[$0] ?? "").lowercased()).") }
         .alert("Delete \(deleting ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { year in
             Button("Delete \(year)", role: .destructive) { run { try await store.save(.ledger("year_delete", ["yearId": year]), year: year); return "\(year) deleted" } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Everything in \($0) is deleted for the whole household. Save a backup first if you might need it. If anyone's Daily has transactions in \($0), the year comes back with their totals, but without its Zakat.\((try? store.core.zakat($0, currency: "USD"))?.frozen == nil ? "" : " Its frozen Zakat goes too.")") }
-        .alert("Remove \(removing?.category.label ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            if let removing {
-                Button("Remove", role: .destructive) {
-                    run { try await store.save(.ledger("category_remove", ["type": removing.type, "id": removing.category.id])); return "Category removed" }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Transactions that use it stay, and show as Other.") }
     }
 
     private func add(_ year: String) {

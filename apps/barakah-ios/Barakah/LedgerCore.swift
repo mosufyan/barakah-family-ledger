@@ -273,6 +273,7 @@ final class LedgerCore {
         let investBy: String?
         let investNotes: [String]?
         let twiceNote: String?
+        let rateNote: String?
         let canFreeze: Bool?
         let freeze: Freeze?
         let frozen: Frozen?
@@ -319,7 +320,7 @@ final class LedgerCore {
             let currency, name, flag, shown, find: String, rate: Double
             var id: String { currency }
         }
-        let year, line: String
+        let year, line, words: String
         let frozen, live, search: Bool
         let years: [Year]
         let notes: [String]
@@ -375,6 +376,13 @@ final class LedgerCore {
         (small.entries, small.imports) = ([], nil)
         guard let data = try? JSONEncoder().encode(small) else { return nil }
         return try? call("oldFixed", String(decoding: data, as: UTF8.self), today.description)
+    }
+    /// Family's own categories that this Daily does not have.
+    func oldCategories(_ book: DailyBook) -> [DailyBook.OldCategory] {
+        var small = book
+        (small.entries, small.imports) = ([], nil)
+        guard let data = try? JSONEncoder().encode(small) else { return [] }
+        return (try? call("oldCategories", String(decoding: data, as: UTF8.self))) ?? []
     }
     func languages() throws -> [Category] { try call("languages") }
 

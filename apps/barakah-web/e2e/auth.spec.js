@@ -1,4 +1,4 @@
-import { expect, openLanding, showMenu, signedIn, test } from "./fixtures.js";
+import { expect, openApp, openLanding, openTab, showMenu, signedIn, test } from "./fixtures.js";
 import { OWNER } from "./household.js";
 
 async function fillLogin(page, password = OWNER.password) {
@@ -108,3 +108,36 @@ signedIn("a failed ledger load offers a retry instead of an empty ledger", async
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".tabs")).toBeVisible();
 });
+
+for (const waiting of [false, true]) {
+  signedIn(`turning on the authenticator shows the backup codes once, over an open page${waiting ? ", and then Family for an owner who had to" : ""}`, async ({ page }) => {
+    const codes = Array.from({ length: 8 }, (_, i) => `aaaa${i}-bbbb${i}-cccc${i}`);
+    let on = false;
+    await page.route("**/api/auth/me", async (route) => {
+      const res = await route.fetch(), body = await res.json();
+      if (body.member) Object.assign(body.member, { mfaEnabled: on, mfaSetupRequired: waiting && !on });
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.route("**/api/auth/mfa/setup", (route) => route.fulfill({ json: { secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", message: "Scan it" } }));
+    await page.route("**/api/auth/mfa/enable", (route) => { on = true; return route.fulfill({ json: { ok: true, recoveryCodes: codes } }); });
+    await openApp(page);
+    if (!waiting) { await openTab(page, "settings"); await page.locator('.s-menu [data-page="security"]').click(); }
+    // Its Family is not read yet, so the first visit's welcome shows.
+    else await page.getByRole("button", { name: "Start", exact: true }).click();
+    await page.locator("[data-mfa-setup-password]").fill("made-up");
+    await page.locator('[data-action="mfa-setup"]').click();
+    await page.locator("[data-mfa-enable-code]").fill("123456");
+    await page.locator('[data-action="mfa-enable"]').click();
+    const shown = page.locator("dialog[open] .recovery-codes li");
+    await expect(shown).toHaveText(codes);
+    await expect(page.locator("[data-loading-overlay]")).toHaveCount(0);
+    // Escape does not lose them: only the button that says they were saved closes it.
+    await page.keyboard.press("Escape");
+    await expect(shown).toHaveCount(8);
+    await page.getByRole("button", { name: "I saved them" }).click();
+    await expect(shown).toHaveCount(0);
+    await expect(page.locator("#app")).not.toHaveAttribute("inert");
+    await openTab(page, "dashboard");
+    await expect(page.locator(".b-hero").first()).toBeVisible();
+  });
+}

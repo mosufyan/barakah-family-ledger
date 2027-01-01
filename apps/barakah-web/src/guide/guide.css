@@ -20,7 +20,22 @@
 .g-player > footer button { min-width: 9rem; min-height: 2.75rem; border-radius: 999px; }
 .g-round { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--paper-deep); color: var(--ink); box-shadow: none; }
 .g-demo { display: grid; gap: 0.75rem; justify-items: center; align-content: start; }
-.g-play { min-width: 8rem; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--paper-deep); color: var(--ink); font-weight: 600; box-shadow: none; }
+/* The clip lies over its still picture. Under it: play or pause, and how far each step has come. */
+.r-browser:has(.g-clip) { position: relative; }
+.r-browser .g-clip { position: absolute; inset: 2.2rem 0 0; height: calc(100% - 2.2rem); object-fit: cover; object-position: top; background: none; opacity: 0; transition: opacity 0.25s; }
+.r-browser .g-clip.is-in { opacity: 1; }
+.g-bar { display: flex; align-items: center; gap: 1rem; width: 100%; }
+.g-bar[hidden] { display: none; }
+/* Never so tall that the button under it has to be scrolled to. */
+.g-window .g-demo:has(.r-browser) { width: 100%; max-width: max(17rem, calc((100dvh - 20.5rem) * 1.35)); margin-inline: auto; }
+[data-theme="dark"] .g-window .r-browser { background: #1d2b2f; }
+[data-theme="dark"] .g-window .r-browser .g-chrome { background: #1d2b2f; }
+[data-theme="dark"] .g-window .r-browser .g-chrome > span { background: #0f1a1d; color: #c9d6d5; }
+.g-play { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 7rem; min-height: 2.75rem; padding: 0 1.1rem; border: 0; border-radius: 999px; background: var(--paper-deep); color: var(--ink); font-weight: 600; box-shadow: none; }
+.g-play .d-icon { width: 1.1rem; height: 1.1rem; }
+.g-track { flex: 1; display: flex; gap: 0.3rem; min-width: 0; }
+.g-track i { flex: var(--w) 1 0; height: 0.3rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.g-track b { display: block; height: 100%; border-radius: inherit; background: var(--brand); transform: scaleX(var(--done, 0)); transform-origin: left; transition: transform 0.26s linear; }
 .g-phone { width: 100%; max-width: 15rem; border-radius: 2rem; padding: 0.45rem; background: #12252a; }
 .g-screen { height: 19rem; overflow: hidden; border-radius: 1.6rem; padding: 0.7rem; background: #f3f1ec; color: #12252a; display: grid; gap: 0.7rem; align-content: center; font-size: 0.92rem; line-height: 1.25; }
 .g-screen small { font-size: 0.75rem; color: inherit; }
@@ -100,6 +115,7 @@
   .g-player > footer button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .r-browser .g-clip, .g-track b { transition: none; }
   .g-block, .g-ring circle + circle, .g-bars i, .is-tap::after, .is-tap .g-pick .is-on::after { animation: none !important; }
 }
 

@@ -325,7 +325,7 @@ struct DailyBook: Codable, Equatable {
     private static let guesses: [(kind: String, words: Regex<Substring>)] = [
         ("roth-ira", /\broth\b/), ("529-plan", /\b529\b|college sav/), ("401k", /\b401\s?\(?k/), ("ira", /\bira\b/), ("hsa", /\bhsa\b/), ("crypto", /crypto|bitcoin|\bbtc\b/), ("gold", /\bgold\b/), ("silver", /\bsilver\b/),
         ("ppf", /\bppf\b/), ("pf", /\be?pf\b/), ("nps", /\bnps\b/), ("mutual-funds", /mutual|\bmf\b|\bsip\b/), ("etf", /\betfs?\b/), ("bonds", /\bbonds?\b/),
-        ("stocks", /stock|share|broker|robinhood|etrade|zerodha|\bia\b/),
+        ("stocks", /stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b/),
     ]
     /// The kind of investment a wallet's name points to, the same as on the website.
     static func investingGuess(_ name: String) -> String {
@@ -739,18 +739,27 @@ struct DailySums {
     struct Invested: Equatable {
         var worth = 0.0
         var putIn, gain: Double?
-        /// The gain as a part of what was put in, when that is above zero.
+        /// The gain as a part of what is invested, when that is above zero. Cash neither gains nor loses, so it is left out.
         var percent: Double?
+        /// The worth without cash that waits. Where the cash is not known, all of it.
+        var stake = 0.0
+        /// What was put in without cash that waits. Nothing when the cash is not known, or nothing is invested now.
+        var cost: Double?
         var cash, inside: Double?
         var updated: Day?
 
-        fileprivate init(_ money: Money, worth: Double, putIn: Double?, split: (cash: Double, inside: Double)?, against: Double? = nil, updated: Day? = nil) {
+        fileprivate init(_ money: Money, worth: Double, putIn: Double?, split: (cash: Double, inside: Double)?, against: Double? = nil, stake: Double? = nil, waiting: Double? = nil, updated: Day? = nil) {
             self.worth = money.coins(worth)
+            let waiting = waiting ?? split?.cash ?? 0
+            self.stake = money.coins(stake ?? (self.worth - (split?.cash ?? 0)))
             self.putIn = putIn.map(money.coins)
             if let put = self.putIn {
                 let gain = money.coins(money.coins(against ?? worth) - put)
                 self.gain = gain
-                if put > 0 { percent = gain / put }
+                // With nothing invested now, or more waiting than was put in, there is no cost to say.
+                let spent = money.coins(put - money.coins(waiting))
+                let part = split == nil || money.coins((against ?? worth) - waiting) > 0 ? spent : 0
+                if part > 0 { percent = gain / part; if split != nil { cost = part } }
             }
             (cash, inside) = (split.map { money.coins($0.cash) }, split.map { money.coins($0.inside) })
             self.updated = updated
@@ -778,7 +787,7 @@ struct DailySums {
         /// "2 of 5 wallets have what you put in", when some do not.
         var knownText: String? { known < count ? "\(known) of \(count) wallets \(known == 1 ? "has" : "have") what you put in" : nil }
         /// The same for cash. Nothing when no wallet says.
-        var cashText: String? { cashKnown > 0 && cashKnown < count ? "\(cashKnown) of \(count) wallets \(cashKnown == 1 ? "says" : "say") how much is cash" : nil }
+        var cashText: String? { cashKnown > 0 && cashKnown < count ? "\(cashKnown) of \(count) wallets \(cashKnown == 1 ? "says" : "say") how much is cash. The rest counts as invested." : nil }
     }
 
     /// Income an investment makes by itself, by its category's name: gain, never money put in. The same words as `isGrowth` in book.js.
@@ -799,7 +808,7 @@ struct DailySums {
         let said = own.filter { put[$0.id] != nil }, split = own.filter { each[$0.id]?.cash != nil }
         let all = Invested(
             currency, worth: sum(own) { $0.worth }, putIn: said.isEmpty ? nil : sum(said) { $0.putIn },
-            split: split.isEmpty ? nil : (sum(split) { $0.cash }, sum(split) { $0.inside }), against: sum(said) { $0.worth }
+            split: split.isEmpty ? nil : (sum(split) { $0.cash }, sum(split) { $0.inside }), against: sum(said) { $0.worth }, stake: sum(own) { $0.stake }, waiting: sum(said) { $0.cash }
         )
         return Together(each: each, all: all, count: own.count, known: said.count, cashKnown: split.count)
     }
@@ -832,12 +841,16 @@ struct DailySums {
     }
 
     /// - Parameter kind: one kind of wallet, or net worth across all of them.
-    /// Every wallet of a kind, and how much of that is left out of net worth.
-    func kindTotal(_ kind: DailyBook.Kind) -> (all: Double, outside: Double) {
+    /// Every wallet of a kind, and how much of that is left out of net worth. Cash that waits in Investments counts as Cash:
+    /// `waiting` is how much moved there. Retirement and Children keep theirs, since it is not free to spend.
+    func kindTotal(_ kind: DailyBook.Kind) -> (all: Double, outside: Double, waiting: Double) {
         let balances = balances()
         let list = book.wallets.filter { $0.kind == kind }
         func of(_ some: [DailyBook.Wallet]) -> Double { some.reduce(0) { $0 + convert(balances[$1.id] ?? 0, from: $1.currency, to: currency) } }
-        return (of(list), of(list.filter { !$0.inNetWorth }))
+        func waits(_ some: [DailyBook.Wallet]) -> Double { some.reduce(0) { $0 + convert($1.split(balances[$1.id] ?? 0)?.cash ?? 0, from: $1.currency, to: currency) } }
+        let ready = kind == .cash || kind == .investing ? book.wallets.filter { $0.kind == .investing } : [], sign = kind == .cash ? 1.0 : -1.0
+        let moved = sign * waits(ready), movedOut = sign * waits(ready.filter { !$0.inNetWorth })
+        return (of(list) + moved, of(list.filter { !$0.inNetWorth }) + movedOut, abs(moved))
     }
 
     /// Net worth, or with `everything` the wallets left out of net worth too, such as retirement.
@@ -1015,7 +1028,7 @@ struct DailySums {
     private static let guesses: [(kind: String, words: NSRegularExpression)] = [
         ("roth-ira", #"\broth\b"#), ("529-plan", #"\b529\b|college sav"#), ("401k", #"\b401\s?\(?k"#), ("ira", #"\bira\b"#), ("hsa", #"\bhsa\b"#), ("crypto", #"crypto|bitcoin|\bbtc\b"#),
         ("gold", #"\bgold\b"#), ("silver", #"\bsilver\b"#), ("ppf", #"\bppf\b"#), ("pf", #"\be?pf\b"#), ("nps", #"\bnps\b"#), ("mutual-funds", #"mutual|\bmf\b|\bsip\b"#),
-        ("etf", #"\betfs?\b"#), ("bonds", #"\bbonds?\b"#), ("stocks", #"stock|share|broker|robinhood|etrade|zerodha|\bia\b"#),
+        ("etf", #"\betfs?\b"#), ("bonds", #"\bbonds?\b"#), ("stocks", #"stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b"#),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1.replacingOccurrences(of: "\\b", with: "(?:(?<![a-z0-9_])(?=[a-z0-9_])|(?<=[a-z0-9_])(?![a-z0-9_]))"))) }
 
     struct SendLine: Encodable, Equatable { let category: String, name: String, group: String, amount: Double }

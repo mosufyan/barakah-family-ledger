@@ -1,14 +1,14 @@
 /** Daily's pages as HTML. Nothing here changes anything: ui.js listens and forms.js edits. */
 import { escapeHtml as e } from "../escapeHtml.js";
 import { countryName, currencyOf, flagOf, MONEY } from "../countries.js";
-import { kindFor } from "../homes.js";
+import { kindFor, rateSaid } from "../homes.js";
 import { barakahAsks, cashText, categoryOf, FLOWS, gainWord, GREY, groupOf, HOLDS_CASH, INSIGHTS, insightsOf, KINDS, knownText, moneyText, openWallets, rateFor, sendAsks, shareText, titleOf, TYPES, updatedText, walletOf } from "./book.js";
 /** The savings tab counts money moved into savings and investing wallets, not income or a saving made. */
 const SHOWN_FLOWS = { ...FLOWS, savings: "Saved" };
 import { addDays, dateOf, daysBetween, inPeriod, lastWeek, makeDay, partsOf, movePeriod, periodLength, REPEATS, weekday } from "./day.js";
 import { colourful, icon } from "./icons.js";
 import { shareStrip, yearBars, yearFacts } from "./yearChart.js";
-import { daily, dailyPeriod, myRole, nameOf as personName, oldFixedLines, seenBy } from "./store.js";
+import { daily, dailyPeriod, myRole, nameOf as personName, oldCategoryList, oldFixedLines, seenBy } from "./store.js";
 import { fillColor, pageColors } from "../pageColors.js";
 import { feedsFamily } from "../roles.js";
 
@@ -79,25 +79,31 @@ function moneyButton() {
   const sign = MONEY.get(now)?.symbol.trim() || now;
   return `<button type="button" class="d-currency ${sign.length > 2 ? "is-code" : ""}" ${act("money", next)} aria-label="Show amounts in ${e(MONEY.get(next)?.name || next)}">${e(sign)}</button>`;
 }
-/** "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Currencies and rates." Only years with something in them. */
-export function ratesWords(rates, codes, used) {
-  const say = (from, list) => list.map((code) => `${MONEY.get(code)?.symbol.trim() ?? ""}${rateFor(from, code).toLocaleString("en-US", { maximumFractionDigits: rateFor(from, code) < 10 ? 4 : 2 })} ${code}`).join(", ");
-  const has = new Set(used);
-  const set = Object.entries(rates.years ?? {}).filter(([id]) => has.has(id)).sort(([a], [b]) => b - a)
-    .map(([id, own]) => [id, codes.filter((code) => own[code] > 0), own]).filter(([, list]) => list.length)
-    .map(([id, list, own]) => [id, say(own, list), say(own, list) === say(rates, list)]);
-  const others = [...has].some((id) => codes.some((code) => !(rates.years?.[id]?.[code] > 0)));
-  // A year at today's rate needs no words of its own.
-  const own = set.filter(([, , same]) => !same).map(([id, words]) => `${id} uses ${words}`);
-  return `1 USD = ${say(rates, codes)} today.${own.length ? ` ${own.join("; ")}, as set in Currencies and rates.` : ""}${others ? ` ${own.length ? "Any other month" : "A month"} that has ended uses its own average.` : ""}`;
+/** "1 USD = ₹88.7 INR in 2025, as set in Currencies and rates." Only the years on the screen; a year that follows today's rate says "today". `open`: a month that is not over, which no average counts for yet. */
+export function ratesWords(rates, codes, years, now, open = false) {
+  const say = (from, list) => list.map((code) => rateSaid(code, rateFor(from, code))).join(", ");
+  const own = [], today = new Set();
+  let averaged = false;
+  for (const year of [...new Set(years.map(Number))].sort((a, b) => b - a)) {
+    const from = rates.years?.[year] ?? {}, set = codes.filter((code) => from[code] > 0);
+    const follows = year === now && say(from, set) === say(rates, set);
+    if (set.length && !follows) own.push(`1 USD = ${say(from, set)} in ${year}, as set in Currencies and rates.`);
+    for (const code of codes) if (follows || !set.includes(code)) today.add(code);
+    if (!open && year <= now && set.length < codes.length) averaged = true;
+  }
+  const rest = codes.filter((code) => today.has(code));
+  return [...own, ...(rest.length ? [`1 USD = ${say(rates, rest)} today.`] : []), ...(averaged ? ["A month that has ended uses its own average."] : [])].join(" ");
 }
-/** With every country together, the rates behind the totals. */
-function ratesLine() {
-  const { countries, country, rates } = daily.sums;
+/** With every country together, the rates behind the totals on the screen: the chosen year's, or the chosen month's. */
+function ratesLine(view) {
+  const { countries, country, rates, today } = daily.sums;
   if (countries.length < 2 || country || typeof rates !== "object") return "";
   const codes = [...new Set(countries.map(currencyOf))].filter((x) => x !== "USD");
   if (!codes.length) return "";
-  return `<p class="d-rates">${e(ratesWords(rates, codes, daily.book.entries.map((x) => x.date.slice(0, 4))))}</p>`;
+  const { start, end } = dailyPeriod();
+  const whole = view.place === "overview" && view.part.overview === "year";
+  const years = whole ? [view.year] : [start.slice(0, 4), end.slice(0, 4)];
+  return `<p class="d-rates">${e(ratesWords(rates, codes, years, Number(today.slice(0, 4)), !whole && end >= today))}</p>`;
 }
 const big = (title, amount, detail) => `<div class="d-big"><p>${title}</p><strong>${amount}</strong><p>${detail}</p></div>`;
 
@@ -374,12 +380,12 @@ function budgetPlan(now) {
     <button type="button" class="d-panel d-new" ${act("section", "")}>${icon("plus")}New section</button>`;
 }
 function budgetLeft(now) {
-  const { sums, book } = daily;
+  const { sums } = daily;
   const dial = (line) => {
     const goal = isGiving(line.category);
     const over = !goal && line.spent > line.planned + 0.004;
     const used = line.planned > 0 ? Math.min(1, line.spent / line.planned) : line.spent > 0 ? 1 : 0;
-    return `<div class="d-dial ${over ? "is-over" : ""}" data-css="--tint:${e(colorOf(line.category))}"><span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${used * 100} 200" transform="rotate(-90 20 20)"/></svg>${icon(over ? "alert" : categoryOf(book, line.category)?.icon)}</span>
+    return `<div class="d-dial ${over ? "is-over" : ""}" data-css="--tint:${e(colorOf(line.category))}"><span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${used * 100} 200" transform="rotate(-90 20 20)"/></svg>${over ? badge("alert", "#E0664C") : categoryBadge(line.category)}</span>
       <strong>${nameOf(line.category)}</strong><small>${goal ? toGo(line) : left(line.left)}</small><small class="sr-only">${sums.text(line.spent)} of ${sums.text(line.planned)} ${goal ? "given" : "spent"}</small></div>`;
   };
   const head = (section) => {
@@ -417,11 +423,14 @@ function gainLine(figures, say) {
   return `<span class="d-gain ${kind}">${arrow}<span>${word}${figures.gain ? ` ${say(Math.abs(figures.gain))}${figures.percent === null ? "" : ` (${shareText(figures.percent)})`}` : ""}</span></span>`;
 }
 /** Cash against investments. Both are also in words beside it, so it is for the eye alone. */
-const cashBar = ({ cash, inside }) => (cash + inside > 0 ? `<span class="d-mix" aria-hidden="true"><i data-css="--part:${cash}"></i><i data-css="--part:${inside}"></i></span>` : "");
+const cashBar = ({ cash, stake }) => (cash + stake > 0 ? `<span class="d-mix" aria-hidden="true"><i data-css="--part:${Math.max(0, stake)}"></i><i data-css="--part:${cash}"></i></span>` : "");
 /** What an investing wallet, or all of a group, is made of. What nobody said has no line. */
 function investFacts(figures, say) {
   const fact = (name, value, kind = "") => `<div${kind ? ` class="${kind}"` : ""}><dt>${name}</dt><dd>${value}</dd></div>`;
-  return `<dl class="d-invest">${figures.putIn === null ? "" : fact("You put in", say(figures.putIn))}${fact("Worth now", say(figures.worth))}${figures.cash === null ? "" : fact("Cash in it", say(figures.cash), "is-cash") + fact("In investments", say(figures.inside), "is-inside")}${figures.gain === null ? "" : `<div class="is-wide"><dt class="sr-only">Gain or loss</dt><dd>${gainLine(figures, say)}</dd></div>`}</dl>${figures.cash === null ? "" : cashBar(figures)}`;
+  const gain = figures.gain === null ? "" : `<div class="is-wide"><dt class="sr-only">Gain or loss</dt><dd>${gainLine(figures, say)}</dd></div>`;
+  // Without its cash, a wallet is one figure: nothing says how much of it is invested.
+  if (figures.cash === null) return `<dl class="d-invest">${fact("Worth now", say(figures.worth))}${figures.putIn === null ? "" : fact("You put in", say(figures.putIn))}${gain}</dl>`;
+  return `<dl class="d-invest">${fact("Invested now", say(figures.stake), "is-inside")}${figures.cost === null ? "" : fact("You invested", say(figures.cost))}${gain}</dl>${cashBar(figures)}<dl class="d-invest">${fact("Cash, not invested", say(figures.cash), "is-cash")}</dl><small class="d-all">Account total ${say(figures.worth)}${figures.putIn === null ? "" : `. You put in ${say(figures.putIn)}, cash included.`}</small>`;
 }
 /** The top of a group of investing wallets, all of them together. */
 function investSummary(kind) {
@@ -433,12 +442,14 @@ function investSummary(kind) {
 function walletRow(wallet, invest) {
   const { sums, balances } = daily;
   const balance = balances.get(wallet.id) || 0;
-  return `<button type="button" class="d-row is-tall" ${act("open", `wallet:${wallet.id}`)}>${badge(wallet.icon, wallet.color, "is-large")}<span class="d-row-words"><span class="d-between"><span>${e(wallet.name)}${wallet.inNetWorth ? "" : "<small>Not in net worth</small>"}</span><span class="d-row-end"><span class="d-amount">${walletText(wallet, balance)}</span>${wallet.currency === sums.currency ? "" : `<small>about ${sums.total(sums.convert(balance, wallet.currency, sums.currency))}</small>`}</span></span>${invest ? investWords(wallet, invest) : ""}${wallet.goal > 0 ? meter(balance / wallet.goal, wallet.color) : ""}</span>${icon("right")}</button>`;
+  const split = invest && invest.cash !== null, main = split ? invest.stake : balance;
+  return `<button type="button" class="d-row is-tall" ${act("open", `wallet:${wallet.id}`)}>${badge(wallet.icon, wallet.color, "is-large")}<span class="d-row-words"><span class="d-between"><span>${e(wallet.name)}${wallet.inNetWorth ? "" : "<small>Not in net worth</small>"}</span><span class="d-row-end"><span class="d-amount">${walletText(wallet, main)}</span>${split ? "<small>Invested</small>" : ""}${wallet.currency === sums.currency ? "" : `<small>about ${sums.total(sums.convert(main, wallet.currency, sums.currency))}</small>`}</span></span>${invest ? investWords(wallet, invest) : ""}${wallet.goal > 0 ? meter(balance / wallet.goal, wallet.color) : ""}</span>${icon("right")}</button>`;
 }
 /** Under a wallet's name: its gain, then what it is made of. */
 function investWords(wallet, figures) {
   const say = (amount) => walletText(wallet, amount);
-  const parts = [figures.putIn !== null && `You put in ${say(figures.putIn)}`, figures.cash !== null && `Cash in it ${say(figures.cash)}`, figures.cash !== null && `In investments ${say(figures.inside)}`].filter(Boolean);
+  const parts = figures.cash === null ? [figures.putIn !== null && `You put in ${say(figures.putIn)}`].filter(Boolean)
+    : [figures.cost !== null && `You invested ${say(figures.cost)}`, `Cash, not invested ${say(figures.cash)}`, `Account total ${say(figures.worth)}`].filter(Boolean);
   const gain = figures.gain !== null ? gainLine(figures, say) : allowed("put-in") ? '<span class="d-ask-put">Add what you put in</span>' : "";
   return `${gain}${parts.length ? `<small class="d-parts">${parts.map((x) => `<span>${x}</span>`).join(" ")}</small>` : ""}`;
 }
@@ -448,13 +459,13 @@ function walletsPage(view) {
   const { book } = sums;
   const open = openWallets(book);
   const old = book.wallets.filter((w) => w.archived);
-  const tile = (name, tint, amount, outside) => `<div data-css="--tint:${tint}"><span>${name}</span><strong>${sums.total(amount)}</strong>${outside > 0.004 ? `<small>${sums.total(outside)} not in net worth</small>` : ""}</div>`;
+  const tile = (name, tint, amount, outside, waits = "") => `<div data-css="--tint:${tint}"><span>${name}</span><strong>${sums.total(amount)}</strong>${waits ? `<small>${waits}</small>` : ""}${outside > 0.004 ? `<small>${sums.total(outside)} not in net worth</small>` : ""}</div>`;
   // Net worth by default; "Show everything" adds the wallets left out of it, such as retirement.
   const outside = sums.netWorth(undefined, true) - sums.netWorth();
   const worth = view.everything
     ? `<div data-css="--tint:#FFD27A"><span>Everything</span><strong>${sums.total(sums.netWorth(undefined, true))}</strong><small>Net worth ${sums.total(sums.netWorth())}</small></div>`
     : tile("Net worth", "#FFD27A", sums.netWorth(), 0);
-  const hero = `<div class="d-worth">${worth}${[["spending", "#94D0FF"], ["cash", "#B8F0C8"], ["savings", "#86E8CF"], ["investing", "#CDB8FF"], ["retirement", "#C9E89A"], ["children", "#FFC2DD"], ["debt", "#FFA08A"], ["other", "#B8C8FF"]].map(([kind, tint]) => { const t = sums.kindTotal(kind); return open.some((w) => w.kind === kind) || t.all ? tile(KINDS[kind], tint, t.all, t.outside) : ""; }).join("")}</div>
+  const hero = `<div class="d-worth">${worth}${[["spending", "#94D0FF"], ["cash", "#B8F0C8"], ["savings", "#86E8CF"], ["investing", "#CDB8FF"], ["retirement", "#C9E89A"], ["children", "#FFC2DD"], ["debt", "#FFA08A"], ["other", "#B8C8FF"]].map(([kind, tint]) => { const t = sums.kindTotal(kind); return open.some((w) => w.kind === kind) || t.all ? tile(KINDS[kind], tint, t.all, t.outside, t.waiting > 0.004 ? (kind === "cash" ? `${sums.total(t.waiting)} waits in Investments` : `and ${sums.total(t.waiting)} in cash`) : "") : ""; }).join("")}</div>
     ${Math.abs(outside) > 0.004 ? `<div class="d-pills"><button type="button" ${act("everything")} aria-pressed="${view.everything}">${icon("wallet.pass.fill")}${view.everything ? "Show net worth" : `Show everything, ${sums.total(outside)} more`}</button></div>` : ""}
     ${book.wallets.length ? `<div class="d-pills"><button type="button" ${act("wallet-new")}>${icon("plus")}Add a wallet</button><button type="button" ${act("transfer")} ${openWallets(daily.book).length < 2 ? "disabled" : ""}>${icon("arrow.left.arrow.right")}Transfer</button></div>` : ""}`;
   const cards = (title, list, top = "") => (list.length ? panel(title, `${top}<div class="d-rows">${list.map((w) => walletRow(w, each.get(w.id))).join("")}</div>`) : "");
@@ -558,10 +569,13 @@ const PAGES = {
     const words = plain(view.search.trim());
     const row = (x, color, end = "") => `<button type="button" class="d-row" ${act("category", x.id)}>${badge(x.icon, color, "is-small")}<span class="d-row-words">${e(x.name)}</span></button>${end}`;
     const hidden = book.categories.filter((x) => x.removed);
+    // Family once had categories of its own. One tap brings them here, and Family keeps its copy.
+    const old = words ? [] : oldCategoryList();
+    const offer = old.length ? `<section class="d-panel d-old-fixed"><div class="d-row is-tall">${badge("import", "#DDA033")}<span class="d-row-words"><strong>From Family</strong><small>${e(new Intl.ListFormat("en-GB", { type: "conjunction" }).format(old.map((x) => x.name)))}</small></span></div><button type="button" class="primary" ${act("old-categories")}>Add ${old.length === 1 ? "it" : `all ${old.length}`} to Daily</button><button type="button" class="d-link" ${act("old-categories-hide")} aria-label="Hide this: categories from Family, on this device">Hide this</button></section>` : "";
     return {
       title: "Categories", color: "#2B3A4A", action: ["category-new", "New category"],
       hero: `<div class="d-search">${icon("search")}<input type="search" ${act("search")} value="${e(view.search)}" placeholder="Search categories" aria-label="Search categories" autocomplete="off" /></div>`,
-      body: book.groups.map((group) => {
+      body: offer + book.groups.map((group) => {
         const list = book.categories.filter((x) => x.group === group.id && !x.removed && plain(x.name).includes(words));
         return words && !list.length ? "" : panel("", `<header class="d-between"><h3>${e(group.name)}</h3><button type="button" class="d-link" ${act("group", group.id)} aria-label="Edit group ${e(group.name)}">Edit</button></header><div class="d-rows">${list.map((x) => row(x, group.color)).join("")}</div>`);
       }).join("") + (hidden.length ? panel("Hidden", `<div class="d-rows">${hidden.map((x) => row(x, GREY)).join("")}</div>`) : "") + `<button type="button" class="d-panel d-new" ${act("group", "")}>${icon("plus")}New group</button>`,
@@ -605,7 +619,7 @@ const PAGES = {
     const button = (type, name, text) => `<button type="button" ${act(`add-${type}`, id)} ${type === "transfer" && openWallets(book).length < 2 ? "disabled" : ""}>${icon(name)}${text}</button>`;
     return {
       title: wallet.name, color: wallet.color, kind: "is-wallet", action: ["wallet", "Edit", false, id],
-      hero: `${big(owed ? "Still to pay" : invest ? "Worth now" : "Balance", walletText(wallet, owed ? -balance : balance), updatedText(invest?.updated))}${goal}<div class="d-pills">${button("expense", "minus", "Expense")}${button("income", "plus", "Income")}${button("transfer", "arrow.left.arrow.right", "Transfer")}</div>`,
+      hero: `${big(owed ? "Still to pay" : invest ? (invest.cash === null ? "Worth now" : "Account total") : "Balance", walletText(wallet, owed ? -balance : balance), updatedText(invest?.updated))}${goal}<div class="d-pills">${button("expense", "minus", "Expense")}${button("income", "plus", "Income")}${button("transfer", "arrow.left.arrow.right", "Transfer")}</div>`,
       body: `${invest ? panel("", `${investFacts(invest, say)}<div class="d-buttons">${invest.putIn === null ? `<button type="button" ${act("put-in", id)}>${icon("plus")}Add what you put in</button>` : ""}<button type="button" class="primary" ${act("value", id)}>${icon("pencil")}Update value</button></div>`, "d-invest-card is-full") : ""}<div class="is-full">${entries.length ? entryList(entries, Math.min(view.most, entries.length > 15 && view.most === 200 ? 15 : view.most)) : nothing("No transactions yet", "What you add to this wallet shows here.")}</div>`,
     };
   },
@@ -685,6 +699,6 @@ export function dailyPage(view) {
       ${inside ? "" : whoseBar() + countrySwitch()}${parts}<div class="d-hero-body">${page.hero}</div></div>
     ${daily.stale ? `<button type="button" class="d-stale" ${act("again")}>${icon("alert")}Not up to date. Try again.</button>` : ""}
     ${daily.familyNote ? `<p class="d-family-note" role="status">${icon("alert")}<span>${e(daily.familyNote)}</span></p>` : ""}
-    <div class="d-body">${visitNote(inside)}${page.body}${["overview", "budget"].includes(view.place) && !inside ? ratesLine() : ""}</div>
+    <div class="d-body">${visitNote(inside)}${page.body}${["overview", "budget"].includes(view.place) && !inside ? ratesLine(view) : ""}</div>
     ${adds ? `<button type="button" class="d-add" data-css="--page:${e(page.color)}" ${act(book.wallets.length ? "add" : "wallet-new")} aria-label="${book.wallets.length ? "Add a transaction" : "Add a wallet"}">${icon("plus")}</button>` : ""}`;
 }
