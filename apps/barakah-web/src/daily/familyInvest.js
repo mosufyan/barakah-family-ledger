@@ -41,8 +41,8 @@ export function choicesOf(state, book, edits = true) {
 const investing = (book, sums, country) => book.wallets.filter((w) => countryOf(w) === country && sums.investKind(w)).map((w) => ({ w, kind: knownKind(sums.investKind(w)) }));
 const knownKind = (kind) => (INVESTING.has(kind) ? kind : "other");
 
-/** Whether a wallet held nothing as a year began: it had no starting balance and nothing happened in it before. Its cash was 0 then, which nobody has to type. */
-const newIn = (book, w, year) => !w.opening && !w.start && !book.entries.some((e) => (e.wallet === w.id || e.to === w.id) && e.date < `${year}-01-01`);
+/** Whether a wallet held nothing as a year began: it had no starting balance, and no entry, value or cash from before. Its cash was 0 then, which nobody has to type. */
+const newIn = (book, w, year) => !w.opening && !w.start && !(w.valuedOn < `${year}-01-01`) && !w.yearCash?.some((x) => x.year < year) && !book.entries.some((e) => (e.wallet === w.id || e.to === w.id) && e.date < `${year}-01-01`);
 
 /** What this person picks by hand, and what they said is not, for the others' lists to follow. */
 function recordOf(state, book, sums, choices, country, year, edits) {

@@ -112,6 +112,12 @@ describe("only what is invested", () => {
       const made = plan(feed(blank(), fresh(false)).state, fresh(false), change);
       expect([made.change.beforeText, made.change.afterText, made.book.wallets[1].yearCash]).toEqual(["$5,900", "$0", [{ year: 2026, cash: 0 }]]);
     }
+    // Valued, or its cash typed, before the year: not new either.
+    for (const more of [{ worth: 900, valuedOn: "2025-11-30" }, { yearCash: [{ year: 2025, cash: 900 }] }, { start: 900 }]) {
+      const known = fresh(true); Object.assign(known.wallets[1], more);
+      const [first] = investView(s, { book: known, sums: sumsOf(s, known), member: "aaa", role: "owner" }, "US", 2026).groups[0].wallets[0].cash;
+      expect([first.amount, first.suggest], JSON.stringify(more)).toEqual([null, undefined]);
+    }
     // One line before the year, and it is not new.
     const older = fresh(false); older.entries.push(move("z", "2025-12-31", 1, "brokerage"));
     expect(plan(feed(blank(), older).state, older, { groups: [{ kind: "stocks", count: "invested" }] }).book.wallets[1].yearCash).toBeUndefined();
