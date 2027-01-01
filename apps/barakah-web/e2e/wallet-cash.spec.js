@@ -16,7 +16,7 @@ for (const theme of ["light", "dark"]) signedIn(`cash in an investment wallet is
     if (route.request().method() !== "GET") return route.abort();
     const body = await (await page.request.get(route.request().url())).json();
     const book = body.book ?? {};
-    return route.fulfill({ json: { ...body, book: { version: 1, groups: [], categories: [], bills: [], budget: { sections: [] }, ...book, settings: { ...book.settings, currency: "USD", decimals: true }, wallets, entries: [] } } });
+    return route.fulfill({ json: { ...body, book: { version: 1, groups: [], categories: [], bills: [], budget: { sections: [] }, ...book, settings: { ...book.settings, currency: "USD", decimals: true, roundTotals: false }, wallets, entries: [] } } });
   });
   await openApp(page, theme);
   await openTab(page, "daily/wallets");
