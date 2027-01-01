@@ -325,7 +325,7 @@ struct DailyBook: Codable, Equatable {
     private static let guesses: [(kind: String, words: Regex<Substring>)] = [
         ("roth-ira", /\broth\b/), ("529-plan", /\b529\b|college sav/), ("401k", /\b401\s?\(?k/), ("ira", /\bira\b/), ("hsa", /\bhsa\b/), ("crypto", /crypto|bitcoin|\bbtc\b/), ("gold", /\bgold\b/), ("silver", /\bsilver\b/),
         ("ppf", /\bppf\b/), ("pf", /\be?pf\b/), ("nps", /\bnps\b/), ("mutual-funds", /mutual|\bmf\b|\bsip\b/), ("etf", /\betfs?\b/), ("bonds", /\bbonds?\b/),
-        ("stocks", /stock|share|broker|robinhood|etrade|zerodha|\bia\b/),
+        ("stocks", /stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b/),
     ]
     /// The kind of investment a wallet's name points to, the same as on the website.
     static func investingGuess(_ name: String) -> String {
@@ -1015,7 +1015,7 @@ struct DailySums {
     private static let guesses: [(kind: String, words: NSRegularExpression)] = [
         ("roth-ira", #"\broth\b"#), ("529-plan", #"\b529\b|college sav"#), ("401k", #"\b401\s?\(?k"#), ("ira", #"\bira\b"#), ("hsa", #"\bhsa\b"#), ("crypto", #"crypto|bitcoin|\bbtc\b"#),
         ("gold", #"\bgold\b"#), ("silver", #"\bsilver\b"#), ("ppf", #"\bppf\b"#), ("pf", #"\be?pf\b"#), ("nps", #"\bnps\b"#), ("mutual-funds", #"mutual|\bmf\b|\bsip\b"#),
-        ("etf", #"\betfs?\b"#), ("bonds", #"\bbonds?\b"#), ("stocks", #"stock|share|broker|robinhood|etrade|zerodha|\bia\b"#),
+        ("etf", #"\betfs?\b"#), ("bonds", #"\bbonds?\b"#), ("stocks", #"stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b"#),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1.replacingOccurrences(of: "\\b", with: "(?:(?<![a-z0-9_])(?=[a-z0-9_])|(?<=[a-z0-9_])(?![a-z0-9_]))"))) }
 
     struct SendLine: Encodable, Equatable { let category: String, name: String, group: String, amount: Double }

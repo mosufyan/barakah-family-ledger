@@ -122,6 +122,17 @@ describe("only what is invested", () => {
     const older = fresh(false); older.entries.push(move("z", "2025-12-31", 1, "brokerage"));
     expect(plan(feed(blank(), older).state, older, { groups: [{ kind: "stocks", count: "invested" }] }).book.wallets[1].yearCash).toBeUndefined();
   });
+  it("lists an archived wallet only where it still counts", () => {
+    const old = (opening, today = TODAY) => {
+      const x = book([wallet("bank", "spending"), wallet("brokerage"), wallet("old", "investing", { name: "Old broker", archived: true, opening })], [move("a", "2025-05-01", 700, "old"), move("b", "2025-08-01", 700, "bank", "old")]);
+      return (year) => investView(blank(), { book: x, sums: sumsOf(blank(), x, today), member: "aaa", role: "owner" }, "US", year).groups.flatMap((g) => g.wallets.map((w) => w.name));
+    };
+    expect(old(0)(2026).some((name) => name.startsWith("Old broker"))).toBe(false);
+    // It was used in 2025, so that year's figure still has it, and says what it is.
+    expect(old(0)(2025)).toContain("Old broker (archived)");
+    // Money is still in it, and today's worth counts that.
+    expect(old(40)(2026)).toContain("Old broker (archived)");
+  });
   it("is never below zero, and says why", () => {
     const x = b(900, 100, []);
     x.entries = [{ id: "s", type: "expense", date: "2026-01-02", amount: 1, wallet: "bank", category: "groceries", note: "" }];

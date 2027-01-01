@@ -239,6 +239,6 @@ describe("choosing which wallets hold investments", () => {
   });
 
   it("guesses the kind from the name", () => {
-    expect(["US Vanguard Roth IRA", "US Schwab IRA", "US COINBASE CRYPTO", "Gold", "SBI PPF", "College 529", "US broker BA"].map(investingGuess)).toEqual(["roth-ira", "ira", "crypto", "gold", "ppf", "529-plan", "stocks"]);
+    expect(["US Vanguard Roth IRA", "US Schwab IRA", "US COINBASE CRYPTO", "Gold", "SBI PPF", "College 529", "US broker BA", "US Anybank BA"].map(investingGuess)).toEqual(["roth-ira", "ira", "crypto", "gold", "ppf", "529-plan", "stocks", "stocks"]);
   });
 });

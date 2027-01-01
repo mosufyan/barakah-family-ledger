@@ -31,7 +31,7 @@ export const INVESTING = new Map(INVEST_CATEGORIES.map((c) => [c.id, c.label]));
 
 /** The kind of investment a wallet's name points to, for one that is being marked. */
 const GUESSES = [["roth-ira", /\broth\b/], ["529-plan", /\b529\b|college sav/], ["401k", /\b401\s?\(?k/], ["ira", /\bira\b/], ["hsa", /\bhsa\b/], ["crypto", /crypto|bitcoin|\bbtc\b/], ["gold", /\bgold\b/], ["silver", /\bsilver\b/],
-  ["ppf", /\bppf\b/], ["pf", /\be?pf\b/], ["nps", /\bnps\b/], ["mutual-funds", /mutual|\bmf\b|\bsip\b/], ["etf", /\betfs?\b/], ["bonds", /\bbonds?\b/], ["stocks", /stock|share|broker|robinhood|etrade|zerodha|\bia\b/]];
+  ["ppf", /\bppf\b/], ["pf", /\be?pf\b/], ["nps", /\bnps\b/], ["mutual-funds", /mutual|\bmf\b|\bsip\b/], ["etf", /\betfs?\b/], ["bonds", /\bbonds?\b/], ["stocks", /stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b/]];
 export const investingGuess = (name) => GUESSES.find(([, words]) => words.test(String(name).toLowerCase()))?.[0] ?? "other";
 
 /** Half away from zero, as the iPhone rounds. */

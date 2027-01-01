@@ -2065,7 +2065,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     ["mutual-funds", /mutual|\bmf\b|\bsip\b/],
     ["etf", /\betfs?\b/],
     ["bonds", /\bbonds?\b/],
-    ["stocks", /stock|share|broker|robinhood|etrade|zerodha|\bia\b/]
+    ["stocks", /stock|share|broker|robinhood|etrade|zerodha|\b[ib]a\b/]
   ];
   var investingGuess = (name) => GUESSES.find(([, words2]) => words2.test(String(name).toLowerCase()))?.[0] ?? "other";
   var whole = (value) => Math.sign(value) * Math.round(Math.abs(value));

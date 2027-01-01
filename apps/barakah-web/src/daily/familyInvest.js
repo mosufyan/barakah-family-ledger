@@ -308,7 +308,10 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
   const moves = sums.investMoves(country, year, undefined, null, countOf);
   const raw = new Map();
   for (const [kind, { amount }] of moves.kinds) raw.set(knownKind(kind), (raw.get(knownKind(kind)) ?? 0) + amount);
-  const all = investing(book, sums, country);
+  // A wallet that was put away is listed only where it still counts: in a year it was used, or while money is left in it.
+  const left = year === thisYear ? sums.balances() : new Map();
+  const seen = ({ w }) => !w.archived || Math.abs(left.get(w.id) || 0) > 0.004 || book.entries.some((e) => (e.wallet === w.id || e.to === w.id) && e.date.startsWith(`${year}-`) && e.date <= sums.today);
+  const all = investing(book, sums, country).filter(seen);
   const order = [...INVESTING.keys()].filter((kind) => all.some((x) => x.kind === kind) || choices.group(country, year, kind).count === "pick");
   const off = state.investWorth?.[country]?.[member] === false;
   const groups = order.map((kind) => {
@@ -339,7 +342,7 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
         }
       }
       const amount = coins(home, Math.max(0, moves.wallets.get(w.id) ?? 0));
-      return { id: w.id, name: w.name, currency: w.currency, count: its, countText: COUNTS[its], own: Boolean(choices.own(country, year, w.id)), private: hidden.has(w.id), amount, text: money(amount), unsure: moves.unknown.has(w.id), label: moves.unknown.has(w.id) ? "Moved in, cash included" : its === "invested" ? "Invested" : "", ...(cash.length ? { cash } : {}), notes };
+      return { id: w.id, name: w.archived ? `${w.name} (archived)` : w.name, currency: w.currency, count: its, countText: COUNTS[its], own: Boolean(choices.own(country, year, w.id)), private: hidden.has(w.id), amount, text: money(amount), unsure: moves.unknown.has(w.id), label: moves.unknown.has(w.id) ? "Moved in, cash included" : its === "invested" ? "Invested" : "", ...(cash.length ? { cash } : {}), notes };
     });
     const notes = [];
     if ((raw.get(kind) ?? 0) < -0.004) notes.push(mine.some((w) => countOf(w) === "invested" && !moves.unknown.has(w.id))
