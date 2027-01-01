@@ -35,6 +35,8 @@ const EITHER = [
 const JOINED = /\b(?:in|or|and|at|on|from|than|not|with|without|except)\b/;
 /** What is a different basket every time, so that its amounts are never one price. */
 const BASKETS = /grocer|supermarket|restaurant|food|dining|eating|coffee|shopping|cloth|fuel|petrol|gas\b|gift|travel|health|pharmac/i;
+/** Two times, "in October than in November", are not two things to buy. */
+const A_TIME = new RegExp(`\\b(?:${MONTH_NAMES.join("|")}|20\\d\\d|this|last|next|past|today|yesterday|now|before|usual\\w*|normal\\w*|weeks?|months?|years?|quarters?|weekends?|weekdays?|winter|spring|summer|autumn|ramadan|eid)\\b`, "i");
 const WHY = [
   whole(`why (?:was|is|were) ${MONTH} (?:so much |much |a lot )?(?:cheaper|dearer|more expensive|less expensive|higher|lower|more|less|better|worse) than ${MONTH}`),
   whole(`why (?:did|have) (?:i|we) (?:spend|spent) (?:so much |much |a lot )?(?:less|more)(?: money)? in ${MONTH} than (?:in )?${MONTH}`),
@@ -94,7 +96,7 @@ export function readAskedMore(asked, { book, sums, today, money, categories }) {
 
   // ---- One or the other ----
   const either = match(EITHER, text);
-  if (either) {
+  if (either && !either.slice(1, 3).some((words) => A_TIME.test(words))) {
     const two = [either[1], either[2]].map((words) => ({ words, thing: named(words) })), lost = two.filter((x) => !x.thing);
     if (lost.length === 2 || lost.some((x) => JOINED.test(x.words))) return null;
     if (lost.length) return missing(lost[0].words);

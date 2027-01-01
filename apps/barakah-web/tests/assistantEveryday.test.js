@@ -104,6 +104,10 @@ describe("everyday questions, as people ask them", () => {
     expect(await ask("How can I reach my goal faster?")).toContain("Umrah fund");
     expect(await ask("How much did I burn through in October?")).toContain("$2,320");
   });
+  it("reads two times as two times, never as two shops", async () => {
+    expect(await ask("Did I spend more on groceries in October than in December?")).toMatch(/\$520[\s\S]*\$550|\$550[\s\S]*\$520/);
+    expect(await ask("Did I spend more on groceries in 2026 than in 2025?")).not.toMatch(/couldn't find “20/);
+  });
   it("leaves the family's figures to Family", async () => {
     for (const message of ["How much did everyone together spend this year?", "How much did all of us together spend this year?"]) {
       const said = await ask(message);

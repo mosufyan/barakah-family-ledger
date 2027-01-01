@@ -163,7 +163,7 @@ async function answerOnce(given) {
   const { question } = first;
   // An answer that left out a word of the question, or that has only the person's own part of the family's, is a guess, so the question is read by its form where they allow that.
   const half = Boolean(first.answer && !first.answer.whole && !isOwnWording(message) && (first.answer.familys || notCovered(question, first.answer.answer, { means: MEANS })));
-  const reworded = guide || reply || pending || told || theirs || (first.answer && !half) || leans || looksTold(message) ? null : await askedPlainly({ ...home, grokApiKey, llmQuotaAvailable, message: question, said: message, app });
+  const reworded = guide || reply || pending || told || theirs || (first.answer && !half) || leans || looksTold(message) ? null : await askedPlainly({ ...home, grokApiKey, llmQuotaAvailable, message: question, said: given.message, app });
   let mine = theirs || (sure(told) ? await answerTold(told, { member, policy, today }) : null);
   const usual = guide || reply || mine || (half && reworded) || first.answer || reworded ? null : await handleDailyRequest({ ...home, message: question, pending });
   const early = told && !mine && !settled(usual) ? await handleWriteRequest({ ...home, message: question, pending }) : null;
