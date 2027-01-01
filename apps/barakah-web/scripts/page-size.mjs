@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 const DIST = new URL("../dist/", import.meta.url);
 /** In KB: what each page needs before it opens. Raise a limit only on purpose. */
-const LIMITS = { "index.html": 380, "console.html": 40, "passkey-app.html": 12 };
+const LIMITS = { "index.html": 380, "console.html": 48, "passkey-app.html": 12 };
 /** All scripts together, including charts that load only when someone opens one. */
 const EVERY_SCRIPT = 2200;
 

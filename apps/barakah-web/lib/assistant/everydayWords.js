@@ -491,7 +491,7 @@ const GERMAN_SURE = "heute gestern vorgestern jetzt monat jahr woche januar febr
 const EASTERN = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹०१२३४५६७८९";
 /** Digits as 0 to 9, and one spelling for the letters that Urdu and Arabic keyboards type in more than one way. */
 export const sameLetters = (text) => String(text || "").normalize("NFC").replace(/[\u064B-\u065F\u0670\u0640\u200B-\u200F]/gu, "").replace(/[٠-٩۰-۹०-९]/g, (d) => String(EASTERN.indexOf(d) % 10)).replace(/(?<=\d)٫(?=\d)/g, ".").replace(/(?<=\d)[٬،](?=\d)/g, "")
-  .replace(/[أإٱ]/g, "ا").replace(/ك/g, "ک").replace(/[يى]/g, "ی").replace(/[ہۃهھۀة]/g, "ه").replace(/ؤ/g, "و").replace(/ں/g, "ں").replace(/[’‘`´]/g, "'").replace(/[“”„]/g, '"').replace(/،/g, ",").replace(/؟/g, "?").replace(/۔/g, ".");
+  .replace(/[أإٱ]/g, "ا").replace(/ك/g, "ک").replace(/[يى]/g, "ی").replace(/[ہۃهھۀة]/g, "ه").replace(/ؤ/g, "و").replace(/[’‘`´]/g, "'").replace(/[“”„]/g, '"').replace(/،/g, ",").replace(/؟/g, "?").replace(/۔/g, ".");
 
 const table = (list) => {
   const all = list.trim().split("\n").flatMap((line) => { const [words, english] = line.split(" = "); return words.split("|").map((w) => [sameLetters(w.trim()).toLowerCase(), english.trim()]); });

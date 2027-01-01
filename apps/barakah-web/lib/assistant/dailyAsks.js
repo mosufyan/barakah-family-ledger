@@ -42,7 +42,7 @@ export function asksOwn(given) {
   if (/\bzakat|\bbudgets?\b/.test(t) && !has(`\\b(?:what|how)\\b.*\\bif\\b.*\\bbudget\\b|\\bif (?:i|we)\\b.*\\bbudget\\b`).test(t)) return "";
   if (/\bbudget\b/.test(t)) return amount && /\b(?:add|raise|increase|put|give|take|cut|reduce|lower|drop|set|change|make)\b/.test(t) && !/\b(?:last|past|next) (?:\d+ )?months?\b/.test(t) ? "budget" : "";
   if (/\b(?:halal|haram|sharia\w*|shari'?ah?|islamically|permissible)\b/.test(t) && /\b(?:invest\w*|funds?|stocks?|shares?|portfolio|etfs?|gold|savings?)\b/.test(t)) return "halal";
-  if (/^\W*(?:please )?(?:i (?:want|need|would like) to )?(?:add|set|create|make|start|new|open|have)\b (?:(?:me|us|up|a|an|new|my|our|another|savings?|saving)\s+)*(?:goal|target)\b/.test(t) && amount) return "newgoal";
+  if (/^\W*(?:please )?(?:i (?:want|need|would like) to )?(?:add|set|create|make|start|new|open|have)\b (?:(?:me|us|up|a|an|new|my|our|another|savings?)\s+)*(?:goal|target)\b/.test(t) && amount) return "newgoal";
   if (/^\W*(?:please )?(?:update|set|change|make|correct|fix|edit)\b.* (?:to|as|at|is) \D{0,4}\d[\d,.]*\s?(?:k|thousand|lakhs?)?(?: \p{L}+)?[\s.!]*$/u.test(t) || /\bis (?:now |currently )?worth \D{0,4}\d/.test(t)) return "value";
   // "Add 50 dollars loan interest" is something to add, whatever else is in it.
   if (/^\W*(?:please )?(?:(?:i|we) (?:just )?)?(?:add|record|log|enter|delete|remove|paid|spent|bought|got|received|earned)\b/.test(t) && !/\bif\b/.test(t)) return "";

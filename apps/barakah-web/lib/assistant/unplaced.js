@@ -121,7 +121,7 @@ const MATTERS = [
   [/\b(?:difference|differ) between\b/i, /\b(?:difference|more|less)\b/i],
 ];
 /** A sentence that tells what happened, or asks for something to be moved, and asks nothing. */
-const TELLS = /^\W*(?:(?:hi|hey|ok|so|and|please|pls|today|yesterday|just|also|i|we|i've|we've|have|just|can you)\W+)*(?:paid|spent|bought|received|recieved|got|lent|borrowed|sent|transferred|moved|shift|move|transfer|send|put|record|log|withdrew|withdraw|deposited|deposit|gave|took|cleared|settled|returned|refund(?:ed)?|update|set|mark|undo|invested|earned)\b/i;
+const TELLS = /^\W*(?:(?:hi|hey|ok|so|and|please|pls|today|yesterday|just|also|i|we|i've|we've|have|can you)\W+)*(?:paid|spent|bought|received|recieved|got|lent|borrowed|sent|transferred|moved|shift|move|transfer|send|put|record|log|withdrew|withdraw|deposited|deposit|gave|took|cleared|settled|returned|refund(?:ed)?|update|set|mark|undo|invested|earned)\b/i;
 const ASKS = /\?|^\W*(?:have|has|had|did) (?:i|we|the|my|our)\b|\b(?:how|what|whats|which|when|where|why|who|is|are|did|do|does|show|list|tell|compare|total|average|percent\w*|top|biggest|last|this|20\d\d)\b/i;
 
 /** The first words that matter in a question which a plain total did not use, or "". */
