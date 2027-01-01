@@ -23,9 +23,9 @@ const A_MONTH = `(${MONTHS.map((m) => (m === "may" ? m : `${m}|${m.slice(0, 3)}`
 /** The month a question wants something by: "by dec 2029", "by the end of 2028", "in 3 years". */
 export function monthBy(text, today) {
   const now = today.slice(0, 7);
-  const named = text.match(new RegExp(`\\b(?:by|before|until|till) (?:the )?(?:(?:end|start|beginning|middle) of )?${A_MONTH}\\b(?: (20\\d\\d))?`));
+  const named = text.match(new RegExp(`\\b(?:by|before|until|till) (?:the )?(?:(?:end|start|beginning|middle) of )?(?:\\d{1,2}(?:st|nd|rd|th)? (?:of )?)?${A_MONTH}\\b(?: \\d{1,2}(?:st|nd|rd|th)?(?!\\d))?(?:,? (?:of )?(20\\d\\d|next year))?`));
   if (named) {
-    const at = String(MONTHS.findIndex((m) => m.startsWith(named[1].slice(0, 3))) + 1).padStart(2, "0"), year = named[2] || (`${now.slice(0, 4)}-${at}` > now ? now.slice(0, 4) : String(Number(now.slice(0, 4)) + 1));
+    const at = String(MONTHS.findIndex((m) => m.startsWith(named[1].slice(0, 3))) + 1).padStart(2, "0"), year = named[2] === "next year" ? String(Number(now.slice(0, 4)) + 1) : named[2] || (`${now.slice(0, 4)}-${at}` > now ? now.slice(0, 4) : String(Number(now.slice(0, 4)) + 1));
     return `${year}-${at}`;
   }
   const year = text.match(/\bby (?:the )?(end of )?(20\d\d)\b/);

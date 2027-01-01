@@ -8,10 +8,12 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerMember } from "../lib/assistant/oneAnswer.js";
+import { readAskedMore } from "../lib/assistant/askedMore.js";
+import { inSeason } from "../lib/assistant/plainAsks.js";
 import { DEFAULT_ASSISTANT_POLICY } from "../lib/assistant/policy.js";
 import { writeDailyBook } from "../lib/dailyBook.js";
 import { sql } from "../lib/db.js";
-import { freshBook } from "../src/daily/book.js";
+import { dailySums, freshBook } from "../src/daily/book.js";
 import { normalizeState } from "../src/model.js";
 
 vi.mock("../lib/rates.js", async (original) => ({ ...(await original()), liveRates: async () => ({ USD: 1, INR: 85, AED: 3.6725, GBP: 0.75 }), monthRates: async () => ({}) }));
@@ -114,5 +116,69 @@ describe("everyday questions, as people ask them", () => {
       expect(said).not.toContain("$15,728");
       expect(said).toContain("2026");
     }
+  });
+});
+
+/** Each of these was once answered with a confident figure for something else. */
+describe("a question only half read is never answered as if it were whole", () => {
+  const own = (entries, wallets, today = TODAY) => { const book = madeUp(); book.entries = entries.map((e, i) => ({ id: `x${i}`, type: "expense", wallet: "bank", category: "subscriptions", note: "", ...e })); if (wallets) book.wallets = wallets; const sums = dailySums(book, { USD: 1, INR: 85 }, today); return (said) => readAskedMore(said, { book, sums, today, money: (code, n) => `${code} ${n.toFixed(2)}`, categories: () => [] })?.answer ?? null; };
+  const months = ["06", "07", "08", "09", "10", "11"];
+
+  it("does not put a whole category in the place of a shop that is not there", async () => {
+    expect(await ask("Did I spend more at Kroger or Walmart this year?")).toMatch(/couldn't find “Walmart”/);
+    expect(await ask("What do I spend on average each time I go to Walmart?")).not.toMatch(/\$\d/);
+  });
+  it("says when one of the two is inside the other", async () => {
+    expect(await ask("Did I spend more on groceries or at Costco this year?")).toContain("Costco is counted in Groceries as well");
+  });
+  it("adds “3000 more” to what is there", async () => {
+    expect(await ask("How much do I need to save each month to have 3000 more in Umrah by June?")).toMatch(/\$500.*\$5,000/);
+  });
+  it("reads a date to its last word", async () => {
+    // 5,000 to go: 17 months to May 2028, 12 months to December 2027.
+    expect(await ask("How much do I need to save each month to have 7000 in Umrah by June 1, 2028?")).toMatch(/\$295.*May 2028/);
+    expect(await ask("How much do I need to save each month to have 7000 in Umrah by December next year?")).toMatch(/\$417.*December 2027/);
+  });
+  it("does not read “500 less a month” as 500 a month", async () => {
+    for (const said of ["Could I live on 500 less a month?", "Could I live on 300 more a month?"]) expect(await ask(said)).not.toMatch(/\$1,820|\$2,020|more\*\* than that/);
+  });
+  it.each(["How can I reach my house deposit goal faster?", "How can I pay off my mortgage and car loan faster?", "How can I pay off my student loan faster?"])("gives no plan for another goal or debt: %s", async (said) => {
+    expect(await ask(said)).not.toMatch(/Umrah fund\*\* has|Car loan\*\* has|to go\*\*|left to pay/);
+  });
+  it("does not take a city break for City checking", async () => {
+    const said = await ask("How much do I need to save each month to have 3000 for a city break by June?");
+    expect(said).not.toContain("City checking");
+    expect(said).toContain("$500");
+  });
+  it("counts what is paid to a card that is also used, and pay that goes straight into a goal", () => {
+    const wallets = [...madeUp().wallets.map((w) => (w.id === "visa" ? { ...w, opening: -1000 } : w))], rows = months.flatMap((m) => [
+      { date: `2026-${m}-01`, type: "income", category: "salary", amount: 3000 }, { date: `2026-${m}-01`, type: "income", category: "salary", amount: 500, wallet: "umrah" },
+      { date: `2026-${m}-02`, type: "transfer", amount: 400, to: "visa" }, { date: `2026-${m}-03`, amount: 450, wallet: "visa" },
+    ]), said = own(rows, wallets);
+    expect(said("how can i pay off my visa card faster?")).toMatch(/usually pay USD 400\.00 a month.*USD 450\.00 a month of new spending/);
+    expect(said("should i pay the visa card or the car loan first?")).toMatch(/Visa card:\*\* .*USD 400\.00 a month paid now/);
+    expect(said("how can i reach my umrah goal faster?")).toMatch(/USD 500\.00, as now|reached its goal/);
+  });
+  it("dates a bare month by the one beside it, and says when either is not over", () => {
+    const spent = [["2025-11-03", 100], ["2025-12-03", 40], ["2026-01-03", 30], ["2026-11-03", 900], ["2026-12-03", 5]].map(([date, amount]) => ({ date, amount })), said = own(spent, null, "2026-12-05");
+    expect(said("why was december 2025 cheaper than november?")).toMatch(/November 2025 \(USD 100/);
+    expect(said("why was january 2026 cheaper than december?")).toMatch(/December 2025 \(USD 40/);
+    expect(said("why was november more expensive than december?")).toContain("December 2026 is not over yet");
+  });
+  it("leaves what is not a price to the steps that know it, and never joins two things into one", async () => {
+    expect(await ask("Has my spending on groceries gone up?")).toMatch(/Groceries/);
+    for (const said of ["Has my spending on groceries gone up?", "Has my index fund gone up?", "Has the dollar gone up?"]) expect(await ask(said)).not.toMatch(/so there is nothing to work out/);
+    const apple = own([{ date: "2026-06-01", amount: 11, note: "Apple Music" }, { date: "2026-11-01", amount: 7, note: "Apple TV" }]);
+    expect(apple("has apple gone up in price?")).toMatch(/More than one thing.*Apple Music.*Apple TV/);
+    const hulu = own([{ date: "2026-06-01", amount: 11, note: "Hulu" }, { date: "2026-11-01", amount: 7, note: "Hulu" }]);
+    expect(hulu("has the price of hulu changed?")).toMatch(/^Yes, it went down/);
+    expect(own([{ date: "2026-06-01", amount: 0, note: "Hulu" }])("has hulu gone up?")).toBe(null);
+  });
+  it("does not look for a shop called Budget", async () => {
+    for (const said of ["Did I spend more on groceries than my budget?", "Did I spend more on groceries than I should?"]) expect(await ask(said)).not.toMatch(/couldn't find “(?:Budget|I should)/i);
+  });
+  it("turns a season into days only when looking back", () => {
+    for (const said of ["Add 50 for summer", "How much should I save for summer?", "What will I spend in summer 2027?", "What did I spend in summer 2027?"]) expect(inSeason(said, TODAY)).toBe(said);
+    expect(inSeason("What did I spend last winter?", TODAY)).toBe("What did I spend from 1 December 2025 to 28 February 2026?");
   });
 });

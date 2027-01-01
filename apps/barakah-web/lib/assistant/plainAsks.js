@@ -273,15 +273,20 @@ export function readPlainAsk(asked, { book, sums, rates, today, money }) {
   return null;
 }
 
+const LOOKS_BACK = /\b(?:did|was|were|spen[dt]|spending|earned|earn|had|went|costs?|got|gave|paid|bought|compare|total)\b/i;
+const PLANS = /\b(?:should|will|need|going to|afford|can|could|want|would|next|plan\w*|add|log|record|remind|set)\b/i;
 const SEASONS = { winter: 12, spring: 3, summer: 6, autumn: 9, fall: 9 };
 /** "Last winter" and "in autumn" as their days, which the answer then shows. Each is the last one that began, and "last" the last one that is over. */
 export function inSeason(said, today) {
-  return said.replace(/\b(?:(?:in|during|over|for) )?(?:(the|this|last|past) )?(winter|spring|summer|autumn|(?<=\b(?:in|during|over|this|last) (?:the )?)fall)(?: (?:of )?(20\d\d))?(?=\W*$)/i, (all, which, name, year) => {
-    if (!/^(?:in|during|over|for|this|last|past)\b/i.test(all)) return all;
+  // Only when looking back: "save for summer" and "add 50 for summer" are about what is still to come, or a name for it.
+  if (!LOOKS_BACK.test(said) || PLANS.test(said) || /\d/.test(said.replace(/\b20\d\d\b/g, ""))) return said;
+  return said.replace(/\b(?:(?:in|during|over) )?(?:(the|this|last|past) )?(winter|spring|summer|autumn|(?<=\b(?:in|during|over|this|last) (?:the )?)fall)(?: (?:of )?(20\d\d))?(?=\W*$)/i, (all, which, name, year) => {
+    if (!/^(?:in|during|over|this|last|past)\b/i.test(all)) return all;
     const from = SEASONS[name.toLowerCase()], begins = (y) => `${y}-${String(from).padStart(2, "0")}-01`, ends = (y) => lastOf(back(`${y}-${String(from).padStart(2, "0")}`, -2));
     let y = Number(year) || Number(today.slice(0, 4));
     if (!year && begins(y) > today) y -= 1;
     if (!year && /\b(?:last|past)\b/i.test(all) && ends(y) >= today) y -= 1;
+    if (begins(y) > today) return all;
     const written = (iso) => `${Number(iso.slice(8))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
     return `from ${written(begins(y))} to ${written(ends(y) > today ? today : ends(y))}`;
   });
