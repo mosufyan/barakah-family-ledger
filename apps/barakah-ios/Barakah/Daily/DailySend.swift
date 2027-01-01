@@ -59,7 +59,7 @@ struct DailySendView: View {
             }
             .padding(.bottom, 24)
         }
-        .background(Color("Page")).navigationTitle("Send to Family")
+        .background(Color.page).navigationTitle("Send to Family")
         .sheet(isPresented: $checking) { if let country { SendReview(country: country, year: year, month: month == 0 ? nil : month) } }
         .reports(run)
     }
@@ -227,7 +227,7 @@ struct SendReview: View {
                     } }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .disabled(busy)
     }

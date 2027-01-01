@@ -52,9 +52,8 @@ const TOPICS = [
   ["invest", /\binvest\w*\b/i, "invest", "investments"],
   ["income", /\b(?:incomes?|earn\w*|salar(?:y|ies))\b/i, "earn", "income"],
   ["expense", /\b(?:spen[dt]\w*|expens\w*|costs?|paid|pay)\b/i, "spend", "spending"],
-  ["fixed", /\bfixed(?:\s+costs?)?\b/i, "", "fixed costs"],
 ];
-const TOPIC = new RegExp(`${LEAD}(?:${TURN}\\s+)+(?:(?:our|my|the|total)\\s+)*(savings?|income|earnings|investments?|investing|spending|expenses?|fixed\\s+costs?)${TAIL}`, "i");
+const TOPIC = new RegExp(`${LEAD}(?:${TURN}\\s+)+(?:(?:our|my|the|total)\\s+)*(savings?|income|earnings|investments?|investing|spending|expenses?)${TAIL}`, "i");
 const SHAPE = new RegExp(`${LEAD}(?:(?:show|give|make|draw|see|put|break)(?:\\s+(?:me|us|it|that|this))*\\s+)?(?:(?:as|in|with|on|a|the|down|it|that|this)\\s+)*((?:(?:pie|bar|line)\\s+)?(?:chart|graph|diagram)|by\\s+(?:category|month|year|country)|month\\s+by\\s+month)(?:\\s+(?:of\\s+)?(?:it|that|this))?${TAIL}`, "i");
 const THING = new RegExp(`${LEAD}(?:(?:what|how)\\s+about|same\\s+for|and)\\s+(?:(?:on|for|the|our|my)\\s+)*([\\p{L}][\\p{L}\\p{N}&'-]*(?:\\s+[\\p{L}\\p{N}&'-]+){0,2})\\s*\\?*\\s*$`, "iu");
 /** Subjects with an answer of their own, never the name of something bought. */

@@ -2,7 +2,7 @@
 import { icon } from "../daily/icons.js";
 import { escapeHtml as e } from "../escapeHtml.js";
 
-const MINT = "#2FB79A", BLUE = "#3D7A9A", GOLD = "#DDA033", CORAL = "#E0664C", VIOLET = "#8C6BB8", GREY = "#6B7FA8";
+const MINT = "#2FB79A", BLUE = "#3D7A9A", GOLD = "#DDA033", CORAL = "#E0664C", VIOLET = "#8C6BB8", GREY = "#6B7FA8", GREEN = "#5F9A46";
 
 /** `parts` become the tabs of a page. The iPhone app uses the same names, icons and colours. */
 export const SPACES = {
@@ -21,6 +21,7 @@ export const SPACES = {
       ["Household", [
         { id: "people", name: "People", about: "Who shares your family’s money", icon: "person.2.fill", color: MINT, notFor: "owner" },
         { id: "apphelp", name: "Barakah admin", about: "Let them see your Daily, for a while", icon: "hands.sparkles.fill", color: GOLD, notFor: "owner" },
+        { id: "rates", name: "Currencies and rates", about: "What a dollar buys, year by year", icon: "arrow.left.arrow.right", color: GREEN },
         { id: "backup", name: "Reports and backup", about: "Reports, copies to keep, and files to bring in", icon: "export", color: GOLD },
       ]],
       ["This device", [
@@ -63,14 +64,14 @@ export function placeIn(space, role, wanted = {}) {
 const count = (n, words) => (n ? `<span class="s-count"><span aria-hidden="true">${n > 99 ? "99+" : n}</span><span class="sr-only">, ${n} ${words}</span></span>` : "");
 
 /**
- * @param {{ space: "settings"|"owner", role: string, wanted: { page?: string, part?: string }, counts?: Record<string, number>, person: string, body: (page: string, part: string|null) => string }} o
+ * @param {{ space: "settings"|"owner", role: string, wanted: { page?: string, part?: string }, counts?: Record<string, number>, hidden?: string[], person: string, body: (page: string, part: string|null) => string }} o
  */
-export function spaceHtml({ space, role, wanted, counts = {}, person, body }) {
+export function spaceHtml({ space, role, wanted, counts = {}, hidden = [], person, body }) {
   const { title, color, groups } = SPACES[space];
   const { page, part, chosen } = placeIn(space, role, wanted);
   const go = (to, tab = "") => `data-action="settings-go" data-space="${space}" data-page="${to}" data-part="${tab}"`;
   const menu = groups.map(([name, pages]) => {
-    const rows = pages.filter((x) => x.notFor !== role);
+    const rows = pages.filter((x) => x.notFor !== role && !hidden.includes(x.id));
     if (!rows.length) return "";
     return `<h3 id="s-${space}-${name.replace(/ /g, "-")}">${name}</h3><ul aria-labelledby="s-${space}-${name.replace(/ /g, "-")}">${rows.map((x) => `<li><button type="button" class="s-link" ${go(x.id)} ${x.id === page.id ? 'aria-current="page"' : ""}>
       <span class="d-badge" data-css="--tint:${x.color}">${icon(x.icon)}</span><span class="s-words"><strong>${x.name}</strong><small>${x.about}</small></span>${count(counts[x.id], "waiting")}${icon("right")}</button></li>`).join("")}</ul>`;

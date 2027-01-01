@@ -11,7 +11,7 @@ import {
 } from "../src/pdfReport.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const main = readFileSync(join(root, "src/main.js"), "utf8");
+const finished = readFileSync(join(root, "src/reports/finished.js"), "utf8");
 
 const sampleState = {
   activeYear: "2025",
@@ -155,14 +155,9 @@ describe("PDF preview under parent CSP", () => {
     }
   });
 
-  it("mounts the export preview iframe with same-origin sandbox + CSSOM loader", () => {
-    expect(main).toMatch(
-      /sandbox=["']allow-same-origin["'][^>]*data-pdf-frame|data-pdf-frame[^>]*sandbox=["']allow-same-origin["']/
-    );
-    expect(main).toMatch(/loadPdfDocumentIntoFrame\s*\(/);
-    expect(main).toMatch(
-      /refreshPdfPreview[\s\S]*loadPdfDocumentIntoFrame[\s\S]*readExportPdfOpts/
-    );
+  it("looks at a finished report in a frame that runs nothing", () => {
+    expect(finished).toMatch(/<iframe[^>]*sandbox="allow-same-origin"/);
+    expect(finished).toMatch(/loadReportIntoFrame\s*\(/);
   });
 
   it("tags each iframe mount and only styles that document", () => {

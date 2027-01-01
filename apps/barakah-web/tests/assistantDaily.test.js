@@ -206,7 +206,7 @@ describe("through the server", () => {
   it("refuses a viewer every change to the family's money, in the same words", async () => {
     const said = [
       "add an expense of 50 dollars for groceries in Family", "add 500 rupees for vegetables to the family ledger", "add income of 500 dollars in Family",
-      "add a fixed cost of 50 dollars for internet", "add an investment of 100 dollars in gold", "delete Groceries from Family", "add category Pets",
+      "add an investment of 100 dollars in gold", "delete Groceries from Family", "add category Pets",
     ];
     const ledger = await savedLedger();
     for (const message of said) {

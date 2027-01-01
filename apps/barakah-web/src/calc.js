@@ -271,9 +271,3 @@ export function homeMetrics(m, country) {
   if (home) return { ...home, savedUsd: (home.income - home.expense) / home.rate };
   return { country, rate: 1, expense: 0, income: 0, invest: 0, expenseUsd: 0, incomeUsd: 0, investUsd: 0, savings: 0, savedUsd: 0, txn: txnBalance(0, 0), giving: Object.fromEntries(GIVING.map((id) => [id, 0])) };
 }
-
-export function indiaFixedMonthly(state, yearId) {
-  const year = state.years?.[String(yearId)] || state.years?.[yearId];
-  const list = year?.indiaFixed || [];
-  return list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
-}

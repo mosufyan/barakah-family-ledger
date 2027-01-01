@@ -79,8 +79,8 @@ Each is a check of its own on the pull request.
 | `passkey-app` | The page the iPhone app opens for a passkey: adding, signing in, a hostile app that opens it, closing the window, opened without the app, six screen sizes in light and dark |
 | `passkeys` | Adding, using, renaming and removing a passkey with a pretend device, cancelling, the suggestion in the email box, a browser without passkeys; the whole process on 11 screens from 320 px to a 4K television |
 | `daily`, `daily-forms`, `daily-import`, `daily-share`, `sync` | Daily, its forms, import, sharing with one person and stopping, what a Viewer is told, and Family following it |
-| `family-faults`, `fixed`, `invest`, `large-amounts`, `export-contents` | Family, fixed costs, investments, amounts, what an export holds |
-| `settings`, `households`, `console`, `activity`, `inbox`, `push`, `share`, `secureShare` | Settings, separate households, the Admin console, Activity, chats with the owner, alerts, shared files |
+| `family-faults`, `fixed`, `invest`, `large-amounts`, `export-contents` | Family, its lists and the old fixed costs made repeating in Daily, investments, amounts, what an export holds |
+| `settings`, `households`, `console`, `activity`, `inbox`, `push`, `share`, `secureShare`, `sharedFile` | Settings, separate households, the Admin console, Activity, chats with the owner, alerts, shared files: sending, showing and saving them |
 | `guides`, `features` | How to use Barakah; the home page and How it works |
 | `assistant-write`, `assistant-chart-pane`, `assistant-faces` | Cards to confirm; charts; who is speaking in the chat |
 | `assistant-gallery` | Pictures of the assistant, only with `GALLERY=1` |

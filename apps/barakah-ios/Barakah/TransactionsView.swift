@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TransactionsView: View {
+    @Environment(\.pageTop) private var top
     @EnvironmentObject private var store: LedgerStore
     @AppStorage("country") private var saved = "US"
     private var home: LedgerCore.Homes.Home { store.homes.home(saved) }
@@ -8,30 +9,30 @@ struct TransactionsView: View {
     private var country: String { saved.isEmpty && store.homes.homes.count > 1 ? "" : home.id }
     /// Read here so a change of money redraws the page.
     @AppStorage("currency") private var currency = "USD"
-    @AppStorage("entryType") private var type = "expense"
+    @AppStorage("entryType") private var savedType = "expense"
+    /// A phone that last showed the old fixed costs starts on Expenses.
+    private var type: String { AppLink.kind(savedType) ?? "expense" }
     @State private var search = ""
     @State private var category = ""
     /// Your own Daily, as the server sends it, when this home chooses its investments.
     @State private var ownBook: String?
     @State private var notes: [String: String] = [:]
-    @State private var switching: Bool?
+    /// How your own investments count, worked out by the server.
+    @StateObject private var counting = InvestCountModel()
     @State private var addingInvest = false
     @State private var pickingInvest = false
     @State private var editing: Draft?
-    @State private var bringing: Bring?
     @State private var filling = false
     @State private var problem: String?
     @State private var problemTitle = "Not changed"
     /// The year's lines a section a month, or grouped by category as in Daily.
     @State private var byCategory = false
 
-    private static let types = [("expense", "Expenses"), ("income", "Income"), ("invest", "Invest"), ("fixed", "Fixed")]
-
-    private struct Bring: Identifiable { let id = UUID(); let kind: String; let years: [LedgerCore.Earlier] }
+    private static let types = [("expense", "Expenses"), ("income", "Income"), ("invest", "Invest")]
 
     struct Draft: Identifiable {
         let id = UUID()
-        let entry: LedgerCore.Entry?
+        let entry: LedgerCore.Entry
         let kind: String
         let categories: [LedgerCore.Category]
         /// Set when it is not the country on show.
@@ -50,6 +51,16 @@ struct TransactionsView: View {
         memo.key = key
         memo.value = value
         return value
+    }
+
+    /// Whoever's own Daily counts in Family chooses for it.
+    private var counts: Bool { store.member?.canEdit == true || store.member?.feeds == true }
+    /// Whether lines can be typed or picked here.
+    private var picks: Bool { type == "invest" && !country.isEmpty && data?.chosen == true }
+
+    private func openCounting() async {
+        guard type == "invest", !country.isEmpty, counts, let year = Int(store.year) else { return }
+        await counting.open(country, year)
     }
 
     private func shown(_ data: LedgerCore.Entries) -> [LedgerCore.Entry] {
@@ -71,18 +82,18 @@ struct TransactionsView: View {
     var body: some View {
         NavigationStack {
             // The same page as Daily: the switches slide away and everything under them scrolls as one.
-            ScrollAway(color: Theme.transactions) {
+            ScrollAway(color: top) {
                 VStack(spacing: 10) {
                     YearSwitch()
                     HomeSwitch(all: true, choice: Binding(get: { country }, set: { saved = $0 }))
-                    Segments(choices: Self.types, choice: $type)
+                    Segments(choices: Self.types, choice: Binding(get: { type }, set: { savedType = $0 }))
                     YearStepper()
                 }
                 .foregroundStyle(.white).padding(.horizontal, 16).padding(.bottom, 8)
             } content: {
                 if let data {
                     VStack(spacing: 16) {
-                        hero(data).hero(Theme.transactions)
+                        hero(data).hero(top)
                         VStack(spacing: 16) { list(data) }.padding(.horizontal, 16).frame(maxWidth: 720)
                     }
                     .padding(.bottom, 24)
@@ -90,72 +101,33 @@ struct TransactionsView: View {
                 }
             }
             .refreshable { await store.refresh() }
-            .background(Color("Page"))
+            .background(Color.page)
             .offersGuide("transactions")
             .navigationTitle("Family")
-            .bar(Theme.transactions)
+            .bar(top)
             .toolbar {
                 if country.isEmpty { ToolbarItem(placement: .topBarTrailing) { CurrencyButton().tint(.white) } }
                 if let data {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        // Income, expenses and investments come from Daily by themselves; only fixed costs are typed here.
-                        if store.member?.canEdit == true, type == "fixed", !country.isEmpty, let earlier = try? store.core.earlier(store.year, kind: data.kind), !earlier.isEmpty {
-                            Button("Bring from an earlier year", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
-                                bringing = Bring(kind: data.kind, years: earlier)
-                            }
-                            .tint(.white)
-                        }
-                        if store.member?.canEdit == true, type == "fixed", country.isEmpty {
-                            Menu("Add fixed cost", systemImage: "plus") {
-                                ForEach(store.homes.homes) { one in
-                                    Button("\(one.flag) \(one.name)") { add(in: one.id) }
-                                }
-                            }
-                            .tint(.white)
-                        } else if store.member?.canEdit == true, type == "fixed" {
-                            Button {
-                                editing = Draft(entry: nil, kind: data.kind, categories: data.categories)
-                            } label: { Label("Add fixed cost", systemImage: "plus") }.tint(.white)
-                        }
-                        if store.member?.canEdit == true, type == "invest", data.chosen == true {
+                        if store.member?.canEdit == true, type == "invest", picks {
                             Button("Pick from Daily", systemImage: "tray.and.arrow.down") { pickingInvest = true }.tint(.white)
                             Button("Add investment", systemImage: "plus") { addingInvest = true }.tint(.white)
                         }
                     }
                 }
+                ProfileButton()
             }
-            .onChange(of: store.adding, initial: true) { _, asked in if asked { startAdding() } }
             .sensoryFeedback(.success, trigger: store.saves)
-            .sheet(item: $editing) { EntryForm(draft: $0, country: $0.country ?? home.id, type: type) }
+            .sheet(item: $editing) { EntryForm(draft: $0, country: $0.country ?? home.id) }
             .sheet(isPresented: $addingInvest) {
-                if let data { InvestForm(country: country, categories: data.categories) }
+                if let data { InvestForm(country: country, categories: data.categories.filter { data.pickKinds?.contains($0.id) ?? true }) }
             }
             .sheet(isPresented: $pickingInvest, onDismiss: { Task { await loadOwnBook() } }) { InvestPick(country: country) }
-            .confirmationDialog(switching == true ? "Choose investments in \(home.inName) yourself?" : "Let Daily work out investments in \(home.inName)?",
-                                isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } }), titleVisibility: .visible) {
-                Button(switching == true ? "Choose them myself" : "Use Daily", role: switching == true ? .destructive : nil) {
-                    let chosen = switching == true
-                    Task {
-                        do {
-                            try await store.save(.ledger("invest_source", ["country": country, "chosen": chosen]))
-                            if !chosen { await DailyStore.shared.refillFamily() }
-                        } catch {
-                            problemTitle = "Not changed"
-                            problem = error.localizedDescription
-                        }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(switching == true
-                    ? "Daily stops working out investments in \(home.inName). The transactions it worked out are deleted, in every year. Any you added before come back. Then add what you invested, or pick transfers from Daily."
-                    : "Daily works out investments in \(home.inName) again. Investments you added step aside.")
-            }
-            .task(id: "\(store.year)|\(country)|\(type)|\(data?.chosen == true)|\(store.revision)") {
-                if type == "invest", data?.chosen == true { await loadOwnBook() } else { notes = [:] }
+            .task(id: "\(store.year)|\(country)|\(type)|\(store.updatedAt)") { await openCounting() }
+            .task(id: "\(store.year)|\(country)|\(type)|\(picks)|\(store.revision)") {
+                if type == "invest", picks { await loadOwnBook() } else { notes = [:] }
             }
             .sheet(isPresented: $filling) { BringFromDaily(country: country, year: Int(store.year) ?? Day.today.year) }
-            .sheet(item: $bringing) { BringView(kind: $0.kind, years: $0.years) }
             .alert(problemTitle, isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
             } message: { Text(problem ?? "") }
@@ -178,20 +150,13 @@ struct TransactionsView: View {
             }
         }
     }
-    private static let words = ["expense": "Spent in", "income": "Earned in", "invest": "Invested in", "fixed": "Fixed costs in"]
+    private static let words = ["expense": "Spent in", "income": "Earned in", "invest": "Invested in"]
 
     /// Under the coloured top: how to list, then the lines on cards.
     @ViewBuilder private func list(_ data: LedgerCore.Entries) -> some View {
-        if type == "invest", !country.isEmpty, store.member?.canEdit == true {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Where investments come from", selection: Binding(get: { data.chosen == true }, set: { if $0 != (data.chosen == true) { switching = $0 } })) {
-                    Text("From Daily").tag(false)
-                    Text("Chosen by you").tag(true)
-                }
-                .pickerStyle(.segmented)
-                Text(data.chosen == true ? "Add what you invested, or pick the transfers from Daily that were investments." : "Worked out from money moved into investment wallets in Daily.")
-                    .font(.footnote).foregroundStyle(Color.soft).padding(.horizontal, 4)
-            }
+        if type == "invest", !country.isEmpty {
+            if let worth = data.worth, !worth.isEmpty { InvestWorthPanel(worths: worth) }
+            if counts { InvestCountPanel(model: counting) { Task { await openCounting() } } }
         }
         if !data.rows.isEmpty {
             Picker("How to list", selection: $byCategory.animation(Motion.or(.snappy))) {
@@ -234,7 +199,7 @@ struct TransactionsView: View {
 
     private func card(@ViewBuilder _ lines: () -> some View) -> some View {
         VStack(spacing: 0, content: lines).padding(.horizontal, 14).padding(.vertical, 4)
-            .background(Color("CardFill"), in: .rect(cornerRadius: 20, style: .continuous))
+            .background(Color.card, in: .rect(cornerRadius: 20, style: .continuous))
     }
 
     private struct Month: Identifiable { let id, name: String; let rows: [LedgerCore.Entry]; let amount: Double }
@@ -314,12 +279,6 @@ struct TransactionsView: View {
         }
     }
 
-    /// A new line needs its own country's categories.
-    private func add(in home: String) {
-        guard let list = try? store.core.entries(store.year, country: home, type: type) else { return }
-        editing = Draft(entry: nil, kind: list.kind, categories: list.categories, country: home)
-    }
-
     private func edit(_ entry: LedgerCore.Entry, _ data: LedgerCore.Entries) {
         // From every country's list, a line is changed in its own country and money.
         if let home = entry.country, let list = try? store.core.entries(store.year, country: home, type: type), let own = list.rows.first(where: { $0.id == entry.id }) {
@@ -392,9 +351,8 @@ struct TransactionsView: View {
                 EmptyState("Nothing in this category", systemImage: "line.3.horizontal.decrease", description: Text("Clear the filter to see every transaction."))
             } else if search.isEmpty {
                 EmptyState("Nothing here yet", systemImage: "tray", description: Text(
-                    type == "invest" && data?.chosen == true ? (store.member?.canEdit == true ? "Add what you invested in \(store.year), or pick it from Daily." : "No investments for \(store.year).")
-                        : type != "fixed" ? "These come from Daily by themselves. Anything added in Daily for \(store.year) appears here."
-                        : store.member?.canEdit == true ? "Tap + to add the first fixed cost for \(store.year)." : "No fixed costs for \(store.year)."
+                    type == "invest" && picks ? (store.member?.canEdit == true ? "Add what you invested in \(store.year), or pick it from Daily." : "No investments for \(store.year).")
+                        : "These come from Daily by themselves. Anything added in Daily for \(store.year) appears here."
                 ))
             } else {
                 ContentUnavailableView.search(text: search)
@@ -402,15 +360,6 @@ struct TransactionsView: View {
         }
         .padding(.top, 12)
         .allowsHitTesting(false)
-    }
-
-    /// Reads the choice again, because it was made a moment ago outside this screen.
-    private func startAdding() {
-        store.adding = false
-        let chosen = store.homes.home(UserDefaults.standard.string(forKey: "country") ?? "").id
-        let type = UserDefaults.standard.string(forKey: "entryType") ?? "expense"
-        guard store.member?.canEdit == true, let list = try? store.core.entries(store.year, country: chosen, type: type) else { return }
-        editing = Draft(entry: nil, kind: list.kind, categories: list.categories)
     }
 }
 
@@ -485,12 +434,10 @@ struct Signed: View {
     }
 }
 
-/// The amount first, then what it was for.
+/// Changes one line kept in Family: the amount first, then what it was for. New ones are added in Daily.
 struct EntryForm: View {
     let draft: TransactionsView.Draft
-    @State private var country: String
-    /// Which list a new entry goes in. One being edited stays where it is.
-    @State private var type: String
+    let country: String
     @State private var picking = false
     @EnvironmentObject private var store: LedgerStore
     @Environment(\.dismiss) private var dismiss
@@ -502,27 +449,23 @@ struct EntryForm: View {
     @FocusState private var onAmount: Bool
     @FocusState private var onLabel: Bool
 
-    init(draft: TransactionsView.Draft, country: String, type: String) {
+    init(draft: TransactionsView.Draft, country: String) {
         self.draft = draft
-        _country = State(initialValue: country)
-        _type = State(initialValue: type)
-        _label = State(initialValue: draft.entry?.label ?? "")
-        _typed = State(initialValue: draft.entry.map {
-            Typed.text($0.amount)
-        } ?? "")
-        let known = draft.categories.contains { $0.id == draft.entry?.category }
-        _category = State(initialValue: known ? draft.entry!.category : Self.usual(draft.kind, draft.categories))
+        self.country = country
+        _label = State(initialValue: draft.entry.label)
+        _typed = State(initialValue: Typed.text(draft.entry.amount))
+        let known = draft.categories.contains { $0.id == draft.entry.category }
+        _category = State(initialValue: known ? draft.entry.category : Self.usual(draft.categories))
     }
 
-    private static func usual(_ kind: String, _ categories: [LedgerCore.Category]) -> String {
-        (kind.contains("fixed") ? ["fixed", "other"] : ["other", "income"]).first { id in categories.contains { $0.id == id } } ?? categories.first?.id ?? ""
+    private static func usual(_ categories: [LedgerCore.Category]) -> String {
+        ["other", "income"].first { id in categories.contains { $0.id == id } } ?? categories.first?.id ?? ""
     }
 
     private var home: LedgerCore.Homes.Home { store.homes.home(country) }
     private var amount: Double? { Typed.value(typed) }
-    private var list: LedgerCore.Entries? { draft.entry == nil ? try? store.core.entries(store.year, country: country, type: type) : nil }
-    private var kind: String { list?.kind ?? draft.kind }
-    private var categories: [LedgerCore.Category] { list?.categories ?? draft.categories }
+    private var kind: String { draft.kind }
+    private var categories: [LedgerCore.Category] { draft.categories }
 
     private static let point = Locale.current.decimalSeparator ?? "."
 
@@ -551,7 +494,7 @@ struct EntryForm: View {
     private var noun: String {
         if kind.contains("income") { return "income" }
         if kind.contains("invest") { return "investment" }
-        return kind.contains("fixed") ? "fixed cost" : "expense"
+        return "expense"
     }
 
     var body: some View {
@@ -560,12 +503,6 @@ struct EntryForm: View {
                 Group {
                     Section {
                         VStack(spacing: 16) {
-                            if draft.entry == nil {
-                                Picker("Type", selection: $type) {
-                                    ForEach([("expense", "Expense"), ("income", "Income"), ("invest", "Invest"), ("fixed", "Fixed")], id: \.0) { Text($0.1).tag($0.0) }
-                                }
-                                .pickerStyle(.segmented)
-                            }
                             AmountField(label: "Amount", currency: home.money, typed: $typed, big: true, focused: $onAmount)
                                 .font(.system(size: typed.count < 8 ? 54 : typed.count < 12 ? 40 : typed.count < 18 ? 28 : 18, weight: .medium, design: .serif))
                                 .fixedShape(.large).frame(maxWidth: .infinity, minHeight: 64).contentShape(.rect).onTapGesture { onAmount = true }
@@ -586,24 +523,21 @@ struct EntryForm: View {
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                         }
                         .foregroundStyle(.primary)
-                        if draft.entry == nil, store.homes.homes.count > 1 {
-                            Picker("Country", selection: $country) { ForEach(store.homes.homes) { Text("\($0.flag) \($0.name)").tag($0.id) } }
-                        }
                     } footer: { Quiet { Text("Goes in \(store.year), for the whole household.") } }
-                    if let entry = draft.entry, entry.fromDaily != true {
+                    if draft.entry.fromDaily != true {
                         Section {
                             // The last thing in the form, as in Daily.
                             Button("Delete", role: .destructive) { confirmDelete = true }
                         }
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .disabled(store.saving)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background(Color("Page"))
-            .navigationTitle("\(draft.entry == nil ? "Add" : "Edit") \(home.name) \(noun)")
+            .background(Color.page)
+            .navigationTitle("Edit \(home.name) \(noun)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -613,10 +547,8 @@ struct EntryForm: View {
                 if onAmount { SumKeys(typed: $typed, currency: home.money) { onAmount = false } }
             }
             .interactiveDismissDisabled(store.saving)
-            .onAppear { if draft.entry == nil { onAmount = true } }
-            .onChange(of: kind) { _, kind in if !categories.contains(where: { $0.id == category }) || draft.entry == nil { category = Self.usual(kind, categories) } }
             .sheet(isPresented: $picking) { LedgerCategories(categories: categories, chosen: $category, title: kind.contains("invest") ? "Type" : "Category") }
-            .alert("Delete \(draft.entry?.label ?? "this transaction")?", isPresented: $confirmDelete) {
+            .alert("Delete \(draft.entry.label)?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) { remove() }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("It is deleted for the whole household.") }
@@ -624,11 +556,10 @@ struct EntryForm: View {
     }
 
     private func remove() {
-        guard let entry = draft.entry else { return }
         problem = nil
         Task {
             do {
-                try await store.save(.delete(id: entry.id, kind: draft.kind))
+                try await store.save(.delete(id: draft.entry.id, kind: kind))
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
             } catch {
@@ -640,21 +571,12 @@ struct EntryForm: View {
     private func save() {
         // Finishes typing first, so the last digits count.
         (onAmount, onLabel) = (false, false)
-        let kind = kind
         problem = nil
         Task {
             await Task.yield()
             guard ready, let amount else { return }
-            let change: LedgerStore.Change = draft.entry.map {
-                .edit(id: $0.id, kind: kind, label: words, amount: amount, category: category)
-            } ?? .add(kind: kind, label: words, amount: amount, category: category)
             do {
-                try await store.save(change)
-                if draft.entry == nil {
-                    // The list then shows what was just added.
-                    if UserDefaults.standard.string(forKey: "country") != "" { UserDefaults.standard.set(country, forKey: "country") }
-                    UserDefaults.standard.set(type, forKey: "entryType")
-                }
+                try await store.save(.edit(id: draft.entry.id, kind: kind, label: words, amount: amount, category: category))
                 dismiss()
             } catch {
                 problem = error.localizedDescription
@@ -683,7 +605,7 @@ private struct LedgerCategories: View {
                     .contentShape(.rect)
                 }
                 .foregroundStyle(.primary).accessibilityAddTraits(item.id == chosen ? .isSelected : [])
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page(title)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: title == "Category" ? "Search categories" : "Search types")
@@ -756,10 +678,10 @@ struct InvestForm: View {
                         Text(repeats && month <= last ? "Adds \(plural(last - month + 1, "transaction")), one a month." : "Counts in \(home.inName)'s totals for \(store.year).")
                     } }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .scrollContentBackground(.hidden)
-            .background(Color("Page"))
+            .background(Color.page)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Add investment")
             .navigationBarTitleDisplayMode(.inline)
@@ -823,7 +745,7 @@ struct InvestPick: View {
                             } label: {
                                 Line(spacing: 12) {
                                     Image(systemName: one.added || ticked.contains(one.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3).foregroundStyle(one.added ? Color.soft : Color.accentColor)
+                                        .font(.title3).foregroundStyle(one.added ? Color.soft : Color.brand)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(one.to).foregroundStyle(.primary)
                                         Text("\(one.dateName) · from \(one.from)\(one.added ? " · added" : "")").font(.footnote).foregroundStyle(Color.soft)
@@ -836,7 +758,7 @@ struct InvestPick: View {
                             .buttonStyle(.plain)
                             .opacity(one.added ? 0.6 : 1)
                             .accessibilityAddTraits(ticked.contains(one.id) || one.added ? .isSelected : [])
-                            .listRowBackground(Color("CardFill"))
+                            .listRowBackground(Color.card)
                         }
                     } footer: { Quiet {
                         Text("Money moved in \(store.year) into your investment, retirement and children wallets in \(home.inName). Tick only what was invested, not cash left waiting. You can change an amount after.")
@@ -849,7 +771,7 @@ struct InvestPick: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color("Page"))
+            .background(Color.page)
             .sensoryFeedback(.selection, trigger: ticked)
             .navigationTitle("Pick from Daily")
             .navigationBarTitleDisplayMode(.inline)

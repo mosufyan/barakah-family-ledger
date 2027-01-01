@@ -23,13 +23,17 @@ enum Typed {
     }
 
     static func value(_ text: String, _ money: Money = .usd, point: String = Typed.point) -> Double? {
+        number(text, point: point).map(money.coins)
+    }
+    /// The same before it is rounded to coins, for a rate.
+    static func number(_ text: String, point: String = Typed.point) -> Double? {
         var sum = 0.0, part = "", sign = 1.0, any = false
         func end() { if let value = Double(part) { sum += sign * value; any = true }; part = "" }
         for letter in text {
             if letter == "+" || letter == "−" { end(); sign = letter == "+" ? 1 : -1 } else { part += String(letter) == point ? "." : String(letter) }
         }
         end()
-        return any ? money.coins(sum) : nil
+        return any ? sum : nil
     }
 
     static func text(_ amount: Double, _ money: Money = .usd, point: String = Typed.point) -> String {
@@ -44,6 +48,8 @@ struct DailyBook: Codable, Equatable {
         case spending, cash, savings, investing, retirement, children, debt, other
         /// Money put aside, not for everyday spending: moving money into one counts as moved to savings.
         static let putAside: Set<Kind> = [.savings, .investing, .retirement, .children]
+        /// Kinds that can hold cash and investments together, such as a brokerage account.
+        var holdsCash: Bool { [.investing, .retirement, .children].contains(self) }
         var id: Self { self }
         /// The stored word stays "investing", so every saved wallet and file still opens.
         var name: String { self == .investing ? "Investments" : rawValue.capitalized }
@@ -73,13 +79,61 @@ struct DailyBook: Codable, Equatable {
         var archived = false
         /// Which kind of investment is in it, by Barakah's own names. Nothing for everyday money.
         var invest: String?
-        /// How much of an investing, retirement or children wallet is cash rather than invested.
+        /// How much of an investing, retirement or children wallet is cash rather than in investments.
         var cash: Double?
+        /// Money put into such a wallet before its transactions here. Nothing when nobody said, which is not zero.
+        var start: Double?
+        /// The day its worth was last typed.
+        var valuedOn: Day?
+        /// "Cash in it" on 1 January of a year, kept by the server and sent back as it came.
+        var yearCash: [YearCash]?
+        struct YearCash: Codable, Equatable, Hashable { var year: Int, cash: Double }
+        /// Which of those two someone took out. The server keeps one that is only missing, as from an app that
+        /// does not know it (`keepInvesting` in lib/dailyBook.js), so taking one out is said with null.
+        private(set) var cleared: Set<String> = []
         var place: String { country ?? currency.home }
+
+        init(
+            id: String = DailyBook.newID(), name: String = "", kind: Kind = .spending, icon: String = "creditcard.fill", color: String = "#3D7A9A", currency: Money = .usd, country: String? = nil,
+            opening: Double = 0, goal: Double? = nil, inNetWorth: Bool = true, archived: Bool = false, invest: String? = nil, cash: Double? = nil, start: Double? = nil, valuedOn: Day? = nil
+        ) {
+            (self.id, self.name, self.kind, self.icon, self.color, self.currency, self.country) = (id, name, kind, icon, color, currency, country)
+            (self.opening, self.goal, self.inNetWorth, self.archived, self.invest, self.cash, self.start, self.valuedOn) = (opening, goal, inNetWorth, archived, invest, cash, start, valuedOn)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, name, kind, icon, color, currency, country, opening, goal, inNetWorth, archived, invest, cash, start, valuedOn, yearCash }
+        func encode(to encoder: Encoder) throws {
+            var box = encoder.container(keyedBy: CodingKeys.self)
+            try box.encode(id, forKey: .id)
+            try box.encode(name, forKey: .name)
+            try box.encode(kind, forKey: .kind)
+            try box.encode(icon, forKey: .icon)
+            try box.encode(color, forKey: .color)
+            try box.encode(currency, forKey: .currency)
+            try box.encodeIfPresent(country, forKey: .country)
+            try box.encode(opening, forKey: .opening)
+            try box.encodeIfPresent(goal, forKey: .goal)
+            try box.encode(inNetWorth, forKey: .inNetWorth)
+            try box.encode(archived, forKey: .archived)
+            try box.encodeIfPresent(invest, forKey: .invest)
+            try box.encodeIfPresent(cash, forKey: .cash)
+            if let start { try box.encode(start, forKey: .start) } else if cleared.contains("start") { try box.encodeNil(forKey: .start) }
+            if let valuedOn { try box.encode(valuedOn, forKey: .valuedOn) } else if cleared.contains("valuedOn") { try box.encodeNil(forKey: .valuedOn) }
+            try box.encodeIfPresent(yearCash, forKey: .yearCash)
+        }
+
+        /// Takes this wallet's place of an older copy of itself: what that one had and this one does not was taken out.
+        mutating func replaces(_ old: Wallet?) {
+            cleared = old?.cleared ?? []
+            if start == nil, old?.start != nil { cleared.insert("start") }
+            if valuedOn == nil, old?.valuedOn != nil { cleared.insert("valuedOn") }
+        }
         /// Kinds that can hold cash and investments together, such as a brokerage account.
-        var holdsCash: Bool { [.investing, .retirement, .children].contains(kind) }
-        /// Cash and invested parts of the balance, when its owner said how much is cash.
-        func split(_ balance: Double) -> (cash: Double, invested: Double)? {
+        var holdsCash: Bool { kind.holdsCash }
+        /// The investment it counts as in Family: as marked, or by a kind that puts money aside to grow.
+        var countsAs: String? { invest ?? (holdsCash ? DailySums.investingGuess(name) : nil) }
+        /// What its worth is made of, when its owner said how much is cash: the cash, and what is in investments.
+        func split(_ balance: Double) -> (cash: Double, inside: Double)? {
             guard holdsCash, let cash, cash >= 0 else { return nil }
             let part = min(cash, max(0, balance))
             return (part, max(0, balance - part))
@@ -155,7 +209,8 @@ struct DailyBook: Codable, Equatable {
         var groups: [String]?
         /// The day each wallet's start is for, and what this import moved it by, so taking it out puts it back.
         var openings: [Opening]?
-        struct Opening: Codable, Equatable, Hashable { var wallet: String, by: Double, day: Day }
+        /// `start` is how far what was put in moved with it.
+        struct Opening: Codable, Equatable, Hashable { var wallet: String, by: Double, day: Day; var start: Double? }
     }
 
     struct Bill: Codable, Equatable, Identifiable, Hashable {
@@ -230,6 +285,14 @@ struct DailyBook: Codable, Equatable {
         var overviewColor = "#145C5F"
         var budgetColor = "#8A5A12"
         var walletsColor = "#2C5C78"
+        var familyColor: String?
+        var zakatColor: String?
+        /// The rest of each page, empty where it matches the top. One the server never sent stays away here too, so a save cannot wipe it.
+        var overviewBody: String?
+        var budgetBody: String?
+        var walletsBody: String?
+        var familyBody: String?
+        var zakatBody: String?
         var decimals = true
         var roundTotals = true
         var expenseCategory = "other"
@@ -240,7 +303,10 @@ struct DailyBook: Codable, Equatable {
         var countries: [String]?
         /// The countries whose totals Barakah gets by itself, with what was chosen when it was turned on.
         var sends: [Sending]?
+        /// How investments reach Family. The server reads and changes it; here it is only kept.
+        var invest: [InvestChoice]?
     }
+    struct InvestChoice: Codable, Equatable { var country: String, from: Int; var kind, wallet, count, show: String? }
     struct Sending: Codable, Equatable {
         struct Choice: Codable, Equatable { var category: String, to: String }
         var country: String
@@ -469,7 +535,38 @@ struct DailyBook: Codable, Equatable {
     }
 
     mutating func put(_ entry: Entry) { Self.put(entry, in: &entries) }
-    mutating func put(_ wallet: Wallet) { Self.put(wallet, in: &wallets) }
+    mutating func put(_ wallet: Wallet) {
+        var wallet = wallet
+        wallet.replaces(self.wallet(wallet.id))
+        Self.put(wallet, in: &wallets)
+    }
+
+    /// What an investing wallet is worth today and how much of it is cash, saved together. What was put in stays as it is.
+    mutating func value(_ id: String, worth: Double, cash: Double?, rates: Rates, today: Day) {
+        guard var wallet = wallet(id) else { return }
+        let moved = (DailySums(self, rates: rates, today: today).balances()[id] ?? 0) - wallet.opening
+        (wallet.opening, wallet.cash, wallet.valuedOn) = (wallet.currency.coins(worth - moved), cash, today)
+        put(wallet)
+    }
+
+    /// Keeps a wallet as its form left it.
+    /// - Parameter worth: its balance when another was typed, or nothing when it is as it was.
+    /// - Parameter putIn: all that was put in so far when that was typed, with nothing inside when it was emptied.
+    mutating func keep(_ given: Wallet, worth: Double?, putIn: Double??, rates: Rates, today: Day) {
+        var wallet = given
+        let old = self.wallet(given.id), holds = wallet.holdsCash
+        if let worth {
+            // What was in it at the start moves, so its transactions stay as they are.
+            let moved = old == nil ? 0 : (DailySums(self, rates: rates, today: today).balances()[wallet.id] ?? 0) - (old?.opening ?? 0)
+            wallet.opening = wallet.currency.coins(worth - moved)
+        } else { wallet.opening = old?.opening ?? wallet.opening }
+        wallet.valuedOn = !holds ? nil : worth != nil ? today : old?.valuedOn
+        wallet.start = holds ? old?.start : nil
+        put(wallet)
+        guard holds, let putIn else { return }
+        wallet.start = putIn.map { DailySums(self, rates: rates, today: today).start($0, for: wallet) }
+        put(wallet)
+    }
     mutating func put(_ category: Category) { Self.put(category, in: &categories) }
     mutating func put(_ group: Group) { Self.put(group, in: &groups) }
     mutating func put(_ bill: Bill) { Self.put(bill, in: &bills) }
@@ -482,6 +579,7 @@ struct DailyBook: Codable, Equatable {
     /// Takes a wallet away with its entries. Money that moved to or from another
     /// wallet stays counted there, in that wallet's own currency, so no other balance changes.
     /// A transfer still waiting for its day never happened, so it counts nowhere.
+    /// It is no longer a transfer to count, so what was put into the other wallet keeps it too.
     mutating func remove(wallet id: String, today: Day, rates: Rates) {
         guard wallet(id) != nil else { return }
         let sums = DailySums(self, rates: rates, today: today)
@@ -490,7 +588,12 @@ struct DailyBook: Codable, Equatable {
             if entry.to == id { moved[entry.wallet, default: 0] -= entry.amount }
             if entry.wallet == id, let to = entry.to { moved[to, default: 0] += sums.arrived(entry) }
         }
-        for place in wallets.indices { if let amount = moved[wallets[place].id] { wallets[place].opening = wallets[place].currency.coins(wallets[place].opening + amount) } }
+        for place in wallets.indices {
+            guard let amount = moved[wallets[place].id] else { continue }
+            let money = wallets[place].currency
+            wallets[place].opening = money.coins(wallets[place].opening + amount)
+            if let start = wallets[place].start { wallets[place].start = money.coins(start + amount) }
+        }
         entries.removeAll { $0.wallet == id || $0.to == id }
         bills.removeAll { $0.wallet == id || $0.to == id }
         wallets.removeAll { $0.id == id }
@@ -627,6 +730,105 @@ struct DailySums {
     func arrived(_ entry: DailyBook.Entry) -> Double {
         if let amount = entry.toAmount { return amount }
         return convert(entry.amount, from: wallets[entry.wallet]?.currency ?? currency, to: wallets[entry.to ?? ""]?.currency ?? currency, on: entry.date)
+    }
+
+    // MARK: Investing, retirement and children wallets
+
+    /// What was put in, what it is worth now, its cash and its gain. What nobody said stays nothing:
+    /// it is never guessed, and never counted as zero.
+    struct Invested: Equatable {
+        var worth = 0.0
+        var putIn, gain: Double?
+        /// The gain as a part of what was put in, when that is above zero.
+        var percent: Double?
+        var cash, inside: Double?
+        var updated: Day?
+
+        fileprivate init(_ money: Money, worth: Double, putIn: Double?, split: (cash: Double, inside: Double)?, against: Double? = nil, updated: Day? = nil) {
+            self.worth = money.coins(worth)
+            self.putIn = putIn.map(money.coins)
+            if let put = self.putIn {
+                let gain = money.coins(money.coins(against ?? worth) - put)
+                self.gain = gain
+                if put > 0 { percent = gain / put }
+            }
+            (cash, inside) = (split.map { money.coins($0.cash) }, split.map { money.coins($0.inside) })
+            self.updated = updated
+        }
+
+        /// The words for a gain, the same in both apps.
+        static func word(_ gain: Double) -> String { gain > 0 ? "Gain" : gain < 0 ? "Loss" : "No change" }
+        /// A share as people read it: "10%", "12.5%", "under 0.1%".
+        static func share(_ part: Double) -> String {
+            let tenths = (abs(part) * 1000).rounded()
+            guard tenths > 0 else { return part == 0 ? "0%" : "under 0.1%" }
+            return (tenths / 10).formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))) + "%"
+        }
+        /// "Updated 12 Dec 2026".
+        static func updated(_ day: Day) -> String {
+            "Updated \(day.day) \(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][day.month - 1]) \(day.year)"
+        }
+    }
+    /// Several wallets together, at today's rates, in this page's currency. What was put in, and the gain, are
+    /// from the wallets that have it: `known` of `count`. `cashKnown` of them say how much is cash.
+    struct Together: Equatable {
+        let each: [String: Invested]
+        let all: Invested
+        let count: Int, known: Int, cashKnown: Int
+        /// "2 of 5 wallets have what you put in", when some do not.
+        var knownText: String? { known < count ? "\(known) of \(count) wallets \(known == 1 ? "has" : "have") what you put in" : nil }
+        /// The same for cash. Nothing when no wallet says.
+        var cashText: String? { cashKnown > 0 && cashKnown < count ? "\(cashKnown) of \(count) wallets \(cashKnown == 1 ? "says" : "say") how much is cash" : nil }
+    }
+
+    /// Income an investment makes by itself, by its category's name: gain, never money put in. The same words as `isGrowth` in book.js.
+    private static let grown = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9_])(?:interest|dividends?|profits?|capital gains?|investments?|investing)(?![A-Za-z0-9_])", options: .caseInsensitive)
+    static func isGrowth(_ name: String) -> Bool { grown.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil }
+
+    /// The same rules as `investing` in the website's book.js: change both together.
+    func investing(_ list: [DailyBook.Wallet]? = nil) -> Together {
+        let own = (list ?? book.wallets).filter(\.holdsCash)
+        let put = putIn(Dictionary(own.compactMap { w in w.start.map { (w.id, $0) } }) { a, _ in a })
+        let each = Dictionary(own.map { w in
+            let worth = w.currency.coins(held[w.id] ?? 0)
+            return (w.id, Invested(w.currency, worth: worth, putIn: put[w.id], split: w.split(worth), updated: w.valuedOn))
+        }) { a, _ in a }
+        func sum(_ some: [DailyBook.Wallet], _ part: (Invested) -> Double?) -> Double {
+            some.reduce(0) { $0 + convert(each[$1.id].flatMap(part) ?? 0, from: $1.currency, to: currency) }
+        }
+        let said = own.filter { put[$0.id] != nil }, split = own.filter { each[$0.id]?.cash != nil }
+        let all = Invested(
+            currency, worth: sum(own) { $0.worth }, putIn: said.isEmpty ? nil : sum(said) { $0.putIn },
+            split: split.isEmpty ? nil : (sum(split) { $0.cash }, sum(split) { $0.inside }), against: sum(said) { $0.worth }
+        )
+        return Together(each: each, all: all, count: own.count, known: said.count, cashKnown: split.count)
+    }
+
+    /// Every investing wallet, or one kind of them, counted once for the pages that ask on each redraw.
+    func investing(of kind: DailyBook.Kind?) -> Together {
+        kept.answer(Asked(what: "investing", only: kind?.rawValue ?? "")) { investing(book.wallets.filter { kind == nil || $0.kind == kind }) }
+    }
+
+    /// What to store as put in before a wallet's transactions, when all of it so far comes to `typed`.
+    func start(_ typed: Double, for wallet: DailyBook.Wallet) -> Double {
+        let money = wallet.currency
+        return money.coins(typed - money.coins(putIn([wallet.id: 0])[wallet.id] ?? 0))
+    }
+
+    /// Adds transfers in, less transfers out, and income that is not the investment's own. Spending there, such as a fee, is not taken off.
+    /// - Parameter before: only what happened before that day, for a file that starts then, or nothing for everything up to today.
+    /// A file rounds each amount that was converted, as its other amounts are.
+    func putIn(_ starts: [String: Double], before: Day? = nil) -> [String: Double] {
+        guard !starts.isEmpty else { return [:] }
+        var all = starts
+        let grown = Set(book.categories.filter { Self.isGrowth($0.name) }.map(\.id))
+        for entry in book.entries where entry.counts(by: today) && before.map({ entry.date < $0 }) ?? true {
+            if entry.type == .transfer {
+                all[entry.wallet]? -= entry.amount
+                if let to = entry.to, all[to] != nil { all[to]! += before == nil ? arrived(entry) : entry.toAmount ?? (wallets[to]?.currency ?? currency).coins(arrived(entry)) }
+            } else if entry.type == .income, !grown.contains(entry.category) { all[entry.wallet]? += entry.amount }
+        }
+        return all
     }
 
     /// - Parameter kind: one kind of wallet, or net worth across all of them.
@@ -805,6 +1007,17 @@ struct DailySums {
 
     // MARK: Into the shared ledger
 
+    /// The kind of investment a wallet's name points to. The same words as `investingGuess` in the website's book.js.
+    static func investingGuess(_ name: String) -> String {
+        let name = name.lowercased(), all = NSRange(name.startIndex..., in: name)
+        return guesses.first { $0.words.firstMatch(in: name, range: all) != nil }?.kind ?? "other"
+    }
+    private static let guesses: [(kind: String, words: NSRegularExpression)] = [
+        ("roth-ira", #"\broth\b"#), ("529-plan", #"\b529\b|college sav"#), ("401k", #"\b401\s?\(?k"#), ("ira", #"\bira\b"#), ("hsa", #"\bhsa\b"#), ("crypto", #"crypto|bitcoin|\bbtc\b"#),
+        ("gold", #"\bgold\b"#), ("silver", #"\bsilver\b"#), ("ppf", #"\bppf\b"#), ("pf", #"\be?pf\b"#), ("nps", #"\bnps\b"#), ("mutual-funds", #"mutual|\bmf\b|\bsip\b"#),
+        ("etf", #"\betfs?\b"#), ("bonds", #"\bbonds?\b"#), ("stocks", #"stock|share|broker|robinhood|etrade|zerodha|\bia\b"#),
+    ].map { ($0.0, try! NSRegularExpression(pattern: $0.1.replacingOccurrences(of: "\\b", with: "(?:(?<![a-z0-9_])(?=[a-z0-9_])|(?<=[a-z0-9_])(?![a-z0-9_]))"))) }
+
     struct SendLine: Encodable, Equatable { let category: String, name: String, group: String, amount: Double }
 
     enum Sent: String, CaseIterable, Identifiable {
@@ -824,7 +1037,7 @@ struct DailySums {
         func here(_ id: String?) -> DailyBook.Wallet? { wallets[id ?? ""].flatMap { $0.place == country ? $0 : nil } }
         func kind(_ wallet: DailyBook.Wallet?) -> String? {
             guard let wallet else { return nil }
-            return marked == nil ? wallet.invest : marked?[wallet.id]
+            return marked == nil ? wallet.countsAs : marked?[wallet.id]
         }
         for entry in whole.entries where entry.counts(by: today) && entry.date.year == year && (month == nil || entry.date.month == month) {
             if type != .invest {
@@ -855,7 +1068,8 @@ struct DailySums {
         return sums.mapValues(home.coins)
     }
     func asks(_ country: String, year: Int, month: Int?, marked: [String: String]? = nil) -> [Ask] {
-        Sent.allCases.map { Ask(country: country, type: $0, period: month.map { String(format: "%d-%02d", year, $0) } ?? String(year), lines: sendLines($0, in: country, year: year, month: month, marked: marked)) }
+        // Investments go in by themselves once their person chose how they count.
+        Sent.allCases.filter { $0 != .invest || !(whole.settings.invest ?? []).contains { $0.country == country } }.map { Ask(country: country, type: $0, period: month.map { String(format: "%d-%02d", year, $0) } ?? String(year), lines: sendLines($0, in: country, year: year, month: month, marked: marked)) }
     }
 
     // MARK: Budget
@@ -1041,5 +1255,5 @@ enum DailyIcons {
     }
     static let colors = ["#3D7A9A", "#4F8FBF", "#2FB79A", "#5F9A46", "#DDA033", "#C27A2C", "#E0664C", "#C75F93", "#8C6BB8", "#5B63A8", "#6B7FA8", "#8A6A4F"]
     /// Dark enough for white words on top.
-    static let pages = ["#145C5F", "#2C5C78", "#3B4A8A", "#6B3F7A", "#8F3A56", "#9A3F22", "#8A5A12", "#2F6B3F", "#2B3A4A"]
+    static let pages = ["#145C5F", "#2C5C78", "#3B4A8A", "#6B3F7A", "#8F3A56", "#9A3F22", "#8A5A12", "#2F6B3F", "#2B3A4A", "#1E6E8C", "#5A4FA3", "#7A2E4A"]
 }

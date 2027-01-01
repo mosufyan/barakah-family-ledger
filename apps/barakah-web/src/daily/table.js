@@ -6,7 +6,7 @@ import { LIMITS } from "../limits.js";
 import { COUNTRIES, digitsOf, MONEY } from "../countries.js";
 import { today, validDay } from "./day.js";
 import { COLORS, ICONS } from "./icons.js";
-import { GREY, INVESTING, KINDS, NOTE_MOST, categoryOf, coins, countsBy, exchange, freshBook, groupOf, newId, TYPES, usualCategory, usualWallet, walletOf } from "./book.js";
+import { GREY, HOLDS_CASH, INVESTING, KINDS, NOTE_MOST, categoryOf, coins, countsBy, exchange, freshBook, groupOf, newId, putInBy, TYPES, usualCategory, usualWallet, walletOf } from "./book.js";
 
 /** Exact names first, then parts of names. */
 export const FIELDS = {
@@ -361,7 +361,7 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
   const described = [];
   const looks = [];
   const place = (head) => file.heads.findIndex((h) => h.toLowerCase() === head);
-  const at = Object.fromEntries(["wallet kind", "in net worth", "archived", "country", "investment", "colour", "color", "icon", "goal", "cash in it", "category kind", "left out of budget", "scheduled"].map((head) => [head, place(head)]));
+  const at = Object.fromEntries(["wallet kind", "in net worth", "archived", "country", "investment", "colour", "color", "icon", "goal", "cash in it", "category kind", "left out of budget", "scheduled", "put in", "updated"].map((head) => [head, place(head)]));
   const { amount: amountAt, toAmount: toAmountAt, currency: currencyAt } = file.columns;
   let decimal = decimalOf(file.rows.flatMap((row) => [row[amountAt] ?? "", row[toAmountAt] ?? ""]));
   // Dinars alone, "12,500" in every row, show no decimal mark; semicolons between cells do.
@@ -395,7 +395,7 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
       const color = says("colour") || says("color");
       const part = (head) => (extra(head) ? amountIn(extra(head)) : null);
       return described.push({ name: words("wallet"), currency, country: countryNamed(extra("country")), opening, day: readDay(cell("date"), file.dayFirst), kind: says("wallet kind"), inNetWorth: says("in net worth") !== "no", archived: says("archived") === "yes",
-        color: /^#[0-9a-f]{6}$/.test(color) ? color.toUpperCase() : undefined, icon: ICONS.find((name) => name === says("icon") || name === extra("icon")), invest: [...INVESTING].find(([id, label]) => [id, label.toLowerCase()].includes(says("investment")))?.[0], goal: part("goal"), cash: part("cash in it") });
+        color: /^#[0-9a-f]{6}$/.test(color) ? color.toUpperCase() : undefined, icon: ICONS.find((name) => name === says("icon") || name === extra("icon")), invest: [...INVESTING].find(([id, label]) => [id, label.toLowerCase()].includes(says("investment")))?.[0], goal: part("goal"), cash: part("cash in it"), start: part("put in"), valuedOn: readDay(extra("updated"), file.dayFirst) });
     }
     const date = readDay(cell("date"), file.dayFirst);
     if (!date) return skip(file.columns.date === undefined ? "No Date column is chosen. Choose it under Columns." : cell("date") ? `Date: ${shown(cell("date"))} is not a day Barakah can read. Write it like 2026-03-15.` : "Date is empty. Write a day like 2026-03-15.");
@@ -547,7 +547,7 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
     if (row.day) opensOn.set(wallet.id, row.day);
     if (!madeHere.has(wallet.id)) {
       // One an earlier import made starts where this file says, when this file takes that import's place.
-      if (file.replace && imported.has(wallet.id)) opensOn.set(wallet.id, { day: row.day, opening: row.opening });
+      if (file.replace && imported.has(wallet.id)) opensOn.set(wallet.id, { day: row.day, opening: row.opening, start: row.start });
       continue;
     }
     Object.assign(wallet, { opening: row.opening, inNetWorth: row.inNetWorth, archived: row.archived });
@@ -558,6 +558,8 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
     if (row.icon) wallet.icon = row.icon;
     if (row.goal > 0) wallet.goal = row.goal;
     if (row.cash !== null && row.cash >= 0) wallet.cash = row.cash;
+    // What the file does not say stays unknown.
+    if (HOLDS_CASH.includes(wallet.kind)) for (const part of ["start", "valuedOn"]) if (row[part] !== null) wallet[part] = row[part];
     if (row.day) madeBy.openings.push({ wallet: wallet.id, by: 0, day: row.day });
     if (!result.setUp.includes(wallet.name)) result.setUp.push(wallet.name);
   }
@@ -615,6 +617,8 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
   const waiting = new Map();
   for (const e of start.entries) if (!seen.has(e.id)) waiting.set(same(e), [...(waiting.get(same(e)) ?? []), e]);
   const older = new Map();
+  // What reached another wallet, as it is kept.
+  const reached = (e) => e.toAmount ?? e.amount;
   for (const [row, entry] of planned) {
     // One already here keeps the category it was given since, and brings no empty category back.
     if (already.has(entry.id)) {
@@ -632,7 +636,7 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
     book.entries.push({ ...entry, ...(row.off ? { off: true } : {}), ...(row.addedNow ? { now: true } : {}), imp: tag });
     seen.add(entry.id);
     result.added += 1;
-    const moved = (id, by) => older.set(id, [...(older.get(id) ?? []), [row.date, by]]);
+    const moved = (id, by) => older.set(id, [...(older.get(id) ?? []), [row.date, by, putInBy(book, entry, id, reached)]]);
     moved(entry.wallet, entry.type === "income" ? entry.amount : -entry.amount);
     if (entry.type === "transfer") moved(entry.to, entry.toAmount ?? entry.amount);
   }
@@ -644,23 +648,28 @@ export function importInto(file, start, now = today(), { rates, keep = [] } = {}
   for (const [id, says] of opensOn) {
     if (madeHere.has(id)) continue;
     const wallet = walletOf(book, id);
-    let by = 0;
+    let [by, put] = [0, 0];
     let day = says;
     if (typeof says === "object") {
       day = says.day;
       // What the file says was in it that day, less what is here from before then.
       const before = book.entries.filter((e) => day && e.date < day).reduce((sum, e) => sum + (e.wallet === id ? (e.type === "income" ? e.amount : -e.amount) : 0) + (e.to === id ? e.toAmount ?? e.amount : 0), 0);
       by = says.opening - before - wallet.opening;
-      if (Math.abs(by) < 1e-9) continue;
+      if (wallet.start != null && says.start !== null) put = says.start - book.entries.filter((e) => day && e.date < day).reduce((sum, e) => sum + putInBy(book, e, id, reached), 0) - wallet.start;
+      if (Math.abs(by) < 1e-9 && Math.abs(put) < 1e-9) continue;
       result.setUp.push(wallet.name);
     } else {
       // An earlier import set it up as of a later day. Older entries were already in that figure, so they come off it.
       const known = (start.imports ?? []).flatMap((x) => x.openings ?? []).filter((x) => x.wallet === id).map((x) => x.day).sort()[0];
       if (!known || day >= known || !result.added) continue;
-      by = -(older.get(id) ?? []).filter(([date]) => date < known).reduce((sum, [, amount]) => sum + amount, 0);
+      const early = (older.get(id) ?? []).filter(([date]) => date < known);
+      by = -early.reduce((sum, [, amount]) => sum + amount, 0);
+      if (wallet.start != null) put = -early.reduce((sum, [, , amount]) => sum + amount, 0);
     }
     wallet.opening = coins(wallet.currency, wallet.opening + by);
-    if (day) madeBy.openings.push({ wallet: id, by: coins(wallet.currency, by), day });
+    put = coins(wallet.currency, put);
+    if (put) wallet.start = coins(wallet.currency, wallet.start + put);
+    if (day) madeBy.openings.push({ wallet: id, by: coins(wallet.currency, by), day, ...(put ? { start: put } : {}) });
   }
   if (file.replace) {
     const used = new Set([...book.entries, ...book.bills].flatMap((e) => [e.wallet, e.to]));
@@ -718,6 +727,7 @@ export function removeImport(start, id) {
   for (const x of record.openings ?? []) {
     const wallet = walletOf(book, x.wallet);
     if (wallet && x.by) wallet.opening = coins(wallet.currency, wallet.opening - x.by);
+    if (wallet?.start != null && x.start) wallet.start = coins(wallet.currency, wallet.start - x.start);
   }
   const wallets = new Set(record.wallets.filter((w) => !usedWallets.has(w)));
   const categories = new Set(record.categories.filter((c) => !usedCategories.has(c)));
@@ -732,7 +742,7 @@ export function removeImport(start, id) {
 /** Every column of a Barakah file, always all of them and in this order. IMPORT_COLUMNS says what each one means. */
 export const COLUMNS = [
   "Date", "Type", "Amount", "Currency", "Category", "Category group", "Wallet", "To wallet", "To amount", "To currency", "Note", "Left out of budget",
-  "Wallet kind", "In net worth", "Archived", "Country", "Colour", "Icon", "Investment", "Goal", "Cash in it", "Category kind", "Scheduled",
+  "Wallet kind", "In net worth", "Archived", "Country", "Colour", "Icon", "Investment", "Goal", "Cash in it", "Category kind", "Scheduled", "Put in", "Updated",
 ];
 
 /** An amount with its currency's decimals, and more only when it has more, so it reads back as the same number. */
@@ -779,18 +789,22 @@ export function tableRows(book, entries, { wallets = [], now = today(), from = "
   const line = (cells) => COLUMNS.map((name) => cells[name] ?? "");
   const yes = (on) => (on ? "yes" : "no");
   const before = new Map(wallets.map((w) => [w.id, w.opening]));
+  const put = new Map(wallets.filter((w) => w.start != null).map((w) => [w.id, w.start]));
   if (from) {
     const add = (id, amount) => before.has(id) && before.set(id, before.get(id) + amount);
     for (const e of book.entries) {
       if (e.date >= from || !countsBy(e, now)) continue;
       add(e.wallet, e.type === "income" ? e.amount : -e.amount);
-      if (e.type === "transfer" && e.to) add(e.to, e.toAmount ?? converted(rates, e.date, now, e.amount, money(e.wallet), money(e.to)));
+      const arrived = () => e.toAmount ?? converted(rates, e.date, now, e.amount, money(e.wallet), money(e.to));
+      if (e.type === "transfer" && e.to) add(e.to, arrived());
+      for (const id of new Set([e.wallet, e.to])) if (put.has(id)) put.set(id, put.get(id) + putInBy(book, e, id, arrived));
     }
   }
   const described = wallets.map((w) => line({
     Date: from, Type: "Wallet", Amount: amountText(from ? coins(w.currency, before.get(w.id)) : w.opening, digitsOf(w.currency)), Currency: w.currency, Wallet: names.get(w.id) ?? w.name,
     "Wallet kind": w.kind, "In net worth": yes(w.inNetWorth), Archived: yes(w.archived), Country: w.country, Colour: w.color, Icon: w.icon, Investment: INVESTING.get(w.invest),
     Goal: w.goal === undefined ? "" : amountText(w.goal, digitsOf(w.currency)), "Cash in it": w.cash === undefined ? "" : amountText(w.cash, digitsOf(w.currency)),
+    "Put in": put.has(w.id) ? amountText(coins(w.currency, put.get(w.id)), digitsOf(w.currency)) : "", Updated: w.valuedOn,
   }));
   if (wallets.length) {
     const start = freshBook();
@@ -857,18 +871,20 @@ export const IMPORT_COLUMNS = [
   ["Goal", "Wallet rows", "How much you want to have in it.", "5000.00", "star.fill", "#2FB79A"],
   ["Cash in it", "Wallet rows", "How much of an investments wallet is cash.", "250.00", "banknote.fill", "#C27A2C"],
   ["Category kind", "Group and Category rows", "expense, income or savings.", "expense", "chart.pie.fill", "#4F8FBF"],
+  ["Put in", "Wallet rows", "What you had put into an investments wallet before its first transaction here.", "4000.00", "plus", "#5F9A46"],
+  ["Updated", "Wallet rows", "The day you last typed what an investments wallet is worth.", "2026-03-15", "calendar", "#3D7A9A"],
 ];
 
 /** A made-up file with every kind of row, to fill in or to look at. It imports as it is. */
 export const SAMPLE = `${[
   COLUMNS.join(","),
-  "2026-03-01,Wallet,1000.00,USD,,,Sample checking,,,,,,spending,yes,no,US,#4F8FBF,creditcard.fill,,,,,",
-  "2026-03-01,Wallet,250.00,USD,,,Sample savings,,,,,,savings,yes,no,US,#2FB79A,banknote.fill,,5000.00,,,",
-  "2026-03-01,Wallet,0.00,INR,,,Sample India,,,,,,spending,yes,no,IN,#DDA033,building.columns.fill,,,,,",
-  "2026-03-01,Income,3000.00,USD,Salary,Income,Sample checking,,,,March pay,,,,,,,,,,,,",
-  "2026-03-02,Expense,-42.50,USD,Groceries,Food and drinks,Sample checking,,,,\"Weekly shop, with fruit\",,,,,,,,,,,,",
-  "2026-03-04,Income,12.00,USD,Refund,Income,Sample checking,,,,Returned a lamp,,,,,,,,,,,,",
-  "2026-03-05,Transfer,-500.00,USD,Transfer,Savings and transfers,Sample checking,Sample savings,,USD,To savings,,,,,,,,,,,,",
-  "2026-03-06,Transfer,-100.00,USD,Transfer,Savings and transfers,Sample checking,Sample India,8300.00,INR,Sent home,,,,,,,,,,,,",
-  "2026-03-07,Expense,-60.00,USD,Gifts given,Lifestyle,Sample checking,,,,Not in the budget,yes,,,,,,,,,,,",
+  "2026-03-01,Wallet,1000.00,USD,,,Sample checking,,,,,,spending,yes,no,US,#4F8FBF,creditcard.fill,,,,,,,",
+  "2026-03-01,Wallet,250.00,USD,,,Sample savings,,,,,,savings,yes,no,US,#2FB79A,banknote.fill,,5000.00,,,,,",
+  "2026-03-01,Wallet,0.00,INR,,,Sample India,,,,,,spending,yes,no,IN,#DDA033,building.columns.fill,,,,,,,",
+  "2026-03-01,Income,3000.00,USD,Salary,Income,Sample checking,,,,March pay,,,,,,,,,,,,,,",
+  "2026-03-02,Expense,-42.50,USD,Groceries,Food and drinks,Sample checking,,,,\"Weekly shop, with fruit\",,,,,,,,,,,,,,",
+  "2026-03-04,Income,12.00,USD,Refund,Income,Sample checking,,,,Returned a lamp,,,,,,,,,,,,,,",
+  "2026-03-05,Transfer,-500.00,USD,Transfer,Savings and transfers,Sample checking,Sample savings,,USD,To savings,,,,,,,,,,,,,,",
+  "2026-03-06,Transfer,-100.00,USD,Transfer,Savings and transfers,Sample checking,Sample India,8300.00,INR,Sent home,,,,,,,,,,,,,,",
+  "2026-03-07,Expense,-60.00,USD,Gifts given,Lifestyle,Sample checking,,,,Not in the budget,yes,,,,,,,,,,,,,",
 ].join("\r\n")}\r\n`;

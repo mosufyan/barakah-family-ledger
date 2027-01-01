@@ -21,7 +21,7 @@ const state = {
       usaInvestItems: [row("w1", "401k", 14653)],
       indiaFixed: [row("f1", "House maintenance", 2850, "fixed")],
       usaFixed: [row("g1", "Club dues", 70, "fixed")],
-      more: { AE: { expense: [row("a1", "Dubai rent", 48000.55), row("a2", RISKY[3], 120.1)], income: [row("a3", "Pay", 20000, "income")], invest: [row("a4", "Sukuk", 5000)], fixed: [row("a5", RISKY[4], 10, "fixed")], monthlyInvest: 0 } },
+      more: { AE: { expense: [row("a1", "Dubai rent", 48000.55), row("a2", RISKY[3], 120.1)], income: [row("a3", "Pay", 20000, "income")], invest: [row("a4", "Sukuk", 5000), row("a6", RISKY[4], 10)], fixed: [row("a5", "Dubai wifi", 10, "fixed")], monthlyInvest: 0 } },
     },
   },
 };
@@ -129,13 +129,10 @@ describe("the yearly PDF report", () => {
   const lines = words(html);
   const after = (label, n = 1) => lines[lines.indexOf(label) + n];
 
-  it("shows the USA's fixed costs by the year, as the Fixed page and the Excel file do", () => {
-    expect(lines).toContain("USA fixed yearly (1)");
-    expect(lines).not.toContain("USA fixed monthly");
-    // $70 a year at ₹92.42: never twelve times that.
-    expect([after("Club dues"), after("Club dues", 2)]).toEqual(["₹539.12", "₹6,469.40"]);
-    expect(html).not.toContain("₹77,632.80");
+  it("holds no fixed costs, though they are still saved", () => {
+    expect(lines.filter((x) => /fixed|Club dues|House maintenance/i.test(x))).toEqual([]);
   });
+
 
   it("lists the USA's expenses and income under every transaction", () => {
     expect(lines).toContain("USA expenses (2)");
@@ -147,7 +144,7 @@ describe("the yearly PDF report", () => {
   it("lists every country's investments under every transaction too", () => {
     expect(lines).toContain("India investments (1)");
     expect(lines).toContain("USA investments (1)");
-    expect(lines).toContain("UAE investments (1)");
+    expect(lines).toContain("UAE investments (2)");
     expect(after("401k")).toBe("₹13,54,230.26");
     expect(after("Sukuk")).toBe("₹1,25,827.09");
     expect(after(RISKY[2])).toBe("₹6,52,800");

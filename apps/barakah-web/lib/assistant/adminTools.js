@@ -3,6 +3,7 @@ import {
   destroyAllSessionsForMember,
   normalizeEmail,
 } from "../auth.js";
+import { dropWorthOnLeaving } from "../dailySync.js";
 import { household, sql } from "../db.js";
 import { emailHasAccount, withDetails } from "../personal.js";
 import {
@@ -629,6 +630,7 @@ export async function applyAdminIntent(intent, { member, ledger, keepSession = n
       return { ok: false, error: "The Owner cannot be taken out of the household", status: 400 };
     }
     await destroyAllSessionsForMember(id);
+    await dropWorthOnLeaving(id, null);
     await sql(`delete from household_members where household_id = $2 and id = $1`, [id, household()]);
     return {
       ok: true,

@@ -13,7 +13,7 @@ struct DailyBudgetView: View {
         NavigationStack {
             let now = daily.sums.progress(daily.period)
             DailyPage(
-                title: "Budget", color: daily.book.settings.budgetColor,
+                title: "Budget", color: daily.book.settings.top(.budget),
                 choices: [(.plan, "Plan"), (.remaining, "Remaining"), (.insights, "Insights")], choice: $part
             ) {
                 VStack(spacing: 6) {

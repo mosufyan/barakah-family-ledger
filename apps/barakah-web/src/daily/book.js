@@ -3,6 +3,7 @@
  * The iPhone app has the same rules in DailyBook.swift: change both together.
  * scripts/test-daily-web.sh in the iPhone app checks one against the other.
  */
+import { usualColors } from "../pageColors.js";
 import { INVEST_CATEGORIES } from "../categories.js";
 import { countryName, currencyOf, digitsOf, homeOf, MONEY } from "../countries.js";
 import { addDays, daysBetween, inPeriod, makeDay, monthLength, nextTime, partsOf, periodLength } from "./day.js";
@@ -12,11 +13,11 @@ export const KINDS = { spending: "Spending", cash: "Cash", savings: "Savings", i
 export const PUT_ASIDE = ["savings", "investing", "retirement", "children"];
 /** Kinds that can hold cash and investments together, such as a brokerage account. */
 export const HOLDS_CASH = ["investing", "retirement", "children"];
-/** Cash and invested parts of a wallet, when its owner said how much is cash. */
+/** What a wallet's worth is made of, when its owner said how much is cash: the cash, and what is in investments. */
 export function cashSplit(wallet, balance) {
   if (!HOLDS_CASH.includes(wallet.kind) || !(wallet.cash >= 0)) return null;
   const cash = Math.min(wallet.cash, Math.max(0, balance));
-  return { cash, invested: Math.max(0, balance - cash) };
+  return { cash, inside: Math.max(0, balance - cash) };
 }
 export const FLOWS = { expense: "Expenses", income: "Income", savings: "Savings" };
 export const TYPES = { expense: "Expense", income: "Income", transfer: "Transfer" };
@@ -77,13 +78,18 @@ export const MOST_TYPED = 9_999_999_999.99;
  * A comma with one or two digits after it is a decimal point ("12,50", "1.234,56"); any other sits between thousands or lakhs.
  */
 export function typedValue(text, money = "USD") {
+  const sum = typedNumber(text);
+  return sum === null ? null : coins(money, sum);
+}
+/** The same before it is rounded to coins, for a rate. */
+export function typedNumber(text) {
   const plain = String(text).normalize("NFKC").replace(/\p{Nd}/gu, (digit) => String(Number.parseInt(digit, 10) >= 0 ? digit : digitOf(digit)))
     .replace(/[\s\p{Sc}]/gu, "").replaceAll("−", "-")
     .replace(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{1,2})(?![\d.,])/g, (_, units, part) => `${units.replaceAll(".", "")}.${part}`).replaceAll(",", "");
   const one = "(?:\\d+\\.?\\d*|\\.\\d+)";
   if (!new RegExp(`^[+-]?${one}(?:[+-]${one})*$`).test(plain)) return null;
   const sum = plain.match(/[+-]?(\d+\.?\d*|\.\d+)/g).reduce((total, part) => total + Number(part), 0);
-  return Math.abs(sum) <= MOST_TYPED ? coins(money, sum) : null;
+  return Math.abs(sum) <= MOST_TYPED ? sum : null;
 }
 
 /** A digit of any script as 0 to 9: each script's ten digits sit in a row from its zero. */
@@ -91,6 +97,41 @@ function digitOf(digit) {
   const code = digit.codePointAt(0);
   for (let zero = code; zero > code - 10; zero -= 1) if (!/\p{Nd}/u.test(String.fromCodePoint(zero - 1))) return String(code - zero);
   return digit;
+}
+
+/* ---------- Investing wallets ---------- */
+
+/** Income an investment makes by itself, by its category's name. It is gain, never money put in. */
+const GROWN = /\b(?:interest|dividends?|profits?|capital gains?|investments?|investing)\b/i;
+export const isGrowth = (name) => GROWN.test(name ?? "");
+/** A share as people read it: "10%", "12.5%", "under 0.1%". */
+export function shareText(share) {
+  const tenths = whole(Math.abs(share) * 1000);
+  return tenths ? `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(tenths / 10)}%` : share ? "under 0.1%" : "0%";
+}
+/** Gain, loss or neither, for its word, its arrow and its colour. */
+export const gainWord = (gain) => (gain > 0 ? "Gain" : gain < 0 ? "Loss" : "No change");
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Updated 12 Dec 2026", or nothing when the day is not known. */
+export function updatedText(day) {
+  if (!day) return "";
+  const [y, m, d] = partsOf(day);
+  return `Updated ${d} ${SHORT_MONTHS[m - 1]} ${y}`;
+}
+/** "2 of 5 wallets have what you put in", when some do not. */
+export const knownText = ({ known, count }) => (known < count ? `${known} of ${count} wallets ${known === 1 ? "has" : "have"} what you put in` : "");
+/** The same for how much of it is cash. Nothing when no wallet says. */
+export const cashText = ({ cashKnown, count }) => (cashKnown && cashKnown < count ? `${cashKnown} of ${count} wallets ${cashKnown === 1 ? "says" : "say"} how much is cash` : "");
+/** A book that takes the place of another just as it is: what it does not say about its investing wallets is taken out, not kept. */
+export const justAsItIs = (book) => ({ ...book, wallets: book.wallets.map((w) => ({ ...w, start: w.start ?? null, valuedOn: w.valuedOn ?? null, yearCash: w.yearCash ?? null })), settings: { ...book.settings, invest: book.settings.invest ?? null } });
+/** What one transaction adds to the money put into a wallet: transfers and income that is not the investment's own. Spending there, such as a fee, is not taken off. */
+export function putInBy(book, entry, id, arrived) {
+  let sum = 0;
+  if (entry.type === "transfer") {
+    if (entry.to === id) sum += arrived(entry);
+    if (entry.wallet === id) sum -= entry.amount;
+  } else if (entry.type === "income" && entry.wallet === id && !isGrowth(categoryOf(book, entry.category)?.name)) sum = entry.amount;
+  return sum;
 }
 
 export const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 14);
@@ -276,7 +317,10 @@ export function removeWallet(book, id, today, rates) {
     if (entry.to === id) plus(moved, entry.wallet, -entry.amount);
     if (entry.wallet === id) plus(moved, entry.to, arrived(entry));
   }
-  for (const wallet of book.wallets) if (moved.has(wallet.id)) wallet.opening = coins(wallet.currency, wallet.opening + moved.get(wallet.id));
+  // What was put into the other wallet keeps that money too, now that no transfer says it.
+  for (const wallet of book.wallets) if (moved.has(wallet.id)) {
+    for (const part of ["opening", "start"]) if (wallet[part] != null) wallet[part] = coins(wallet.currency, wallet[part] + moved.get(wallet.id));
+  }
   const other = (x) => x.wallet !== id && x.to !== id;
   book.entries = book.entries.filter(other);
   book.bills = book.bills.filter(other);
@@ -373,6 +417,34 @@ export function dailySums(whole, rates, today, chosen = "") {
       if (entry.type === "transfer" && entry.to) add(entry.to, arrived(entry));
     }
     return all;
+  };
+  /**
+   * Investing, retirement and children wallets: what was put in, what it is worth now, its cash and its gain.
+   * `each` has every wallet in its own currency; the rest is all of them together, at today's rates, in this page's currency.
+   * What nobody said stays null: it is never guessed, and never counted as nothing.
+   * `known` is how many of `count` wallets have what was put in, `cashKnown` how many say how much is cash.
+   */
+  const investing = (list = book.wallets) => {
+    const all = balances();
+    const own = list.filter((w) => HOLDS_CASH.includes(w.kind));
+    const put = new Map(own.filter((w) => w.start != null).map((w) => [w.id, w.start]));
+    if (put.size) for (const entry of book.entries) {
+      if (countsBy(entry, today)) for (const id of new Set([entry.wallet, entry.to])) if (put.has(id)) put.set(id, put.get(id) + putInBy(book, entry, id, arrived));
+    }
+    const figures = (money, worth, putIn, split) => {
+      const gain = putIn === null ? null : coins(money, coins(money, worth) - coins(money, putIn));
+      return { putIn: putIn === null ? null : coins(money, putIn), gain, percent: gain !== null && coins(money, putIn) > 0 ? gain / coins(money, putIn) : null, cash: split ? coins(money, split.cash) : null, inside: split ? coins(money, split.inside) : null };
+    };
+    const each = new Map(own.map((w) => {
+      const worth = coins(w.currency, all.get(w.id) || 0);
+      return [w.id, { worth, ...figures(w.currency, worth, put.get(w.id) ?? null, cashSplit(w, worth)), updated: w.valuedOn ?? null }];
+    }));
+    const sum = (some, key) => total(some, (w) => convert(each.get(w.id)[key], w.currency, currency));
+    const [said, split] = [own.filter((w) => put.has(w.id)), own.filter((w) => each.get(w.id).cash !== null)];
+    return {
+      each, count: own.length, known: said.length, cashKnown: split.length, worth: coins(currency, sum(own, "worth")),
+      ...figures(currency, sum(said, "worth"), said.length ? sum(said, "putIn") : null, split.length ? { cash: sum(split, "cash"), inside: sum(split, "inside") } : null),
+    };
   };
   /**
    * One kind of wallet, or net worth across all of them. `everything` also counts wallets left out of net worth,
@@ -508,27 +580,66 @@ export function dailySums(whole, rates, today, chosen = "") {
   /** The investment a wallet counts as in Family: as marked, or by a kind that puts money aside to grow. */
   const investKind = (w) => (w ? w.invest ?? (GROWS.includes(w.kind) ? investingGuess(w.name) : undefined) : undefined);
   /**
+   * How much more cash waits in a wallet than when a year began, in its own money. Money that came in there as income,
+   * such as a dividend, was never waiting to be invested, so what stayed of it is left out. Null when either figure was never typed.
+   */
+  const cashRise = (w, year) => {
+    const on = (y) => w.yearCash?.find((x) => x.year === y)?.cash ?? null;
+    const [began, ended] = [on(year), year === Number(now.slice(0, 4)) ? cashSplit(w, balances().get(w.id) || 0)?.cash ?? null : on(year + 1)];
+    if (began === null || ended === null) return null;
+    const income = datedIn(year).reduce((sum, e) => (e.type === "income" && e.wallet === w.id ? sum + e.amount : sum), 0);
+    const rise = ended - began;
+    return rise - Math.min(income, Math.max(0, rise));
+  };
+  /**
+   * What went into one country's investments, by kind and by wallet, in its money. `countOf` says how each wallet counts
+   * (src/daily/familyInvest.js): one that is picked by hand or not counted is a wallet like any other here. Without it every one counts all.
+   * @returns {{ kinds: Map<string, { amount: number }>, wallets: Map<string, number>, unknown: Set<string> }} unknown: wallets whose waiting cash could not be taken out
+   */
+  const investMoves = (code, wantedYear, month, marked = null, countOf = null) => {
+    // A wallet marked as an investment, or one whose kind puts money aside to grow.
+    const how = (w) => countOf?.(w) ?? "all";
+    const kindOf = (w) => {
+      const kind = w && marked ? marked.get(w.id) : investKind(w);
+      return kind && ["all", "invested"].includes(how(w)) ? kind : undefined;
+    };
+    const home = currencyOf(code);
+    const here = (id) => { const w = wallets.get(id); return w && countryOf(w) === code ? w : null; };
+    const [kinds, each, unknown] = [new Map(), new Map(), new Set()];
+    const add = (w, kind, amount) => {
+      kinds.set(kind, { amount: (kinds.get(kind)?.amount ?? 0) + amount });
+      plus(each, w.id, amount);
+    };
+    for (const entry of datedIn(wantedYear, month)) {
+      if (entry.type !== "transfer") continue;
+      const [from, to] = [here(entry.wallet), here(entry.to)];
+      const [out, into] = [kindOf(from), kindOf(to)];
+      // Moving money from one investment to another invests nothing new, unless cash waited in one of them.
+      if (out && into && how(from) !== "invested" && how(to) !== "invested") continue;
+      if (into) add(to, into, convertOn(entry.date, arrived(entry), to.currency, home));
+      if (out) add(from, out, -convertOn(entry.date, entry.amount, from.currency, home));
+    }
+    if (countOf && !month) for (const w of whole.wallets) {
+      if (countryOf(w) !== code || !kindOf(w) || how(w) !== "invested") continue;
+      const rise = cashRise(w, wantedYear);
+      const last = `${wantedYear}-12-31`;
+      if (rise === null) unknown.add(w.id);
+      else if (rise) add(w, kindOf(w), -convertOn(last < today ? last : today, rise, w.currency, home));
+    }
+    return { kinds, wallets: each, unknown };
+  };
+  /**
    * One total for each category, from the wallets in one country and in its money. No month is the whole year.
    * Investments are what was moved into wallets marked as one, less what came out again.
    * `marked` says which wallets those are while someone is still choosing: a kind for each wallet id.
    */
-  const sendLines = (type, code, wantedYear, month, marked = null) => {
-    // A wallet marked as an investment, or one whose kind puts money aside to grow.
-    const kindOf = (w) => (w && marked ? marked.get(w.id) : investKind(w));
+  const sendLines = (type, code, wantedYear, month, marked = null, countOf = null) => {
     const sums = new Map();
     const home = currencyOf(code);
     const here = (id) => { const w = wallets.get(id); return w && countryOf(w) === code ? w : null; };
-    for (const entry of datedIn(wantedYear, month)) {
-      if (type !== "invest") {
-        if (entry.type === type && here(entry.wallet)) plus(sums, entry.category, convertOn(entry.date, entry.amount, moneyOf(entry.wallet), home));
-      } else if (entry.type === "transfer") {
-        const [from, to] = [here(entry.wallet), here(entry.to)];
-        // Moving money from one investment to another invests nothing new.
-        const [out, into] = [kindOf(from), kindOf(to)];
-        if (out && into) continue;
-        if (into) plus(sums, into, convertOn(entry.date, arrived(entry), to.currency, home));
-        if (out) plus(sums, out, -convertOn(entry.date, entry.amount, from.currency, home));
-      }
+    if (type === "invest") for (const [kind, { amount }] of investMoves(code, wantedYear, month, marked, countOf).kinds) sums.set(kind, amount);
+    else for (const entry of datedIn(wantedYear, month)) {
+      if (entry.type === type && here(entry.wallet)) plus(sums, entry.category, convertOn(entry.date, entry.amount, moneyOf(entry.wallet), home));
     }
     const groupFor = (id) => groups.get(categories.get(id)?.group);
     if (type === "invest") return [...sums].map(([id, amount]) => ({ category: `invest-${id}`, name: INVESTING.get(id) ?? "Other", group: "", groupName: "Investments", groupColor: "#5B63A8", icon: "chart.line.uptrend.xyaxis", amount: coins(home, amount) }))
@@ -595,8 +706,8 @@ export function dailySums(whole, rates, today, chosen = "") {
   };
 
   return {
-    book, whole, rate, rates, country, countries, today, currency, cameIn, moneyOf, convert, convertOn, investKind, worth, arrived, saved, balances, netWorth, hasCounted, entriesIn, totals, slices, running, usual, upcoming,
-    counts, place, year, years, sendLines, movedInto, progress, kindTotal,
+    book, whole, rate, rates, country, countries, today, currency, cameIn, moneyOf, convert, convertOn, investKind, worth, arrived, saved, balances, investing, netWorth, hasCounted, entriesIn, totals, slices, running, usual, upcoming,
+    counts, place, year, years, sendLines, investMoves, movedInto, progress, kindTotal,
     // With every country together the amounts are converted, so cents and paise would only be noise.
     text: (amount) => moneyText(currency, amount, book.settings.decimals && !mixed),
     total: (amount) => moneyText(currency, amount, !book.settings.roundTotals && book.settings.decimals && !mixed),
@@ -606,8 +717,8 @@ export function dailySums(whole, rates, today, chosen = "") {
 }
 
 const SENT = ["income", "expense", "invest"];
-/** What one country has for the family ledger, for a year or one month of it. */
-export const sendAsks = (sums, country, year, month, marked = null) => SENT.map((type) => ({
+/** What one country has for the family ledger, for a year or one month of it. Investments go in by themselves once their person chose how they count. */
+export const sendAsks = (sums, country, year, month, marked = null) => SENT.filter((type) => type !== "invest" || !sums.whole.settings.invest?.some((x) => x.country === country)).map((type) => ({
   country, type, period: month ? `${year}-${String(month).padStart(2, "0")}` : String(year), lines: sums.sendLines(type, country, year, month || undefined, marked),
 }));
 /** Wallets whose money is put aside to grow: what goes in, less what comes out, is invested. */
@@ -617,8 +728,9 @@ export const GROWS = ["investing", "retirement", "children"];
  * Everything Barakah's years show, from Daily: for every country with a wallet and every year with an entry,
  * income and expenses for all twelve months (one added now can be dated ahead, and taken out again), and investments for the whole year (a month can take out more than it puts in).
  * Lines typed in Barakah's own lists for those years give way to Daily's.
+ * @param {(country: string, year: number, wallet: object) => string} [countOf] how each wallet's investments count
  */
-export function barakahAsks(book, sums) {
+export function barakahAsks(book, sums, countOf = null) {
   const years = [...new Set(book.entries.filter((e) => countsBy(e, sums.today)).map((e) => partsOf(e.date)[0]))].sort((a, b) => b - a);
   const countries = [...new Set(book.wallets.map(countryOf).filter(Boolean))].sort();
   return countries.flatMap((country) => years.flatMap((y) => {
@@ -626,7 +738,7 @@ export function barakahAsks(book, sums) {
     const flows = months.flatMap((m) => ["income", "expense"].map((type) => ({
       country, type, period: `${y}-${String(m).padStart(2, "0")}`, lines: sums.sendLines(type, country, y, m),
     })));
-    return [...flows, { country, type: "invest", period: String(y), lines: sums.sendLines("invest", country, y) }];
+    return [...flows, { country, type: "invest", period: String(y), lines: sums.sendLines("invest", country, y, undefined, null, countOf && ((w) => countOf(country, y, w))) }];
   })).map((ask) => ({ ...ask, replaceTyped: true }));
 }
 /** Turns "Keep Family up to date" on for a country, with what was chosen when it was checked. */
@@ -671,7 +783,7 @@ export function freshBook() {
     entries: [], bills: [],
     budget: { startDay: 1, other: true, savings: false, debt: false, plain: true, hidden: [], order: Object.keys(INSIGHTS), sections: [] },
     settings: {
-      currency: "USD", overviewColor: "#145C5F", budgetColor: "#8A5A12", walletsColor: "#2C5C78", decimals: true, roundTotals: true,
+      currency: "USD", ...usualColors(), decimals: true, roundTotals: true,
       expenseCategory: "other", incomeCategory: "income", transferCategory: "transfer",
     },
   };

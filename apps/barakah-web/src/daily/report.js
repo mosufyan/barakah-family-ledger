@@ -5,11 +5,12 @@
 import { escapeHtml as e } from "../escapeHtml.js";
 import { countryName } from "../countries.js";
 import { inHome } from "../homes.js";
-import { categoryOf, coins, dailySums, groupOf, KINDS, moneyText, symbolOf, titleOf, TYPES, walletOf } from "./book.js";
+import { categoryOf, coins, dailySums, gainWord, groupOf, KINDS, knownText, moneyText, shareText, symbolOf, titleOf, TYPES, walletOf } from "./book.js";
 import { addDays, dateOf, daysBetween, makeDay, monthHolding, monthLength, partsOf, periodLength } from "./day.js";
 import { iconPath } from "./icons.js";
 import { changesIn, GIVEN, overviewOf } from "./overview.js";
 import { brandTile } from "../brand.js";
+import { fillColor, pageColors } from "../pageColors.js";
 
 const WIDE = 1000;
 const INK = "#0F2A2E";
@@ -85,6 +86,7 @@ export function reportFigures(given, rates, today, period, country = "", { only 
 
   const [spending, income] = ["expense", "income"].map((flow) => sums.slices(now.list, flow));
   const balances = sums.balances();
+  const investing = sums.investing(book.wallets);
   const month = monthHolding(period.start, book.budget.startDay || 1);
   // A plan is for all the money, so a part of the wallets is not held against it.
   const budget = !some.size && month.start === period.start && month.end === period.end && book.budget.sections.some((s) => s.lines.length) ? sums.progress(period) : null;
@@ -100,7 +102,9 @@ export function reportFigures(given, rates, today, period, country = "", { only 
     sums, book: whole, period, name: `${sums.country ? `${countryName(sums.country)}, ` : ""}${spanName(period)}${inWords}`, today, now, before, byMonth, budget, spending, income,
     change: { income: change("income"), expenses: change("expenses"), saved: change("saved") },
     steps: [...steps].map(([day, sum]) => ({ day: byMonth ? `${day}-01` : day, ...sum })),
-    wallets: shown.filter((w) => !w.archived).map((w) => ({ ...w, balance: balances.get(w.id) || 0 })),
+    wallets: shown.filter((w) => !w.archived).map((w) => ({ ...w, balance: balances.get(w.id) || 0, invest: investing.each.get(w.id) ?? null })),
+    // The ones net worth counts, so what was put in stands beside the same money.
+    invested: sums.investing(shown.filter((w) => w.inNetWorth)),
     worth: some.size ? shown.filter((w) => w.inNetWorth).reduce((sum, w) => sum + sums.convert(balances.get(w.id) || 0, w.currency, sums.currency), 0) : sums.netWorth(),
     biggest: now.list.filter((x) => x.type === "expense").sort((a, b) => sums.worth(b) - sums.worth(a) || (a.id < b.id ? -1 : 1)).slice(0, 8),
     // Every transaction in it, with those still waiting for their day, which are marked and in no total.
@@ -270,13 +274,22 @@ function budgetBlock(f) {
   });
 }
 
+/** "You put in $8,500 · Gain $500 (5.9%)", with what nobody said left out. */
+const investWords = (x, say) => [x.putIn === null ? "" : `You put in ${say(x.putIn)}`, x.gain === null ? "" : `${gainWord(x.gain)}${x.gain ? ` ${say(Math.abs(x.gain))}` : ""}${x.gain && x.percent !== null ? ` (${shareText(x.percent)})` : ""}`].filter(Boolean).join(" · ");
+const cashWords = (x, say) => (x.cash === null ? "" : `Cash in it ${say(x.cash)}`);
+/** The lines under the investments in net worth: what went in and the gain, then the cash and whose figures are missing. */
+const investedLines = (f) => [investWords(f.invested, f.sums.total), [cashWords(f.invested, f.sums.total), knownText(f.invested)].filter(Boolean).join(" · ")].filter(Boolean);
+const investedRow = (f, y) => `${word(44, y, "Investments in it, worth now", { size: 25 })}${word(956, y, f.sums.total(f.invested.worth), { size: 27, bold: 600, end: true })}${investedLines(f).map((text, i) => word(44, y + 34 + i * 30, text, { size: 21, color: SOFT, room: 900 })).join("")}`;
 const worthRow = (f, y) => `${word(44, y, "Net worth today", { size: 29, bold: 600 })}${word(956, y, f.sums.total(f.worth), { size: 31, bold: 600, end: true })}`;
 /** The wallets, the net worth, or both in one card. */
 function walletsBlock(f, { wallets, worth }) {
-  if (!wallets) return worth ? card("", 112, worthRow(f, 68)) : null;
-  const list = rows("Wallets today", f.wallets.slice(0, 16), 74, (w, y) => `${mark(44, y, 50, w.icon, w.color)}${word(114, y + 23, w.name, { size: 27, room: 480 })}${word(114, y + 49, KINDS[w.kind] ?? "", { size: 21, color: SOFT })}${word(956, y + 34, moneyText(w.currency, w.balance, f.book.settings.decimals), { size: 27, bold: 600, end: true })}`);
+  const [more, part] = f.invested.count ? [50 + investedLines(f).length * 30, (y) => investedRow(f, y + 46)] : [0, () => ""];
+  if (!wallets) return worth ? { ...card("", 112 + more, `${worthRow(f, 68)}${part(68)}`), label: "Net worth" } : null;
+  const say = (w) => (x) => moneyText(w.currency, x, f.book.settings.decimals);
+  const shown = f.wallets.slice(0, 16);
+  const list = rows("Wallets today", shown, shown.some((w) => w.invest && investWords(w.invest, String)) ? 100 : 74, (w, y) => `${mark(44, y, 50, w.icon, w.color)}${word(114, y + 23, w.name, { size: 27, room: 480 })}${word(114, y + 49, [KINDS[w.kind], w.invest && cashWords(w.invest, say(w))].filter(Boolean).join(" · "), { size: 21, color: SOFT, room: 560 })}${w.invest ? word(114, y + 76, investWords(w.invest, say(w)), { size: 21, color: SOFT, room: 840 }) : ""}${word(956, y + 34, moneyText(w.currency, w.balance, f.book.settings.decimals), { size: 27, bold: 600, end: true })}`);
   if (!list || !worth) return list;
-  return { ...list, high: list.high + 78, draw: `${box(0, 0, WIDE, list.high + 78, "#fff", 36)}${list.draw}<path d="M44 ${list.high}H956" stroke="${LINE}" stroke-width="2"/>${worthRow(f, list.high + 46)}` };
+  return { ...list, high: list.high + 78 + more, draw: `${box(0, 0, WIDE, list.high + 78 + more, "#fff", 36)}${list.draw}<path d="M44 ${list.high}H956" stroke="${LINE}" stroke-width="2"/>${worthRow(f, list.high + 46)}${part(list.high + 46)}` };
 }
 
 /** Each category with its biggest one. Rent is left out, as on Family's Dashboard. */
@@ -318,7 +331,7 @@ function blocks(f, { mode, page, show }) {
   ].filter(Boolean);
 }
 
-const pageColor = (book) => (/^#[0-9a-f]{6}$/i.test(book.settings.overviewColor) ? book.settings.overviewColor : "#145C5F");
+const pageColor = (book) => fillColor(pageColors(book.settings, "overview").top);
 
 /** The report as one picture. */
 export function reportPicture(f, { mode = "short", ...given } = {}) {
@@ -370,13 +383,15 @@ export function reportSheets(f, given = {}) {
   // To the smallest coin the currency has: three decimals for dinars.
   const cents = (value) => coins(sums.currency, value);
   const step = f.byMonth ? "Month" : "Day";
+  const said = (value) => (value === null ? "" : value);
+  const gainHead = "Gain, or loss with a minus";
   const sheets = [
     ["Summary", [
       [`Barakah Daily, ${f.name}`, `Amount ${unit}`],
       ["Income", cents(now.income)], ["Expenses", cents(now.expenses)], ["Saved: income less spending", cents(cents(now.income) - cents(now.expenses))], ["Invested", cents(view.invested)], ["Left after investing", cents(view.left)],
       ...(rates ? [["Savings rate (%)", rate(view.rates.savings)], ["Expense rate (%)", rate(view.rates.expense)], ["Investment rate (%)", rate(view.rates.invest)], ["Giving rate (%)", rate(view.rates.giving)],
         ...Object.entries(GIVEN).map(([id, name]) => [name, cents(view.giving[id])]), ["All giving", cents(view.given)]] : []),
-      ...(worth ? [["Net worth today", cents(f.worth)]] : []),
+      ...(worth ? [["Net worth today", cents(f.worth)], ...(f.invested.count ? [["Investments in it, worth now", cents(f.invested.worth)], ["You put in", said(f.invested.putIn)], [gainHead, said(f.invested.gain)], ...(knownText(f.invested) ? [[knownText(f.invested), ""]] : [])] : [])] : []),
     ]],
     [f.byMonth ? "Months" : "Days", [[step, `Income ${unit}`, `Expenses ${unit}`, `Left ${unit}`], ...f.steps.map((s) => [f.byMonth ? s.day.slice(0, 7) : s.day, cents(s.income), cents(s.expenses), cents(s.income - s.expenses)])]],
     ["Categories", [["Type", "Group", "Category", `Amount ${unit}`, "Share (%)"], ...[["Expense", f.spending, now.expenses], ["Income", f.income, now.income]].flatMap(([type, groups, total]) => groups.flatMap((g) => g.parts.map((p) => [type, g.name, p.name, cents(p.amount), Math.round((p.amount / total) * 1000) / 10])))]],
@@ -389,7 +404,9 @@ export function reportSheets(f, given = {}) {
   if (budget && f.budget) {
     sheets.push(["Budget", [["Section", "Category", `Planned ${unit}`, `Spent ${unit}`, `Left ${unit}`], ...f.budget.sections.flatMap((s) => s.lines.map((x) => [s.name, categoryOf(book, x.category)?.name ?? "Other", cents(x.planned), cents(x.spent), cents(x.left)]))]]);
   }
-  if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today"], ...f.wallets.map((w) => [w.name, KINDS[w.kind] ?? "", w.currency, coins(w.currency, w.balance)])]]);
+  const grows = f.wallets.some((w) => w.invest);
+  if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today", ...(grows ? ["You put in", "Cash in it", "In investments", gainHead, "Gain (%)", "Updated"] : [])], ...f.wallets.map((w) => [w.name, KINDS[w.kind] ?? "", w.currency, coins(w.currency, w.balance),
+    ...(grows ? (w.invest ? [said(w.invest.putIn), said(w.invest.cash), said(w.invest.inside), said(w.invest.gain), w.invest.percent === null ? "" : rate(w.invest.percent * 100), said(w.invest.updated)] : Array(6).fill("")) : [])])]]);
   if (list) sheets.push(["Transactions", [
     ["Date", "Type", "What", "Category", "Group", ...(wallets ? ["Wallet", "To wallet"] : []), "Currency", "Amount", `Worth ${unit}`],
     ...f.entries.filter((x) => !kinds || kinds.includes(x.type)).reverse().map((x) => [x.date, TYPES[x.type], `${titleOf(book, x)}${sums.hasCounted(x) ? "" : " (scheduled)"}`, categoryOf(book, x.category)?.name ?? "", groupOf(book, x.category)?.name ?? "", ...(wallets ? [walletOf(book, x.wallet)?.name ?? "", walletOf(book, x.to)?.name ?? ""] : []), sums.moneyOf(x.wallet), coins(sums.moneyOf(x.wallet), x.type === "income" ? x.amount : -x.amount), x.type === "transfer" || !sums.hasCounted(x) ? "" : cents(x.type === "income" ? sums.worth(x) : -sums.worth(x))]),

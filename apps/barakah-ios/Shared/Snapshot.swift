@@ -106,10 +106,6 @@ struct Snapshot: Codable, Equatable {
 }
 
 extension Color {
-    static let brand = Color("Brand")
-    /// Words on a solid brand button: white on the deep teal, dark on the light dark-mode mint.
-    static let onBrand = Color("OnBrand")
-
     init(hex: String) {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0x145C5F
         self.init(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)

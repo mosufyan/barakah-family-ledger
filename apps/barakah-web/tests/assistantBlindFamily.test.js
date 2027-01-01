@@ -32,7 +32,7 @@ function madeUp() {
   const b = freshBook(), saving = b.categories.find((c) => b.groups.find((g) => g.id === c.group)?.type === "savings").id;
   b.wallets = [
     wallet("bank", "City checking", "spending", 20000), wallet("hdfc", "HDFC account", "spending", 250000, RUPEES), wallet("inc", "India cash", "cash", 0, RUPEES),
-    wallet("umrah", "Umrah fund", "savings", 0, { goal: 4000 }), wallet("index", "Index fund", "investing", 1000, { invest: "etf" }), wallet("gold", "Gold", "investing", 500, { invest: "gold" }),
+    wallet("umrah", "Umrah fund", "savings", 0, { goal: 4000 }), wallet("index", "Index fund", "investing", 1000, { invest: "etf", start: 1000 }), wallet("gold", "Gold", "investing", 500, { invest: "gold" }),
     wallet("mf", "Mutual fund", "investing", 0, { ...RUPEES, invest: "mutual-funds" }),
   ];
   let n = 0;
@@ -58,7 +58,7 @@ function madeUp() {
   e("2026-07-17", 300, "travel", "Cabin");
   e("2026-04-18", 150, "car", "Car repair");
   e("2026-11-05", 8500, "income", "Flat rent received", { type: "income", wallet: "hdfc" });
-  e("2026-12-15", 340, "income", "Gain", { type: "income", wallet: "index" });
+  e("2026-12-15", 340, "profit", "Gain", { type: "income", wallet: "index" });
   const bill = (id, category, amount, note, next) => ({ id, type: "expense", category, amount, note, wallet: "bank", repeats: "month", start: `2025-01-${next.slice(8)}`, next });
   b.bills = [bill("b1", "subscriptions", 10, "Netflix", "2027-01-03"), bill("b2", "rent", 1000, "Rent", "2027-01-01")];
   b.budget.sections = [{ id: "s1", name: "Food", fixed: false, country: "US", lines: [{ category: "restaurant", amount: 150 }] }, { id: "s2", name: "India", fixed: false, country: "IN", lines: [{ category: "groceries", amount: 1000 }] }];
@@ -153,10 +153,16 @@ describe("Family, by its own months", () => {
 
 describe("what only their own Daily knows", () => {
   it.each(["total cash across all accounts", "how much cash do we have in total", "all our money in the banks together"])("cash: %s", async (q) => { await says(q, ["$73,419.41", "$70,830", "$1,200"]); });
-  it.each(["whats our return on the index fund", "how did our index fund do this year", "did we make any money on the index fund", "what's the gain on our index fund"])("growth: %s", async (q) => { await says(q, ["$3,740", "$3,400", "a gain of $340 recorded, 10.0%"]); });
-  it.each(["did we make or lose money on gold", "are we losing money on gold", "have we made a profit on gold", "is our gold worth more than we paid"])("nothing recorded: %s", async (q) => { await says(q, ["I can't say", "$500", "no gain or loss recorded"]); });
+  it.each(["whats our return on the index fund", "how did our index fund do this year", "did we make any money on the index fund", "what's the gain on our index fund"])("growth: %s", async (q) => { await says(q, ["$3,740", "$3,400", "$340", "10%"]); });
+  it.each(["did we make or lose money on gold", "are we losing money on gold", "have we made a profit on gold", "is our gold worth more than we paid"])("nothing recorded: %s", async (q) => { await says(q, ["I can't say", "$500", "not recorded", "Add what you put in"]); });
+  it("says what was put in, for one wallet, a kind and a country", async () => {
+    await says("how much have I invested in the index fund", ["ou put in **$3,400**", "$3,740", "$340"]);
+    await says("what is the index fund worth", ["$3,740", "**You put in:** $3,400"]);
+    await says("how much have I invested in gold", "not recorded");
+    await says("what's my gain on my investments in the USA", ["$340", "not recorded"]);
+  });
   it("best only when one can be named", async () => {
-    await says("which investment did best", ["**Index fund** did best", "$340"]);
+    await says("which investment did best", "I can't say which did best: only **Index fund** has what you put in recorded");
     await says("worst investment", "I can't say which did worst");
   });
   it.each(["how much have we put in SIP since 2025", "how much sip have we done since 2025"])("put in: %s", async (q) => { await says(q, ["₹1,20,000", "24 payments"]); });

@@ -3,7 +3,7 @@ import { currencyOf } from "../../src/countries.js";
 import { homesOf } from "../../src/homes.js";
 import { categoryBreakdown } from "../../src/insights.js";
 import { normalizeState } from "../../src/model.js";
-import { resolveZakatPriorYearIds, resolveZakatSheet } from "../../src/zakat.js";
+import { frozenSaid, zakatSheetOf } from "../../src/zakatYear.js";
 
 /**
  * @param {Record<string, unknown>} ledger
@@ -198,13 +198,6 @@ export function ledgerCategoryBreakdown(ledger, yearId) {
   }));
 }
 
-function priorYearsForZakat(ledger, yearId) {
-  const ids = Object.keys(ledger?.years || {}).sort();
-  const idx = ids.indexOf(yearId);
-  if (idx <= 0) return [];
-  return ids.slice(0, idx).map((y) => ledger.years[y]).filter(Boolean);
-}
-
 /**
  * Same inputs as the Zakat page: cleaned ledger, and only the prior years ticked there.
  * @param {Record<string, unknown>} rawLedger
@@ -216,26 +209,15 @@ export function ledgerZakatDue(rawLedger, yearId) {
   if (!year) {
     return { yearId: id, totalUsd: 0, dueUsd: 0, displayCurrency: "USD" };
   }
-  const available = priorYearsForZakat(ledger, id);
-  const selected = new Set(
-    resolveZakatPriorYearIds(
-      year.zakatPriorYearIds,
-      available.map((y) => String(y.id))
-    )
-  );
-  const sheetIn = (displayCurrency) => resolveZakatSheet({
-    year,
-    priorYears: available.filter((y) => selected.has(String(y.id))),
-    customCategories: ledger.customCategories?.zakat || [],
-    displayCurrency,
-  });
-  const sheet = sheetIn("USD");
+  const sheet = zakatSheetOf(ledger, id, "USD");
+  const rupees = zakatSheetOf(ledger, id, "INR");
+  const said = frozenSaid(ledger, id, "USD");
   return {
     yearId: id,
     totalUsd: sheet.totalUsd,
     dueUsd: sheet.dueUsd,
     /** As the Zakat page shows it in rupees: money from an earlier year at that year's rate. */
-    dueInr: sheetIn("INR").due,
+    dueInr: rupees.displayCurrency === "INR" ? rupees.due : undefined,
     rate: sheet.rate,
     belowNisab: sheet.belowNisab,
     nisabUsd: sheet.nisabUsd,
@@ -243,6 +225,8 @@ export function ledgerZakatDue(rawLedger, yearId) {
     rules: sheet.rules,
     paidUsd: sheet.paidUsd,
     leftUsd: sheet.leftUsd,
+    /** A frozen year: every figure above is from its copy. */
+    frozen: said ? { line: said.line, settled: said.settled, settledLine: said.settledLine, rates: year.zakatFrozen.rates } : null,
     debtsUsd: sheet.debtsUsd,
     displayCurrency: sheet.displayCurrency,
     fx: sheet.fx,

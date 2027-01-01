@@ -86,7 +86,9 @@
    "invest": "etf",
    "goal": 5000,
    "cash": 120.25,
-   "country": "US"
+   "country": "US",
+   "start": 900.5,
+   "valuedOn": "2026-01-12"
   },
   {
    "id": "old",

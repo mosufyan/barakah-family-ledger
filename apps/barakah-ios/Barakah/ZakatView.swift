@@ -2,8 +2,8 @@ import SwiftUI
 
 /// What is owed, inside a moon whose lit edge is the share to give.
 struct ZakatView: View {
+    @Environment(\.pageTop) private var top
     @EnvironmentObject private var store: LedgerStore
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("currency") private var currency = "USD"
     @State private var editing: LedgerCore.Asset?
     @State private var removing: LedgerCore.Asset?
@@ -12,6 +12,11 @@ struct ZakatView: View {
     @State private var picked: LedgerCore.Asset?
     @State private var pricing = false
     @State private var asked: Set<String> = []
+    @State private var freezing = false
+    @State private var unfreezing = false
+    @State private var comparing = false
+    @State private var copying = false
+    @StateObject private var run = Runner()
 
     /// Kept between redraws, as on the Family dashboard.
     private final class Memo { var key = ""; var value: LedgerCore.Zakat? }
@@ -24,7 +29,10 @@ struct ZakatView: View {
         (memo.key, memo.value) = (key, try? store.core.zakat(store.year, currency: money))
         return memo.value
     }
-    private var canEdit: Bool { store.member?.canEdit == true }
+    /// A frozen year is only read, by everyone.
+    private var canEdit: Bool { store.member?.canEdit == true && data?.frozen == nil }
+    /// Only the household owner freezes and unfreezes. The server holds to it too.
+    private var isOwner: Bool { store.member?.isOwner == true }
     /// Another value of the same kind stays, so deleting this one brings nothing back.
     private func hasTwin(_ asset: LedgerCore.Asset) -> Bool { data?.assets.contains { $0.manual && $0.category == asset.category && $0.saved != asset.saved } == true }
     /// A new year keeps the choice of nisab but not last year's price. Looked up once for each year while the app is open.
@@ -36,34 +44,37 @@ struct ZakatView: View {
     }
 
     var body: some View {
-        ScrollView {
-            if let data {
-                VStack(spacing: 16) {
-                    VStack(spacing: 12) {
-                        moon(data)
-                        // The year, changed with arrows as in Daily and Year.
-                        YearStepper()
-                    }
-                    .hero(Theme.zakat)
+        NavigationStack {
+            ScrollAway(color: top) {
+                YearStepper().padding(.horizontal, 16).padding(.bottom, 8)
+            } content: {
+                if let data {
                     VStack(spacing: 16) {
-                        owned(data)
-                        owing(data)
-                        rules(data)
-                        if !data.years.isEmpty { years(data) }
+                        moon(data).hero(top)
+                        VStack(spacing: 16) {
+                            frozen(data)
+                            owned(data)
+                            owing(data)
+                            rules(data)
+                            if !data.years.isEmpty { years(data) }
+                        }
+                        .padding(.horizontal, 16).frame(maxWidth: 720)
                     }
-                    .padding(.horizontal, 16).frame(maxWidth: 720)
+                    .padding(.bottom, 24)
+                    .task(id: data.next) { await remind(data) }
+                    .task(id: "\(store.year) \(data.rules.nisab) \(data.nisab.isEmpty)") { askPrice(data) }
                 }
-                .padding(.bottom, 24)
-                .task(id: data.next) { await remind(data) }
-                .task(id: "\(store.year) \(data.rules.nisab) \(data.nisab.isEmpty)") { askPrice(data) }
             }
-        }
-        .background(Color("Page"))
-        .refreshable { await store.refresh() }
-        .offersGuide("zakat")
-        .navigationTitle("Zakat")
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) { CurrencyButton().tint(.white) }
+            .refreshable { await store.refresh() }
+            .background(Color.page)
+            .offersGuide("zakat")
+            .navigationTitle("Zakat")
+            .bar(top)
+            .sensoryFeedback(.selection, trigger: store.year)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) { CurrencyButton(offered: data?.frozen == nil ? nil : data?.currencies, shown: data?.currency).tint(.white) }
+                ProfileButton()
+            }
         }
         .sensoryFeedback(.success, trigger: store.saves)
         .sheet(item: $editing) { AssetForm(asset: $0, karats: data?.karats ?? []) { removing = $0 } }
@@ -82,9 +93,82 @@ struct ZakatView: View {
         } message: { asset in
             Text(asset.metal || asset.fills != true || hasTwin(asset) ? "It will no longer count towards zakat in \(store.year)." : "The app will work it out from earlier years again.")
         }
+        .sheet(isPresented: $freezing) { FreezeSheet(year: store.year, freeze: data?.freeze) { settled in freeze(settled) } }
+        .sheet(isPresented: $comparing) { ChangedSheet(changes: data?.frozen?.changes ?? []) }
+        .sheet(isPresented: $copying) { if let copy = data?.copy { CopySheet(copy: copy) { run.notice = $0 } } }
+        .alert("Unfreeze Zakat for \(store.year)?", isPresented: $unfreezing) {
+            Button("Unfreeze", role: .destructive) { unfreeze() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The frozen figures go, and Zakat is worked out again from your records today.") }
+        .reports(run)
         .alert("Not saved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: { Text(problem ?? "") }
+    }
+
+    // MARK: Freezing
+
+    /// The button for the owner, or what a frozen year says about itself.
+    @ViewBuilder private func frozen(_ data: LedgerCore.Zakat) -> some View {
+        if let frozen = data.frozen {
+            Panel {
+                Line(spacing: 12) {
+                    Badge(icon: "snowflake", color: FreezeSheet.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Frozen").font(.headline)
+                        Text(frozen.line).font(.subheadline).foregroundStyle(Color.soft)
+                        if !frozen.settledLine.isEmpty { Text(frozen.settledLine).font(.subheadline).foregroundStyle(Color.soft) }
+                    }
+                    Gap()
+                }
+                .accessibilityElement(children: .combine)
+                ForEach(frozen.payments, id: \.self) { Text($0).font(.footnote).foregroundStyle(Color.soft) }
+                if frozen.changed {
+                    Divider()
+                    Text("Your records have changed since you froze this. The frozen figures stay.").font(.subheadline)
+                    Button { comparing = true } label: {
+                        Label("See what changed", systemImage: "arrow.left.arrow.right.circle.fill").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                }
+                Divider()
+                if isOwner {
+                    Button { unfreezing = true } label: {
+                        Label("Unfreeze", systemImage: "lock.open.fill").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(store.saving)
+                } else {
+                    Text("Only the household owner can unfreeze it.").font(.footnote).foregroundStyle(Color.soft)
+                }
+            }
+        } else if isOwner, data.canFreeze == true, data.freeze != nil {
+            Button { freezing = true } label: {
+                Panel {
+                    HStack(spacing: 12) {
+                        Badge(icon: "snowflake", color: FreezeSheet.blue)
+                        Text("Freeze Zakat").fontWeight(.semibold)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .buttonStyle(Pressed())
+            .disabled(store.saving)
+        }
+    }
+
+    private func freeze(_ settled: Bool) {
+        let year = store.year
+        run {
+            try await store.save(.ledger("zakat_freeze", ["settled": settled, "today": Day.today.description]), year: year)
+            return "Zakat for \(year) is frozen"
+        }
+    }
+
+    private func unfreeze() {
+        let year = store.year
+        run {
+            try await store.save(.ledger("zakat_unfreeze", [:]), year: year)
+            return "Zakat for \(year) can change again"
+        }
     }
 
     private func moon(_ data: LedgerCore.Zakat) -> some View {
@@ -92,8 +176,8 @@ struct ZakatView: View {
             ZStack {
                 Moon(lit: !data.owesNothing)
                 VStack(spacing: 4) {
-                    Text(data.owesNothing ? "Nothing due yet" : data.paid.isEmpty ? "To give for \(store.year)" : "Left to give for \(store.year)").font(.callout).foregroundStyle(.white.opacity(0.8))
-                    Text(data.paid.isEmpty ? data.due : data.left)
+                    Text(data.owesNothing ? "Nothing due yet" : toGive(data) ? "To give for \(store.year)" : "Left to give for \(store.year)").font(.callout).foregroundStyle(.white.opacity(0.8))
+                    Text(toGive(data) ? data.due : data.left)
                         .font(.system(size: 44, weight: .medium, design: .serif))
                         .contentTransition(.numericText())
                         .lineLimit(1).minimumScaleFactor(0.5)
@@ -106,8 +190,8 @@ struct ZakatView: View {
             }
             .frame(maxWidth: 350)
             .aspectRatio(1, contentMode: .fit)
-            if !data.paid.isEmpty {
-                Text("\(data.due) due, \(data.paid) given so far.").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            if !toGive(data) {
+                Text("\(data.due) due, \(data.paid.isEmpty ? "0" : data.paid) given\(data.frozen == nil ? " so far" : "")\((data.over ?? "").isEmpty ? "" : ", \(data.over ?? "") over").").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).fixedShape(.accessibility3)
             }
             Text(words(data))
@@ -121,6 +205,9 @@ struct ZakatView: View {
         .animation(Motion.or(.snappy), value: data.left)
         .accessibilityElement(children: .combine)
     }
+
+    /// Nothing given yet, so the whole due is shown. A year counted as fully given shows what is left: 0.
+    private func toGive(_ data: LedgerCore.Zakat) -> Bool { data.paid.isEmpty && data.frozen?.settled != true }
 
     private func words(_ data: LedgerCore.Zakat) -> String {
         if data.belowNisab { return "\(data.total) is below the least amount of \(data.nisab), so no zakat is due on it.\(data.hasLand ? " \(data.due) is due on crops and finds." : "")" }
@@ -145,7 +232,7 @@ struct ZakatView: View {
             let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: next)).day ?? 0
             Text("\(next.formatted(.dateTime.month(.wide).day())), \(days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days")")
                 .font(.subheadline.weight(.medium)).foregroundStyle(Color(hex: "#FFDC86"))
-        } else {
+        } else if data.frozen == nil {
             Text("Set your zakat date under Your rules").font(.subheadline.weight(.medium)).foregroundStyle(Color(hex: "#FFDC86"))
                 .font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(Color(hex: "#FFDC86"))
         }
@@ -157,6 +244,9 @@ struct ZakatView: View {
                 .buttonStyle(.plain)
                 // Not "disabled": that fades the figures for someone who may only read them.
                 .allowsHitTesting(canEdit).accessibilityRemoveTraits(canEdit ? [] : .isButton)
+            if asset.category == "investments", let note = data?.twiceNote, !note.isEmpty {
+                Label(note, systemImage: "lightbulb.fill").font(.footnote).foregroundStyle(Color.soft)
+            }
         }
     }
 
@@ -172,6 +262,11 @@ struct ZakatView: View {
             }
             // The household's own categories belong to no group.
             rows(counted.filter { asset in !data.groups.contains { $0.id == asset.group } })
+            if canEdit, data.copy?.rows.isEmpty == false {
+                Button { copying = true } label: {
+                    Label("Copy from last year", systemImage: "doc.on.doc.fill").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            }
             if canEdit {
                 Button { choosing = true } label: {
                     Label("Add something you own or owe", systemImage: "plus.circle.fill").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -223,6 +318,13 @@ struct ZakatView: View {
             choice("Shares kept for years", "Only the part the companies hold in cash and stock counts. About a quarter is a common estimate.", Binding(get: { rules.longTerm }, set: { var new = rules; new.longTerm = $0; set(new) })) {
                 ForEach(Array(Set([100, 50, 30, 25, rules.longTerm])).sorted(by: >), id: \.self) { Text($0 == 100 ? "All of it" : "\($0.formatted())%").tag($0) }
             }
+            if let by = data.investBy {
+                Divider()
+                choice("Investments count as", "Many scholars use today’s market value, and some count all savings held on the day. Ask a scholar you trust.", Binding(get: { by }, set: { var new = rules; new.investBy = $0; set(new) })) {
+                    Text("What you invested").tag("invested"); Text("Today’s worth").tag("worth")
+                }
+                ForEach(data.investNotes ?? [], id: \.self) { Text($0).font(.footnote).foregroundStyle(Color.soft) }
+            }
             Divider()
             choice("Your zakat year", "A solar year is 11 days longer, so its share is a little larger.", Binding(get: { rules.solar }, set: { var new = rules; new.solar = $0; set(new) })) {
                 Text("Lunar, 2.5%").tag(false); Text("Solar, 2.577%").tag(true)
@@ -254,7 +356,7 @@ struct ZakatView: View {
                     ForEach(1...days(due.calendar, due.month), id: \.self) { Text("\($0)").tag($0) }
                 }
             }
-            .disabled(!canEdit || store.saving)
+            .disabled(canEdit && store.saving).allowsHitTesting(canEdit)
         }
     }
 
@@ -287,7 +389,9 @@ struct ZakatView: View {
     private func choice<Value: Hashable>(_ name: String, _ note: String, _ value: Binding<Value>, @ViewBuilder _ options: () -> some View) -> some View {
         // A long choice, such as 612.36 g of silver, goes on a line of its own when it does not fit beside
         // the name, and is never squeezed onto two lines over the note below.
-        let picker = Picker(name, selection: value, content: options).labelsHidden().disabled(!canEdit || store.saving || pricing)
+        let picker = Picker(name, selection: value, content: options).labelsHidden().disabled(canEdit && (store.saving || pricing))
+            // Not "disabled" for someone who only reads, or in a frozen year: that fades the answer until it cannot be read.
+            .allowsHitTesting(canEdit)
         return VStack(alignment: .leading, spacing: 2) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -297,17 +401,19 @@ struct ZakatView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).fixedSize(horizontal: false, vertical: true)
-                    picker.fixedSize()
+                    // At the largest text a long choice alone is wider than the phone, and would push the whole page out.
+                    ViewThatFits(in: .horizontal) { picker.fixedSize(); picker.fixedSize().fixedShape(.accessibility1) }
                 }
             }
             Text(note).font(.footnote).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func set(_ rules: LedgerCore.Zakat.Rules) { save(.ledger("zakat_rules", rules.payload)) }
+    private func set(_ rules: LedgerCore.Zakat.Rules) { guard canEdit else { return }; save(.ledger("zakat_rules", rules.payload)) }
 
     /// Stores the price with the rule, so everyone in the household sees the same least amount.
     private func price(_ rules: LedgerCore.Zakat.Rules) {
+        guard canEdit else { return }
         pricing = true
         // The year may be changed while the price is on its way.
         let year = store.year
@@ -325,7 +431,7 @@ struct ZakatView: View {
     private func years(_ data: LedgerCore.Zakat) -> some View {
         Panel {
             HStack {
-                Text("Earlier years to count").font(.system(.title3, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text("Earlier years that count").font(.system(.title3, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if canEdit {
                     let ids = data.years.map(\.id).sorted()
@@ -338,6 +444,7 @@ struct ZakatView: View {
                     .disabled(store.saving)
                 }
             }
+            if let note = data.yearsNote, !note.isEmpty { Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
             ForEach(data.years) { year in
                 Toggle(year.id, isOn: Binding(
                     get: { year.counted },
@@ -350,7 +457,7 @@ struct ZakatView: View {
         }
     }
 
-    private func count(_ ids: [String]) { save(.ledger("zakat_years", ["ids": ids])) }
+    private func count(_ ids: [String]) { guard canEdit else { return }; save(.ledger("zakat_years", ["ids": ids])) }
 
     private func save(_ change: LedgerStore.Change) {
         Task { do { try await store.save(change) } catch { problem = error.localizedDescription } }
@@ -361,9 +468,13 @@ struct ZakatView: View {
 struct CurrencyButton: View {
     @EnvironmentObject private var store: LedgerStore
     @AppStorage("currency") private var currency = "USD"
+    /// A frozen year is shown only in the money it was frozen with.
+    var offered: [String]?
+    var shown: String?
 
     var body: some View {
-        let all = store.homes.currencies, now = store.homes.currency(currency)
+        let all = offered.map { $0.map { id in store.homes.currencies.first { $0.id == id } ?? .init(id: id, name: Money(rawValue: id)?.name ?? id, symbol: Money(rawValue: id)?.symbol ?? id) } } ?? store.homes.currencies
+        let now = shown ?? store.homes.currency(currency)
         let name = now == "USD" ? "US dollars" : now == "INR" ? "Indian rupees" : Money(rawValue: now)?.name ?? now
         let sign = Text((Money(rawValue: now) ?? .usd).symbol.trimmingCharacters(in: .whitespaces)).font(.title3.weight(.semibold))
         if all.count > 2 {
@@ -431,6 +542,202 @@ private extension LedgerCore.Asset {
     }
 }
 
+/// A sheet's name as a heading on its page, where a long one is never cut short.
+private struct SheetTitle: View {
+    let words: String
+    var body: some View {
+        Text(words).font(.system(.title2, design: .serif).weight(.semibold)).textCase(nil).foregroundStyle(Color.primary)
+            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).padding(.bottom, 6)
+    }
+}
+
+/// What is about to be frozen, and what to do with a small difference.
+private struct FreezeSheet: View {
+    static let blue = "#2F7FC1"
+    let year: String
+    let freeze: LedgerCore.Zakat.Freeze?
+    let save: (Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var settled = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let freeze {
+                    Section {
+                        Line(spacing: 12) {
+                            Badge(icon: "snowflake", color: Self.blue)
+                            Text("The figures stay as they are now, whatever changes later in Daily, Family, exchange rates or prices. Family’s income and expenses keep working.")
+                                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !freeze.warning.isEmpty {
+                            Line(spacing: 12) {
+                                Badge(icon: "exclamationmark.triangle.fill", color: "#C27A2C")
+                                Text(freeze.warning).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    } header: { SheetTitle(words: "Freeze Zakat for \(year)?") }
+                    .listRowBackground(Color.card)
+                    Section {
+                        row("Due", freeze.due)
+                        row("Given", freeze.given)
+                        if !freeze.equal { row(freeze.gapWord, freeze.gap).fontWeight(.semibold) }
+                    } footer: { Quiet {
+                        VStack(alignment: .leading, spacing: 6) { ForEach(freeze.payments, id: \.self) { Text($0) } }
+                    } }
+                    .listRowBackground(Color.card)
+                    if !freeze.equal {
+                        Section { Toggle("Count as fully given", isOn: $settled) } footer: { Quiet {
+                            Text("Shows 0 left. What was due and given stays visible, and no transaction is made.")
+                        } }
+                        .listRowBackground(Color.card)
+                    }
+                } else {
+                    Text("There is no Zakat to freeze in \(year) yet.").listRowBackground(Color.card)
+                }
+            }
+            .page("")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Freeze") { dismiss(); save(settled && freeze?.equal == false) }.fontWeight(.semibold).disabled(freeze == nil)
+                }
+            }
+        }
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        Line { Text(name); Gap(); Text(value).monospacedDigit().amount() }.accessibilityElement(children: .combine)
+    }
+}
+
+/// The frozen figures beside what the records would give today.
+private struct ChangedSheet: View {
+    let changes: [LedgerCore.Zakat.Frozen.Change]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(Array(changes.enumerated()), id: \.offset) { _, one in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(one.label).fontWeight(.semibold)
+                            Line {
+                                Text("Frozen \(one.was)").foregroundStyle(Color.soft)
+                                Gap()
+                                Text("Now \(one.now)")
+                            }
+                            .font(.subheadline).monospacedDigit()
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: { SheetTitle(words: "What changed since you froze it") }
+                .listRowBackground(Color.card)
+            }
+            .page("")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+/// Last year's typed rows, to tick. Nothing is ticked at first.
+private struct CopySheet: View {
+    let copy: LedgerCore.Zakat.Copy
+    let done: (String) -> Void
+    @EnvironmentObject private var store: LedgerStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var ticked: Set<String> = []
+    @State private var prices: [String: Double] = [:]
+    @State private var looking = false
+    @State private var problem: String?
+
+    /// The metals of the ticked rows that are weighed and have no price yet.
+    private var missing: [String] {
+        Set(copy.rows.filter { ticked.contains($0.id) && weighed($0) }.map(\.metal)).filter { prices[$0] == nil }.sorted()
+    }
+    private func weighed(_ row: LedgerCore.Zakat.Copy.Row) -> Bool { !row.metal.isEmpty && !row.detail.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(copy.rows) { row in
+                        let on = ticked.contains(row.id)
+                        Button { problem = nil; if on { ticked.remove(row.id) } else { ticked.insert(row.id) } } label: {
+                            Line(spacing: 12) {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.brand : Color.soft).font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.label).foregroundStyle(Color.primary)
+                                    if !row.detail.isEmpty { Text(row.detail).font(.footnote).foregroundStyle(Color.soft) }
+                                    if weighed(row) { Text("Priced again with today’s price").font(.footnote).foregroundStyle(Color.soft) }
+                                }
+                                .multilineTextAlignment(.leading)
+                                Gap()
+                                Text(row.value).monospacedDigit().amount().foregroundStyle(Color.primary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                } header: {
+                    Text("Tick what you still have. Amounts can be changed after.").font(.subheadline).textCase(nil).foregroundStyle(Color.soft)
+                }
+                .listRowBackground(Color.card)
+                if !missing.isEmpty {
+                    Section {
+                        Text("Today’s price must be looked up first.")
+                        Button(action: lookUp) {
+                            HStack { Label("Look up today’s price", systemImage: "arrow.clockwise"); Spacer(); if looking { ProgressView() } }
+                        }
+                        .disabled(looking)
+                    }
+                    .listRowBackground(Color.card)
+                }
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad")).listRowBackground(Color.card)
+                }
+            }
+            .page("Copy from \(copy.from)")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if store.saving { ProgressView() } else { Button("Copy", action: save).fontWeight(.semibold).disabled(looking || !missing.isEmpty) }
+                }
+            }
+            .interactiveDismissDisabled(store.saving)
+        }
+    }
+
+    private func lookUp() {
+        let wanted = missing
+        looking = true
+        problem = nil
+        Task {
+            defer { looking = false }
+            do {
+                for metal in wanted { prices[metal] = try await MetalPrice.perGram(metal, currency: "USD") }
+            } catch { problem = "Could not look up today's price. Check your connection and try again." }
+        }
+    }
+
+    private func save() {
+        guard !ticked.isEmpty else { return problem = "Tick at least one." }
+        // In the order they are listed, so the same choice is the same change.
+        let ids = copy.rows.map(\.id).filter(ticked.contains), from = copy.from
+        problem = nil
+        Task {
+            do {
+                try await store.save(.ledger("zakat_copy", ["ids": ids, "prices": prices]))
+                done("Copied \(ids.count) from \(from)")
+                dismiss()
+            } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
 /// Everything zakat may be due on, in groups, each with the rule for it.
 private struct AssetPicker: View {
     let assets: [LedgerCore.Asset]
@@ -477,7 +784,7 @@ private struct AssetPicker: View {
                     }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
     }
 }
@@ -704,7 +1011,7 @@ struct AssetForm: View {
                 } footer: { Quiet {
                     if !asset.rule.isEmpty { Text(asset.rule) }
                 } }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
                 if asset.afterTax {
                     Section {
                         Line { Text("Tax"); Gap(); TextField("e.g. 22", text: $tax).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 90); Text("%").foregroundStyle(Color.soft) }
@@ -716,15 +1023,15 @@ struct AssetForm: View {
                              ? tooMuch ?? "\(max(0, 100 - (EntryForm.amount(tax) ?? 0) - (EntryForm.amount(penalty) ?? 0)).formatted())% of the value counts."
                              : "Many scholars count only what you would keep. Leave these empty to use the share above.")
                     } }
-                    .listRowBackground(Color("CardFill"))
+                    .listRowBackground(Color.card)
                 }
                 if asset.manual {
                     // Asks on the page below, once this sheet is out of the way.
-                    Section { Button("Delete", role: .destructive) { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { remove(asset) } } }.listRowBackground(Color("CardFill"))
+                    Section { Button("Delete", role: .destructive) { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { remove(asset) } } }.listRowBackground(Color.card)
                 }
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad"))
-                        .listRowBackground(Color("CardFill"))
+                        .listRowBackground(Color.card)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -774,7 +1081,7 @@ struct AssetForm: View {
         } footer: { Quiet {
             Text("The price comes from xaus.com, the same place the website uses. Nothing about your household is sent. Tap it to look again.")
         } }
-        .listRowBackground(Color("CardFill"))
+        .listRowBackground(Color.card)
     }
 
     /// Rupees are grouped in lakhs, as everywhere else in the app.

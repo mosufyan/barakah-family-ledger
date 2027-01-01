@@ -65,10 +65,8 @@ function year(id, k) {
     usaIncome: [row(`${id}-s1`, "Salary", n(141000), "income", `${id}-01-31`)],
     indiaInvestItems: [row(`${id}-v1`, "Mutual fund SIP", n(240000), "mutual-funds", `${id}-02-01`), row(`${id}-v2`, "PPF", n(150000), "ppf", `${id}-03-01`)],
     usaInvestItems: [row(`${id}-w1`, "Index funds", n(9600), "etf", `${id}-02-01`), row(`${id}-w2`, "401(k)", n(14500), "401k", `${id}-02-01`)],
-    indiaFixed: [row(`${id}-f1`, "House maintenance", 4500, "fixed"), row(`${id}-f2`, "Property tax", 1500, "fixed"), row(`${id}-f3`, "Support for parents", 25000, "family")],
-    usaFixed: [row(`${id}-g1`, "Rent", 2350, "rent"), row(`${id}-g2`, "Internet", 70, "internet"), row(`${id}-g3`, "Phone plan", 85, "phone"), row(`${id}-g4`, "Car insurance", 142, "insurance"), row(`${id}-g5`, "School fees", 640, "education"),
-      // Two that last year had and this year does not yet, to be copied in a film.
-      ...(id === String(LAST - 1) ? [row(`${id}-g6`, "Gardener", 60, "fixed"), row(`${id}-g7`, "Home warranty", 55, "insurance")] : [])],
+    // Nothing in the old lists of fixed costs, so no clip shows the row that offers to make them repeating.
+    indiaFixed: [], usaFixed: [],
     monthlyInvestInr: 32500, monthlyInvestUsd: 1000,
     zakatAssets: [
       { id: `${id}-z1`, category: "cash", label: "Savings accounts", amount: n(18400), currency: "USD", country: "US" },
@@ -116,13 +114,13 @@ function makeBook() {
     w("cashus", "Cash", "cash", "banknote.fill", "#5F9A46", "USD", "US", 220),
     w("rainy", "Rainy Day Savings", "savings", "umbrella.fill", "#2FB79A", "USD", "US", 12500, { goal: 25000 }),
     w("hajj", "Hajj Fund", "savings", "moon.stars.fill", "#DDA033", "USD", "US", 6200, { goal: 18000 }),
-    w("broker", "Index Funds", "investing", "chart.line.uptrend.xyaxis", "#4F8FBF", "USD", "US", 38600, { invest: "etf", cash: 1200 }),
+    w("broker", "Index Funds", "investing", "chart.line.uptrend.xyaxis", "#4F8FBF", "USD", "US", 38600, { invest: "etf", cash: 1200, start: 31500, valuedOn: TODAY }),
     w("k401", "401(k)", "retirement", "briefcase.fill", "#C27A2C", "USD", "US", 96400, { invest: "401k", inNetWorth: false }),
-    w("college", "College Fund 529", "children", "graduationcap.fill", "#E0664C", "USD", "US", 14200, { invest: "529-plan" }),
+    w("college", "College Fund 529", "children", "graduationcap.fill", "#E0664C", "USD", "US", 14200, { invest: "529-plan", start: 14900 }),
     w("inbank", "India Savings", "spending", "building.columns.fill", "#C75F93", "INR", "IN", 185000),
     w("incash", "India Cash", "cash", "banknote.fill", "#5F9A46", "INR", "IN", 12000),
     w("infd", "Fixed Deposit", "savings", "lock.fill", "#3D7A9A", "INR", "IN", 300000),
-    w("inmf", "Mutual Funds SIP", "investing", "chart.pie.fill", "#2FB79A", "INR", "IN", 640000, { invest: "mutual-funds" }),
+    w("inmf", "Mutual Funds SIP", "investing", "chart.pie.fill", "#2FB79A", "INR", "IN", 640000, { invest: "mutual-funds", start: 540000, cash: 25000 }),
     w("inppf", "PPF", "retirement", "leaf.fill", "#DDA033", "INR", "IN", 420000, { invest: "ppf" }),
   ];
   book.settings.wallet = "checking";

@@ -49,7 +49,7 @@ export function buildLedgerVoiceInstructions(replyInstruction, opts = {}) {
   const canWrite = opts.canWrite !== false;
   const lines = [
     "You are the voice assistant in Barakah, a family money app, for signed-in family members.",
-    "Say \"transaction\" for one item, \"fixed cost\", \"exchange rate\" (never FX) and call the main page \"Family\" (never \"the ledger\").",
+    "Say \"transaction\" for one item, \"exchange rate\" (never FX) and call the main page \"Family\" (never \"the ledger\").",
     replyInstruction?.trim() ||
       "Speak in clear, concise English. Keep spoken answers under ~40 seconds unless asked for detail.",
     "For greetings or small talk (for example “how are you?”), reply briefly and warmly without calling tools or inventing ledger numbers.",
@@ -67,7 +67,7 @@ export function buildLedgerVoiceInstructions(replyInstruction, opts = {}) {
     lines.push("You cannot add, change or delete anything, in Daily or in Family, and you have no tool for it. If they ask, say so in one short sentence and tell them to use the plus button in Daily or the page it belongs to. Never say a change was made or is waiting.");
   } else if (canWrite) {
     lines.push(
-      "To add, edit or delete one of Family's own lines (a fixed cost, an investment, or one they say is in Family), or to change categories, the exchange rate or members, or to get a backup or export, call ledger_propose_write as soon as they ask. Send the action, their exact words in message, and every detail they gave. Leave out anything they did not say; the tool tells you what to ask next.",
+      "To add, edit or delete one of Family's own lines (an investment, or one they say is in Family), or to change categories, the exchange rate or members, or to get a backup or export, call ledger_propose_write as soon as they ask. Send the action, their exact words in message, and every detail they gave. Leave out anything they did not say; the tool tells you what to ask next.",
       "The tool shows a card with the change. Say briefly what the card will do, then ask them to check it and tap Confirm, Edit or Cancel. A spoken yes does not save anything. Never say a change is saved.",
       "If they correct a detail before confirming, ask them to tap Edit on the card. If the tool returns a problem, tell them exactly what it says. Never blame permissions unless the tool does."
     );
@@ -163,7 +163,7 @@ export function buildLedgerVoiceTools(opts = {}) {
             type: "string",
             description: "india for rupees, usa for US dollars, or the two-letter code of another country they named, such as ae. Leave out if they said none.",
           },
-          type: { type: "string", enum: ["expense", "income", "fixed", "investment"] },
+          type: { type: "string", enum: ["expense", "income", "investment"] },
           category: { type: "string", description: "Category, if they named one. For an edit: the new category." },
           new_description: { type: "string", description: "Edit only: the new name." },
           current_amount: {
@@ -171,7 +171,7 @@ export function buildLedgerVoiceTools(opts = {}) {
             description: "Edit or delete only: the existing amount, to tell similar transactions apart.",
           },
           rate: { type: "number", description: "set_rate only: rupees for one dollar." },
-          category_type: { type: "string", enum: ["expense", "income", "fixed", "invest", "zakat"] },
+          category_type: { type: "string", enum: ["expense", "income", "invest", "zakat"] },
           person: { type: "string", description: "Member or access request: the person's name." },
           email: { type: "string", description: "Their email address, if given." },
           role: { type: "string", enum: ["contributor", "editor", "viewer"] },

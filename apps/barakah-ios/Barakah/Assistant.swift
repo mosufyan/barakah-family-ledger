@@ -163,11 +163,12 @@ final class Assistant: ObservableObject {
     var around: (place: String, country: String, recent: [String]) {
         let ledger = LedgerStore.shared
         let asked = messages.compactMap { if case .mine(let text) = $0.kind { return String(text.prefix(300)) } else { return nil } }.suffix(10)
+        if ledger.more { return ("more", "", Array(asked)) }
         switch ledger.tab {
         case .daily, .budget, .wallets: return ("daily", DailyStore.shared.sums.country ?? "", Array(asked))
         case .year where ledger.yearPage == .transactions: return ("transactions", UserDefaults.standard.string(forKey: "country") ?? "US", Array(asked))
         case .year: return ("dashboard", yearCountry, Array(asked))
-        case .more: return ("more", "", Array(asked))
+        case .zakat: return ("more", "", Array(asked))
         }
     }
 

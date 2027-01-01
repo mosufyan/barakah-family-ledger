@@ -1,5 +1,6 @@
 /** What Daily's Import asks for: which file, how, and what every column means. The iPhone shows the same words. */
 import { escapeHtml as e } from "../escapeHtml.js";
+import { giveFile } from "../saveFile.js";
 import { IMPORT_COLUMNS, SAMPLE } from "./table.js";
 import { badge } from "./views.js";
 
@@ -13,8 +14,8 @@ const steps = STEPS.map(([picture, color, title, words], i) => `<li class="d-row
 const columns = IMPORT_COLUMNS.map(([name, need, words, example, picture, color]) => `<li class="d-row is-tall">${badge(picture, color, "is-small")}<span class="d-row-words"><strong>${e(name)}${need ? ` <em class="d-need${need === "Needed" ? " is-must" : ""}">${e(need)}</em>` : ""}</strong><small>${e(words)}</small><small>Example: <code>${e(example)}</code></small></span></li>`).join("");
 
 export const IMPORT_GUIDE = `<h3>The best file is Barakah's own</h3>
-  <p class="muted">A CSV or Excel file from Barakah's Export comes back with every transaction, wallet, category and colour, and importing it twice adds nothing twice.</p>
-  <ol class="d-rows d-plain">${steps}</ol>`;
+  <ol class="d-rows d-plain">${steps}</ol>
+  <p class="muted">It comes back with every transaction, wallet, category and colour, and importing it twice adds nothing twice.</p>`;
 
 export const IMPORT_MORE = `<details class="d-guide"><summary>Every column, and what it means</summary>
     <p class="muted">Only Date and Amount are needed. The first row holds the names, in any order, and each row after it is one transaction.</p>
@@ -26,9 +27,5 @@ export const IMPORT_MORE = `<details class="d-guide"><summary>Every column, and 
   </details>`;
 
 export function saveSample() {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob(["\uFEFF", SAMPLE], { type: "text/csv" }));
-  link.download = "barakah-import-sample.csv";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return giveFile(new Blob(["\uFEFF", SAMPLE]), "barakah-import-sample.csv", "text/csv");
 }

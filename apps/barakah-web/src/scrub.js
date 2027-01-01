@@ -36,3 +36,19 @@ export function scrubBreadcrumb(crumb) {
   if (typeof crumb.message === "string") crumb.message = scrubUrl(crumb.message);
   return crumb;
 }
+
+/** An address inside any text, or a bare `#share=…`, without its secret part. Questions and other words stay. */
+const scrubText = (text) => text
+  .replace(/((?:\b[a-z][\w+.-]*:\/\/|\/)[^\s"'?#]*)[?#][^\s"']*/gi, "$1")
+  .replace(/#\w+=[^\s"']*/g, "");
+
+/**
+ * Everything about to be sent, cleaned as a copy. Newer kinds of report (timings sent one by one, logs)
+ * do not pass through `scrubEvent`, so this is the door that all of them leave by.
+ */
+export function scrubAll(value) {
+  if (typeof value === "string") return scrubText(value);
+  if (Array.isArray(value)) return value.map(scrubAll);
+  if (value && Object.getPrototypeOf(value) === Object.prototype) return Object.fromEntries(Object.entries(value).map(([key, x]) => [key, scrubAll(x)]));
+  return value;
+}

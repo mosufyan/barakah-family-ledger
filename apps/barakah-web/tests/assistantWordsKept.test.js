@@ -125,7 +125,6 @@ describe("a figure only when every word that matters was used", () => {
 describe("true, plain answers about the app", () => {
   it.each([
     ["is my data shared with the people who run this app", ["Not unless your household lets them in", "not end-to-end encryption"]],
-    ["what's the difference between Daily and fixed costs", ["guide only", "never added to the totals"]],
     ["how do i make somebody else the owner", ["one Household owner", "Barakah admin"]],
     ["add my cousin Tahmid to the family", ["Invite someone"]],
     ["I want Mina to see only the qatar side", ["That can't be set"]],

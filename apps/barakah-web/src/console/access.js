@@ -10,7 +10,7 @@ const amount = (value, currency) => Number(value).toLocaleString(undefined, { st
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
 const monthName = (month) => new Date(`${month}-15T12:00:00Z`).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const dayName = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" });
-const LISTS = { expense: "expenses", income: "income", invest: "investments", fixed: "fixed costs" };
+const LISTS = { expense: "expenses", income: "income", invest: "investments" };
 /** With more people than this a list scrolls by itself, so the rest of the page stays in reach. */
 export const MANY = 8;
 export const CAN_WORDS = { totals: "Yearly totals only", view: "View only", edit: "View and edit" };
@@ -99,7 +99,7 @@ export function mountAccess(place, { house, api, busy, confirmed, refresh }) {
     }
     draw();
   };
-  const edits = () => data.access.can === "edit";
+  const edits = () => data.access.can === "edit" && !data.frozen;
   const line = (x, { title, small, value, own = false }) => `<li><span class="c-person">${e(title)}<small>${e(small)}</small></span><span class="c-line-end"><strong>${e(value)}</strong>
     ${edits() && !own ? `<button type="button" class="c-btn c-btn--round c-btn--change" data-change="${e(x.id)}" aria-label="Change ${e(title)}">${icon("pencil")}</button><button type="button" class="c-btn c-btn--round c-btn--stop" data-remove="${e(x.id)}" aria-label="Delete ${e(title)}">${icon("minus")}</button>` : ""}</span></li>`;
   const group = (title, kind, rows) => (rows.length || edits() ? `<section class="c-lines" data-kind="${kind}"><header><h4>${e(title)}</h4>${edits() ? `<button type="button" class="c-btn c-btn--quiet" data-add>${icon("plus")}Add</button>` : ""}</header>
@@ -116,6 +116,7 @@ export function mountAccess(place, { house, api, busy, confirmed, refresh }) {
     look.innerHTML = `<article class="c-look"><header class="c-look-head"><div><h3 tabindex="-1">${e(at.title)}</h3><p class="c-muted">${CAN_WORDS[data.access.can]}, ${e(untilWords(data.access))}</p></div>
       <button type="button" class="c-btn c-btn--quiet" data-shut>Close</button></header>
       ${picks.length ? `<label class="c-field c-pick"><span>${daily ? "Month" : "Year"}</span><select data-pick>${picks.map(([id, words]) => `<option value="${e(id)}" ${id === (daily ? data.month : data.year) ? "selected" : ""}>${e(words)}</option>`).join("")}</select></label>` : ""}
+      ${data.frozen ? `<p class="c-note">Frozen on ${e(dayName(data.frozen))}. Only the household owner can unfreeze it.</p>` : ""}
       ${body || '<p class="c-muted">Nothing here yet.</p>'}</article>`;
   };
   const save = async (action, given, kind) => {

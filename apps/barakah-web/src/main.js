@@ -11,15 +11,18 @@ import "./style.css";
 import "./roleView.css";
 import "./daily/daily.css";
 import { icon } from "./daily/icons.js";
+import { jewel, playJewel } from "./tabJewels.js";
 import { categorySections, compareWords, lineSymbol, lineTitle, looseWords, monthSections, yearCompare } from "./yearList.js";
 import { facts, shareStrip, yearBars, yearFacts, yearKey } from "./daily/yearChart.js";
-import { dashboardFigures, pastRatesNote, ratesOf, totalFigures } from "./figures.js";
+import { dashboardFigures, ratesLine, ratesPage, SEARCH_RATES_OVER } from "./figures.js";
 import { activityList } from "./activity.js";
-import { activityHtml, bigFigure, dashboardHtml, homeSwitch, moonHtml, offerClearing, pageTop, pills, togetherName, yearRatesHtml, YEAR_HERE } from "./pages.js";
+import { activityHtml, bigFigure, dashboardHtml, homeSwitch, moonHtml, offerClearing, pageTop, pills, ratesPageHtml, togetherName, YEAR_HERE } from "./pages.js";
 import { currencyOf, flagOf, MONEY } from "./countries.js";
 import { EVERY, fromWhere, linesTogether } from "./together.js";
 import { currenciesOf, fixedRates, homeName, homesOf, inHome, isHome, kindFor, kindParts, listOfKind, MOST_HOMES, listFor, rateIn, setListFor, setTargetFor, yearsWith } from "./homes.js";
-import { addPickedInvestments as addPicked, investCandidates, investChosen, investMonths, pickedNote, setInvestSource as setSource } from "./yearInvest.js";
+import { changeForm, groupForm, investPanel, worthPanel } from "./investCount.js";
+import { pickedWallets, sharedWorth } from "./daily/familyInvest.js";
+import { addPickedInvestments as addPicked, canPickInvest, investCandidates, investChosen, investMonths, investPicks, pickedNote, setInvestSource as setSource } from "./yearInvest.js";
 import { today as todayDay } from "./daily/day.js";
 import "./settings/settings.css";
 import "./pages.css";
@@ -52,10 +55,13 @@ import {
   guessCategoryForKind,
   parseCustomCategoryForm,
 } from "./categories.js";
-import { homeMetrics, moneyIn, showIn, sum, usd, yearMetrics } from "./calc.js";
+import { homeMetrics, moneyIn, showIn, sum, yearMetrics } from "./calc.js";
 import { daysBetween, today } from "./daily/day.js";
+import { typedValue } from "./daily/book.js";
 import { MONTHS, badge } from "./daily/views.js";
 import { askDaily, confirmDaily } from "./daily/forms.js";
+import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
+import { askUnfreeze, freezePanel, openChanges, openCopy, openFreeze } from "./zakatFreezeUi.js";
 import { HOW, mountFeatures, showPart } from "./landingFeatures.js";
 import {
   defaultZakatCategories,
@@ -63,7 +69,6 @@ import {
   lastNPriorYearIds,
   lastToLastPriorYearIds,
   resolveZakatPriorYearIds,
-  resolveZakatSheet,
   AFTER_TAX,
   ISLAMIC_MONTHS,
   NISAB_STANDARDS,
@@ -99,14 +104,8 @@ import {
   homeColor,
 } from "./insights.js";
 import {
-  defaultBringSourceYearId,
-  priorYearsWithLines,
-} from "./bringFromPrior.js";
-import {
   applyTxnLinePatch,
   yearAfter,
-  copyTxnLines,
-  filterNewTxnLines,
   formatTxnDate,
   normalizeState,
   nowTimestamp,
@@ -115,24 +114,6 @@ import {
   txnDateTitle,
   validateAmount,
 } from "./model.js";
-import {
-  buildCsvExport,
-  buildExcelSheets,
-  buildSheetPreviewHtml,
-  downloadBlob,
-} from "./exportFormats.js";
-import { printReport } from "./pdfReport.js";
-const workbook = () => import("./workbook.js");
-import {
-  drawShareCard,
-  buildPdfHtml,
-  loadPdfDocumentIntoFrame,
-  normalizePdfSections,
-  PDF_ACCENTS,
-  PDF_DENSITY_OPTIONS,
-  PDF_PRESETS,
-  PDF_SECTION_KEYS,
-} from "./report.js";
 import { linkFieldLabels } from "./fieldLabels.js";
 import { inviteStatusWord, plural, roleWord, sentence } from "./words.js";
 import { hideLoading, showConnectionProblem, showLoading } from "./loading.js";
@@ -212,6 +193,7 @@ import {
   clearStartFromUrl,
   cloudCheckStart,
   cloudDaily,
+  cloudInvest,
 } from "./cloud.js";
 import { HELP_ACTIONS, appHelpAction, appHelpBannerHtml, appHelpState, mountAppHelp, openPausedPage, openStartPage } from "./appHelp/ui.js";
 import { mergeLedger } from "./ledgerMerge.js";
@@ -229,11 +211,11 @@ import {
   renderOwnerLiveInboxPanel,
 } from "./assistant/ownerChatUi.js";
 import { renderLandingPage } from "./landing.js";
-import { givenRole, roleChangeNote, ROLES } from "./roles.js";
+import { feedsFamily, givenRole, roleChangeNote, ROLES } from "./roles.js";
 import { limitsHtml, roleCardHtml, roleOptionsHtml, rolePickerHtml, rolesHtml, rulesHtml } from "./roleView.js";
 import { isInstalledPwa } from "./pwaMode.js";
 import { mountTurnstile, readTurnstileToken } from "./turnstileUi.js";
-import { enhanceAppMotion, enhanceLandingMotion, enhanceSheetMotion } from "./lpMotion.js";
+import { enhanceAppMotion, enhanceLandingMotion } from "./lpMotion.js";
 import {
   getPwaInstallState,
   handlePwaInstallClick,
@@ -244,6 +226,7 @@ import {
 import { initPushCard, renderPushCard, resumePush, stopPush } from "./pushNotifications.js";
 import { readShareLink } from "./share/crypto.js";
 import { FAILED_SIGN_INS, needsOwner, overviewHtml, spaceHtml } from "./settings/pages.js";
+import { COLOR_PAGES, colorsOf, fillColor, forgetColors, knowsColors, learnColors, pageColors, showColors } from "./pageColors.js";
 import { getTheme, initTheme, themeToggleHtml, toggleTheme } from "./theme.js";
 import { watchModals } from "./modalFocus.js";
 
@@ -321,11 +304,13 @@ let txnCountry = "IN";
 /** Zakat display currency (household sheet — not country-split). */
 let zakatCurrency = "USD";
 /** Unified Transactions type filter. */
-let txnType = "expense"; // "expense" | "income" | "invest" | "fixed"
+let txnType = "expense"; // "expense" | "income" | "invest"
 let txnView = "month"; // "month" | "category": the Year list a section a month, or grouped like Daily
 /** Your own Daily, read when a home chooses its investments, to pick transfers and spot later changes. */
 let investBook = { book: null, at: 0, busy: false, failed: false };
 let investOffer = [];
+/** How your own investments count in one country and year, as the server last said. */
+let investCount = { key: "", got: null, updatedAt: null, failed: false, asked: null };
 let fxBusy = false;
 /** Accordion open state (kept for any remaining panel toggles). */
 const PANEL_GROUPS = {
@@ -415,15 +400,8 @@ function togetherPair(year) {
 function txnTypeLabel(type = txnType) {
   if (type === "income") return "Income";
   if (type === "invest") return "Investments";
-  if (type === "fixed") return "Fixed expenses";
   return "Expenses";
 }
-/**
- * Bring-from-prior sheet state.
- * @type {{ sourceYearId: string, selectedIds: Set<string>, includeAmounts: boolean } | null}
- */
-let bringSheet = null;
-
 /** Dashboard display currency for all amounts/charts. */
 let dashCurrency = "USD";
 /** "both" is every country together. */
@@ -532,7 +510,9 @@ const NOT_IN = { US: ["nps", "ppf", "pf", "hdfc-sanchay-plus"], IN: ["401k", "ir
 const NOT_INVESTING = ["term-insurance", "health-insurance", "critical-illness"];
 function investTypesFor(kind, country, keep) {
   const skip = new Set([...(NOT_IN[country] || []), ...NOT_INVESTING]);
-  return catsFor(kind).filter((c) => c.id === keep || !skip.has(c.id));
+  // Only kinds someone picks by hand: Daily counts the others, so a line typed there would count twice.
+  const picks = investPicks(state, country, String(activeYear().id));
+  return catsFor(kind).filter((c) => c.id === keep || (!skip.has(c.id) && (picks === "every" || !picks.length || picks.includes(c.id))));
 }
 
 function roleLabel() {
@@ -614,6 +594,7 @@ async function saveShared() {
       if (result?.updatedAt) ledgerUpdatedAt = result.updatedAt;
       sharedLedger = sent;
       if (carried === edits) cloudSavePending = false;
+      if (result?.zakatKept?.length) void readAgain(`Zakat for ${result.zakatKept.join(" and ")} was not changed. It is frozen, or its figures changed just now. Look again.`);
       saveFails = 0;
       toldUnsaved = false;
       return tries > 0;
@@ -627,6 +608,23 @@ async function saveShared() {
       // A short, random wait, so devices that clashed do not clash again.
       await new Promise((done) => setTimeout(done, 40 + Math.random() * 120 * (tries + 1)));
     }
+  }
+}
+
+/** Puts the household's saved version on this page, as the server has it. `words` say why, when something was not taken. */
+async function readAgain(words = "") {
+  try {
+    const { ledger, updatedAt } = await cloudLoadLedger();
+    // A newer edit is on its way: its own save brings the answer.
+    if (cloudSavePending || !updatedAt) return;
+    takeIn(normalizeState(ledger));
+    ledgerUpdatedAt = updatedAt;
+    rememberShared();
+    saveState(state);
+    if (!inTheMiddle()) render();
+    if (words) toast(words, 8000);
+  } catch {
+    // No connection just now. The next round reads it.
   }
 }
 
@@ -772,12 +770,12 @@ function priorYearsForZakat(yearId) {
 
 /**
  * Prior years selected for this Zakat year (cash + invest share one list).
- * null saved → all available; [] → none.
+ * null saved → the usual ones (src/zakat.js); [] → none.
  */
 function selectedPriorYearsForZakat(year) {
   const available = priorYearsForZakat(year?.id);
   const availableIds = available.map((y) => String(y.id));
-  const selectedIds = resolveZakatPriorYearIds(year?.zakatPriorYearIds, availableIds);
+  const selectedIds = resolveZakatPriorYearIds(year?.zakatPriorYearIds, availableIds, year?.id);
   const selectedSet = new Set(selectedIds);
   return {
     available,
@@ -794,12 +792,6 @@ function setZakatPriorYearIds(year, ids) {
     return;
   }
   year.zakatPriorYearIds = (Array.isArray(ids) ? ids : []).map(String);
-}
-
-/** Latest prior calendar year that exists in the ledger (for invest auto-fill fallback). */
-function latestPriorYear(yearId) {
-  const list = priorYearsForZakat(yearId);
-  return list.length ? list[list.length - 1] : null;
 }
 
 function activeYear() {
@@ -928,7 +920,7 @@ async function addYear() {
   if (viewer()) return toast("Viewers can look but not change things");
   const next = (yearList().map(Number).at(-1) || new Date().getFullYear()) + 1;
   const y = await askDaily({
-    title: "Add a year", words: "Fixed costs and your zakat rules are copied from the latest year. Everything else starts empty.", label: "Year", value: String(next), yes: "Add year",
+    title: "Add a year", words: "Your zakat rules are copied from the latest year. Everything else starts empty.", label: "Year", value: String(next), yes: "Add year",
     inputmode: "numeric", maxlength: 4, check: (typed) => (/^\d{4}$/.test(typed) && Number(typed) >= 2000 && Number(typed) <= 2100 ? "" : "Enter a year from 2000 to 2100, such as 2027."),
   });
   if (!y) return;
@@ -939,13 +931,13 @@ async function addYear() {
     return toast(`${y} already exists`);
   }
   const prev = state.years[yearList().at(-1)];
-  // Fixed lines are copied from the previous year; invest targets start blank.
+  // The zakat rules come along; every list and investment target starts blank.
   const nextYear = yearAfter(y, prev);
   state.years[y] = nextYear;
   state.activeYear = y;
   tab = "transactions";
   persist(`Added year ${y}`);
-  toast(`${y} added · fixed costs copied from ${prev?.id || "the earlier year"}`);
+  toast(`${y} added`);
   render();
   // A finished year whose own rate is not in the app: look it up. Nothing about the household is sent.
   if (canFetchLiveFx(y) || finishedYearRate(y) !== null) return;
@@ -959,7 +951,7 @@ async function addYear() {
     persist(`Looked up the exchange rate of ${y}`);
     render();
   } catch {
-    if (currenciesOf(state).includes("INR")) toast(`Could not look up the rate of ${y}. You can type it on the Year page.`);
+    if (currenciesOf(state).includes("INR")) toast(`Could not look up the rate of ${y}. You can type it in Currencies and rates.`);
   }
 }
 
@@ -968,7 +960,7 @@ async function deleteYear() {
   if (viewer()) return toast("Viewers can look but not change things");
   const y = state.activeYear;
   if (yearList().length <= 1) return toast("Keep at least one year");
-  if (!(await confirmDaily({ title: `Delete ${y}?`, words: `Everything in ${y} is deleted for the whole family. This can't be undone. If anyone's Daily has transactions in ${y}, the year comes back with their totals, but without its fixed costs and Zakat.`, yes: `Delete ${y}` }))) return;
+  if (!(await confirmDaily({ title: `Delete ${y}?`, words: `Everything in ${y} is deleted for the whole family. This can't be undone. If anyone's Daily has transactions in ${y}, the year comes back with their totals, but without its Zakat.${state.years[y].zakatFrozen ? " Its frozen Zakat goes too." : ""}`, yes: `Delete ${y}` }))) return;
   delete state.years[y];
   state.activeYear = yearList().at(-1);
   persist(`Deleted year ${y}`);
@@ -987,562 +979,28 @@ async function resetSeed() {
   });
   if (typed !== "RESET") return;
   clearSavedState();
-  state = normalizeState(loadRaw());
+  state = letFrozenGo(normalizeState(loadRaw()), state);
   tab = "dashboard";
   persist("Family data cleared");
   toast("Family data cleared");
   render();
 }
 
-async function exportPdf(opts = {}) {
-  const years = yearList();
-  years.forEach((y) => syncIndiaTotals(state.years[y]));
-  const currency = MONEY.has(opts.currency) ? opts.currency : "USD";
-  const pdfOpts = {
-    ...opts,
-    currency,
-    scope: opts.scope || "latest",
-    yearId: opts.yearId || state.activeYear,
-    fromYear: opts.fromYear,
-    toYear: opts.toYear,
-    yearA: opts.yearA,
-    yearB: opts.yearB,
-    theme: opts.theme || getTheme(),
-  };
-  if (!(await printReport(buildPdfHtml(state, pdfOpts)))) {
-    toast("This browser could not open its print window. Try Excel or a photo.");
-    return;
+/** Files the assistant was asked for. People make theirs on Reports and backup, with the same code. */
+async function exportYear(format, year) {
+  const [{ makeYear, printReport }, { giveFile }] = await Promise.all([import("./reports/files.js"), import("./saveFile.js")]);
+  const { html, file } = await makeYear(upToDate(), { format, year: state.years[year] ? year : openYear(), currency: "USD", theme: getTheme() });
+  if (!html) {
+    const said = await giveFile(file, file.name, file.type);
+    return said && toast(said);
   }
-  toast("Choose Save as PDF in the print window");
+  toast((await printReport(html)) ? "Choose Save as PDF in the print window" : "This browser could not open its print window. Try Excel or a picture.");
 }
 
-function exportCsv() {
-  const year = activeYear();
-  syncIndiaTotals(year);
-  const csv = buildCsvExport(state, year.id);
-  downloadBlob(csv, `barakah-${year.label}.csv`, "text/csv;charset=utf-8");
-  toast("Saved to your downloads");
-}
-
-function exportExcel(yearId = state.activeYear) {
-  const year = state.years[yearId] || activeYear();
-  syncIndiaTotals(year);
-  void workbook().then(({ makeWorkbook, XLSX }) => downloadBlob(makeWorkbook(buildExcelSheets(state, year.id)), `barakah-${year.label}.xlsx`, XLSX));
-  toast("Saved to your downloads");
-}
-
-async function canvasToPngFile(mode, currency = "USD") {
-  const year = activeYear();
-  syncIndiaTotals(year);
-  if (document.fonts?.ready) await document.fonts.ready;
-  const canvas = document.createElement("canvas");
-  drawShareCard(canvas, state, year.id, mode, currency);
-  // PNG keeps the card text sharp. JPEG compression was softening the small labels.
-  const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-  if (!blob) return null;
-  const unit = currency.toLowerCase();
-  const name = `barakah-${year.label}-${mode}-${unit}.png`;
-  return {
-    blob,
-    file: new File([blob], name, { type: "image/png" }),
-    url: URL.createObjectURL(blob),
-    name,
-    currency,
-  };
-}
-
-async function exportPhotoCard(mode = "summary", currency = dashCurrency) {
-  const pack = await canvasToPngFile(mode, currency);
-  if (!pack) return toast("Could not build photo card");
-  downloadBlob(pack.blob, pack.name, pack.blob.type || "image/jpeg");
-  URL.revokeObjectURL(pack.url);
-  toast("Saved to your downloads");
-}
-
-/** The chosen export as a file, or null for the PDF, which only the print window can make. */
-async function exportFile(kind, currency) {
-  const year = activeYear();
-  syncIndiaTotals(year);
-  if (kind === "csv") {
-    return new File([buildCsvExport(state, year.id)], `barakah-${year.label}.csv`, { type: "text/csv" });
-  }
-  if (kind === "excel") {
-    const { makeWorkbook, XLSX } = await workbook();
-    return new File([makeWorkbook(buildExcelSheets(state, year.id))], `barakah-${year.label}.xlsx`, { type: XLSX });
-  }
-  if (kind !== "card-summary" && kind !== "card-full") return null;
-  const pack = await canvasToPngFile(kind === "card-full" ? "full" : "summary", currency);
-  if (pack) URL.revokeObjectURL(pack.url);
-  return pack?.file || null;
-}
-
-/** Locks the chosen export on this device and shares it with people by email address. */
-async function shareSecurely(kind, currency, pdfOpts) {
-  const { openShareSheet } = await import("./share/ui.js");
-  const year = activeYear();
-  const title = { pdf: "Report", csv: "CSV file", excel: "Excel file" }[kind] || "Picture";
-  openShareSheet({
-    title: `${title} ${year.label}`,
-    theme: getTheme(),
-    makeFile: async () => {
-      if (kind !== "pdf") return exportFile(kind, currency);
-      Object.values(state.years).forEach(syncIndiaTotals);
-      return new File([buildPdfHtml(state, pdfOpts)], `Barakah ${year.label}.html`, { type: "text/html" });
-    },
-  });
-}
-
-/** Not every browser passes files on, and some refuse certain kinds. */
-function canShareExport(kind) {
-  const sample = {
-    csv: ["a.csv", "text/csv"],
-    excel: ["a.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
-    "card-summary": ["a.png", "image/png"],
-    "card-full": ["a.png", "image/png"],
-  }[kind];
-  if (!sample || !navigator.share || !navigator.canShare) return false;
-  return navigator.canShare({ files: [new File(["x"], sample[0], { type: sample[1] })] });
-}
-
-/** Opens the device's own share window, which lists every installed app that takes the file. */
-async function shareExport(kind, currency) {
-  try {
-    const file = await exportFile(kind, currency);
-    if (!file) return toast("Could not make the file to share");
-    await navigator.share({ files: [file], title: file.name });
-  } catch (err) {
-    if (err?.name !== "AbortError") toast("Could not share. Download it and send it from there.");
-  }
-}
-
-function exportChipGroup(name, legend, options, checkedValue) {
-  const chips = options
-    .map(([value, label, hint, swatch]) => {
-      const color = typeof swatch === "string" && /^#[0-9a-fA-F]{3,8}$/.test(swatch) ? swatch : "";
-      return `
-      <label class="export-chip ${color ? "export-chip-swatched" : ""} ${
-        checkedValue === value ? "is-active" : ""
-      }" ${color ? `data-css="--chip-swatch:${escapeAttr(color)}"` : ""}>
-        <input type="radio" name="${escapeAttr(name)}" value="${escapeAttr(value)}" ${
-          checkedValue === value ? "checked" : ""
-        } />
-        ${color ? `<span class="export-chip-swatch" aria-hidden="true"></span>` : ""}
-        <span class="export-chip-label">${escapeHtml(label)}</span>
-        ${hint ? `<span class="export-chip-hint">${escapeHtml(hint)}</span>` : ""}
-      </label>`;
-    })
-    .join("");
-  return `
-    <fieldset class="export-fieldset export-fieldset-chips">
-      <legend>${escapeHtml(legend)}</legend>
-      <div class="export-chip-row export-chip-row--scroll scroll-chips">${chips}</div>
-    </fieldset>`;
-}
-
-function readExportPdfOpts(sheet, latest) {
-  const currency = sheet.querySelector('input[name="export-currency"]:checked')?.value || "USD";
-  const scope = sheet.querySelector('input[name="pdf-scope"]:checked')?.value || "latest";
-  const theme = sheet.querySelector('input[name="pdf-theme"]:checked')?.value || "light";
-  const density = sheet.querySelector('input[name="pdf-density"]:checked')?.value || "executive";
-  const accent = sheet.querySelector('input[name="pdf-accent"]:checked')?.value || "teal";
-  const sections = {};
-  sheet.querySelectorAll("[data-pdf-section]").forEach((el) => {
-    sections[el.dataset.pdfSection] = el.checked;
-  });
-  const pickedYear = sheet.querySelector("[data-pdf-year]")?.value;
-  return {
-    currency,
-    scope,
-    yearId: pickedYear || latest,
-    fromYear: sheet.querySelector("[data-pdf-from]")?.value,
-    toYear: sheet.querySelector("[data-pdf-to]")?.value,
-    yearA: sheet.querySelector("[data-pdf-a]")?.value,
-    yearB: sheet.querySelector("[data-pdf-b]")?.value,
-    theme,
-    density,
-    accent,
-    sections: normalizePdfSections(sections),
-  };
-}
-
-function openExportMenu() {
-  document.querySelector(".share-sheet.export-sheet")?.remove();
-  const years = yearList();
-  const latest = years[years.length - 1] || state.activeYear;
-  const prev = years.length > 1 ? years[years.length - 2] : years[0] || latest;
-  const oneYearDefault = years.includes(String(state.activeYear))
-    ? String(state.activeYear)
-    : String(latest);
-  const yearOpts = years
-    .map((y) => `<option value="${escapeAttr(y)}">${escapeHtml(y)}</option>`)
-    .join("");
-  const oneYearOpts = years
-    .map(
-      (y) =>
-        `<option value="${escapeAttr(y)}" ${
-          String(y) === oneYearDefault ? "selected" : ""
-        }>${escapeHtml(y)}</option>`
-    )
-    .join("");
-  const themeDefault = getTheme() === "dark" ? "dark" : "light";
-  const presetButtons = Object.entries(PDF_PRESETS)
-    .map(
-      ([id, preset]) => `
-      <button type="button" class="export-preset" data-pdf-preset="${escapeAttr(id)}">
-        <strong>${escapeHtml(preset.label)}</strong>
-        <span>${escapeHtml(preset.hint)}</span>
-      </button>`
-    )
-    .join("");
-  const sectionToggles = PDF_SECTION_KEYS.map(
-    ([id, label]) => `
-    <label class="export-section-toggle">
-      <input type="checkbox" data-pdf-section="${escapeAttr(id)}" checked />
-      <span>${escapeHtml(label)}</span>
-    </label>`
-  ).join("");
-
-  const sheet = document.createElement("div");
-  sheet.className = "share-sheet export-sheet";
-  sheet.innerHTML = `
-    <div class="share-card export-panel share-card-panel export-studio export-studio-wide" data-export-studio>
-      <div class="export-mobile-bar">
-        <div class="export-mobile-bar-copy">
-          <p class="eyebrow">Export studio</p>
-          <strong data-export-mobile-title>Live preview</strong>
-        </div>
-        <div class="export-mobile-bar-actions">
-          <button type="button" class="ghost export-controls-toggle" data-export-controls-toggle aria-expanded="false">
-            Controls
-          </button>
-          <button type="button" class="ghost export-close-x" data-share-close aria-label="Close">✕</button>
-        </div>
-      </div>
-      <div class="export-studio-layout">
-        <div class="share-card-body export-studio-controls" data-export-controls>
-          <div class="export-studio-head">
-            <div>
-              <p class="eyebrow">Export studio</p>
-              <h3>Customize &amp; generate</h3>
-              <p class="muted">Choose years, look, and sections — then preview before you print or download.</p>
-            </div>
-            <button type="button" class="ghost export-close-x export-close-desktop" data-share-close aria-label="Close">✕</button>
-          </div>
-
-          ${exportChipGroup(
-            "export-currency",
-            "Currency",
-            currenciesOf(state).map((code) => [code, `${code} (${MONEY.get(code).symbol.trim()})`, code === "USD" ? (homesOf(state).includes("US") ? "US books" : "US dollars") : `${homeName(homeWith(code))} books`]),
-            dashCurrency
-          )}
-
-          ${exportChipGroup(
-            "export-format",
-            "Format",
-            [
-              ["pdf", "PDF report", "Print-ready"],
-              ["csv", "CSV", "Spreadsheet"],
-              ["excel", "Excel", "Workbook"],
-              ["card-summary", "Photo · Summary", "Share card"],
-              ["card-full", "Photo · Full", "Full card"],
-            ],
-            "pdf"
-          )}
-
-          <div class="export-pdf-options" data-pdf-options>
-            <fieldset class="export-fieldset">
-              <legend>Layout presets</legend>
-              <div class="export-preset-row">${presetButtons}</div>
-            </fieldset>
-
-            ${exportChipGroup(
-              "pdf-scope",
-              "PDF years",
-              [
-                ["latest", "One year", "Pick a year"],
-                ["all", "All years", "Full history"],
-                ["range", "Year range", "From → to"],
-                ["compare", "Compare", "Two years"],
-              ],
-              "latest"
-            )}
-            <div class="export-year-pickers" data-scope-panel="latest">
-              <label>Year <select data-pdf-year aria-label="PDF single year">${oneYearOpts}</select></label>
-            </div>
-            <div class="export-year-pickers" data-scope-panel="range" hidden>
-              <label>From <select data-pdf-from>${yearOpts}</select></label>
-              <label>To <select data-pdf-to>${yearOpts}</select></label>
-            </div>
-            <div class="export-year-pickers" data-scope-panel="compare" hidden>
-              <label>Year A <select data-pdf-a>${yearOpts}</select></label>
-              <label>Year B <select data-pdf-b>${yearOpts}</select></label>
-            </div>
-
-            ${exportChipGroup(
-              "pdf-theme",
-              "PDF theme",
-              [
-                ["light", "Light paper", "Ink-friendly"],
-                ["dark", "Dark", "Screen-matched"],
-              ],
-              themeDefault
-            )}
-
-            ${exportChipGroup("pdf-density", "Print density", PDF_DENSITY_OPTIONS, "executive")}
-
-            ${exportChipGroup(
-              "pdf-accent",
-              "Accent",
-              [
-                ["teal", "Teal", "Barakah", PDF_ACCENTS.teal.accent],
-                ["coral", "Coral", "Warm", PDF_ACCENTS.coral.accent],
-                ["gold", "Gold", "Heritage", PDF_ACCENTS.gold.accent],
-                ["slate", "Slate", "Calm blue", PDF_ACCENTS.slate.accent],
-              ],
-              "teal"
-            )}
-
-            <details class="export-customize" data-export-customize open>
-              <summary>Customize sections</summary>
-              <div class="export-section-list">${sectionToggles}</div>
-            </details>
-          </div>
-        </div>
-
-        <div class="export-studio-preview" data-preview-pane>
-          <div class="export-preview-toolbar">
-            <p class="eyebrow" data-preview-title>Live PDF preview</p>
-            <button type="button" class="ghost" data-preview-refresh>Refresh</button>
-          </div>
-          <div class="export-pdf-frame-wrap" data-preview-pdf>
-            <iframe class="export-pdf-frame" title="PDF preview" sandbox="allow-same-origin" referrerpolicy="no-referrer" data-pdf-frame></iframe>
-          </div>
-          <div class="export-photo-frame-wrap" data-preview-photo hidden>
-            <img class="export-preview-img" alt="Photo card preview" data-photo-frame hidden />
-          </div>
-          <div class="export-sheet-frame-wrap" data-preview-sheet hidden>
-            <div class="export-sheet-preview" data-sheet-frame></div>
-          </div>
-        </div>
-      </div>
-      <div class="share-card-actions">
-        <div class="row export-actions">
-          <button type="button" class="primary" data-export-go data-shine>Generate / Print PDF</button>
-          ${householdMember?.isOwner ? `<button type="button" class="ghost" data-export-secure>Share securely…</button>` : ""}
-          <button type="button" class="ghost" data-export-share hidden>Share with an app…</button>
-          <button type="button" class="ghost" data-share-close>Close</button>
-        </div>
-      </div>
-    </div>`;
-  applyDataCss(sheet);
-  document.body.appendChild(sheet);
-  enhanceSheetMotion(sheet);
-
-  const fromSel = sheet.querySelector("[data-pdf-from]");
-  const toSel = sheet.querySelector("[data-pdf-to]");
-  const aSel = sheet.querySelector("[data-pdf-a]");
-  const bSel = sheet.querySelector("[data-pdf-b]");
-  if (fromSel) fromSel.value = years[0] || latest;
-  if (toSel) toSel.value = latest;
-  if (aSel) aSel.value = prev || latest;
-  if (bSel) bSel.value = latest;
-
-  const syncChipActive = () => {
-    sheet.querySelectorAll(".export-chip").forEach((chip) => {
-      const input = chip.querySelector("input");
-      chip.classList.toggle("is-active", Boolean(input?.checked));
-    });
-  };
-
-  let previewUrl = "";
-  let previewTimer = 0;
-  const previewTitle = sheet.querySelector("[data-preview-title]");
-  const previewPdf = sheet.querySelector("[data-preview-pdf]");
-  const previewPhoto = sheet.querySelector("[data-preview-photo]");
-  const previewSheet = sheet.querySelector("[data-preview-sheet]");
-  const pdfFrame = sheet.querySelector("[data-pdf-frame]");
-  const photoFrame = sheet.querySelector("[data-photo-frame]");
-  const sheetFrame = sheet.querySelector("[data-sheet-frame]");
-  const goBtn = sheet.querySelector("[data-export-go]");
-  const shareBtn = sheet.querySelector("[data-export-share]");
-
-  const applyPreset = (id) => {
-    const preset = PDF_PRESETS[id];
-    if (!preset) return;
-    sheet.querySelectorAll("[data-pdf-section]").forEach((el) => {
-      el.checked = Boolean(preset.sections[el.dataset.pdfSection]);
-    });
-    const densityInput = sheet.querySelector(`input[name="pdf-density"][value="${preset.density}"]`);
-    if (densityInput) densityInput.checked = true;
-    sheet.querySelectorAll("[data-pdf-preset]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.pdfPreset === id);
-    });
-    syncChipActive();
-  };
-  applyPreset("executive");
-
-  const formatMeta = (format) => {
-    if (format === "csv") return { title: "Live CSV preview", action: "Download CSV" };
-    if (format === "excel") return { title: "Live Excel preview", action: "Download Excel" };
-    if (format === "card-summary") return { title: "Live photo preview", action: "Download summary card" };
-    if (format === "card-full") return { title: "Live photo preview", action: "Download full card" };
-    return { title: "Live PDF preview", action: "Generate / Print PDF" };
-  };
-
-  const refreshPdfPreview = () => {
-    if (!pdfFrame) return;
-    years.forEach((y) => syncIndiaTotals(state.years[y]));
-    // Parent CSP blocks <style> in srcdoc — mount markup then apply CSS via CSSOM.
-    void loadPdfDocumentIntoFrame(
-      pdfFrame,
-      state,
-      readExportPdfOpts(sheet, latest)
-    );
-  };
-
-  const refreshPhotoPreview = async () => {
-    const format = sheet.querySelector('input[name="export-format"]:checked')?.value;
-    const currency = sheet.querySelector('input[name="export-currency"]:checked')?.value || "USD";
-    if (!photoFrame || (format !== "card-summary" && format !== "card-full")) return;
-    const pack = await canvasToPngFile(format === "card-full" ? "full" : "summary", currency);
-    if (!pack) return;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = pack.url;
-    photoFrame.src = previewUrl;
-    // Firefox and Safari read the picture after this, so an empty frame would show first.
-    if (await photoFrame.decode().then(() => true, () => false)) photoFrame.hidden = false;
-  };
-
-  const refreshSheetPreview = () => {
-    const format = sheet.querySelector('input[name="export-format"]:checked')?.value;
-    if (!sheetFrame || (format !== "csv" && format !== "excel")) return;
-    const year = activeYear();
-    syncIndiaTotals(year);
-    sheetFrame.innerHTML = buildSheetPreviewHtml(state, year.id, format === "excel" ? "excel" : "csv");
-  };
-
-  const refreshActivePreview = () => {
-    const format = sheet.querySelector('input[name="export-format"]:checked')?.value || "pdf";
-    if (format === "pdf") refreshPdfPreview();
-    else if (format === "csv" || format === "excel") refreshSheetPreview();
-    else void refreshPhotoPreview();
-  };
-
-  const studio = sheet.querySelector("[data-export-studio]");
-  const controlsToggle = sheet.querySelector("[data-export-controls-toggle]");
-  const mobileTitle = sheet.querySelector("[data-export-mobile-title]");
-
-  const setControlsOpen = (open) => {
-    studio?.classList.toggle("is-controls-open", open);
-    if (controlsToggle) {
-      controlsToggle.setAttribute("aria-expanded", open ? "true" : "false");
-      controlsToggle.textContent = open ? "Preview" : "Controls";
-    }
-    if (mobileTitle) {
-      const format = sheet.querySelector('input[name="export-format"]:checked')?.value || "pdf";
-      mobileTitle.textContent = open ? "Format & options" : formatMeta(format).title;
-    }
-  };
-
-  const syncPanels = () => {
-    const format = sheet.querySelector('input[name="export-format"]:checked')?.value || "pdf";
-    const scope = sheet.querySelector('input[name="pdf-scope"]:checked')?.value;
-    const pdfOpts = sheet.querySelector("[data-pdf-options]");
-    const isPdf = format === "pdf";
-    const isCard = format === "card-summary" || format === "card-full";
-    const isSheet = format === "csv" || format === "excel";
-    const meta = formatMeta(format);
-    if (pdfOpts) pdfOpts.hidden = !isPdf;
-    if (previewPdf) previewPdf.hidden = !isPdf;
-    if (previewPhoto) previewPhoto.hidden = !isCard;
-    if (previewSheet) previewSheet.hidden = !isSheet;
-    if (previewTitle) previewTitle.textContent = meta.title;
-    if (goBtn) goBtn.textContent = meta.action;
-    if (shareBtn) shareBtn.hidden = !canShareExport(format);
-    if (mobileTitle && !studio?.classList.contains("is-controls-open")) {
-      mobileTitle.textContent = meta.title;
-    }
-    sheet.querySelectorAll("[data-scope-panel]").forEach((el) => {
-      el.hidden = el.dataset.scopePanel !== scope || !isPdf;
-    });
-    syncChipActive();
-    window.clearTimeout(previewTimer);
-    previewTimer = window.setTimeout(refreshActivePreview, 120);
-  };
-  sheet.addEventListener("change", (ev) => {
-    syncPanels();
-    // After picking a format/option on mobile, return to the live preview.
-    if (
-      studio &&
-      window.matchMedia("(max-width: 1023px)").matches &&
-      ev.target instanceof HTMLInputElement &&
-      (ev.target.name === "export-format" || ev.target.name === "export-currency")
-    ) {
-      setControlsOpen(false);
-    }
-  });
-  sheet.addEventListener("click", (ev) => {
-    const toggleBtn = ev.target.closest("[data-export-controls-toggle]");
-    if (toggleBtn) {
-      const openingControls = !studio?.classList.contains("is-controls-open");
-      setControlsOpen(openingControls);
-      // iframe srcdoc often stays blank if it was painted while display:none —
-      // refresh when returning to the live preview pane.
-      if (!openingControls) {
-        window.clearTimeout(previewTimer);
-        previewTimer = window.setTimeout(refreshActivePreview, 40);
-      }
-      return;
-    }
-    const presetBtn = ev.target.closest("[data-pdf-preset]");
-    if (presetBtn) {
-      applyPreset(presetBtn.dataset.pdfPreset);
-      syncPanels();
-      return;
-    }
-    if (ev.target.matches("[data-preview-refresh]")) {
-      refreshActivePreview();
-    }
-  });
-  // Phones: open Controls first so format/options aren't hidden behind the preview.
-  setControlsOpen(window.matchMedia("(max-width: 1023px)").matches);
-  syncPanels();
-
-  sheet.addEventListener("click", async (ev) => {
-    if (ev.target.matches("[data-share-close]") || ev.target === sheet) {
-      window.clearTimeout(previewTimer);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      sheet.remove();
-      return;
-    }
-    if (ev.target.matches("[data-export-share]")) {
-      await shareExport(
-        sheet.querySelector('input[name="export-format"]:checked')?.value,
-        sheet.querySelector('input[name="export-currency"]:checked')?.value || "USD"
-      );
-      return;
-    }
-    if (ev.target.matches("[data-export-secure]")) {
-      await shareSecurely(
-        sheet.querySelector('input[name="export-format"]:checked')?.value || "pdf",
-        sheet.querySelector('input[name="export-currency"]:checked')?.value || "USD",
-        readExportPdfOpts(sheet, latest)
-      );
-      return;
-    }
-    if (!ev.target.matches("[data-export-go]")) return;
-    const kind = sheet.querySelector('input[name="export-format"]:checked')?.value || "pdf";
-    const currency = sheet.querySelector('input[name="export-currency"]:checked')?.value || "USD";
-    const pdfOpts = readExportPdfOpts(sheet, latest);
-    window.clearTimeout(previewTimer);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    sheet.remove();
-    if (kind === "pdf") exportPdf(pdfOpts);
-    if (kind === "csv") exportCsv();
-    if (kind === "excel") exportExcel();
-    if (kind === "card-summary") await exportPhotoCard("summary", currency);
-    if (kind === "card-full") await exportPhotoCard("full", currency);
-  });
+/** The ledger with every year's totals worked out from its transactions, as a report needs it. */
+function upToDate() {
+  Object.values(state.years).forEach(syncIndiaTotals);
+  return state;
 }
 
 function openAuthModal(reason = "login") {
@@ -1568,246 +1026,17 @@ function lineWords(kind) {
     expense: () => words("expense", `Saved to ${place} for this year.`, "Change the description, category or amount."),
     income: () => words("income", `Salary, refunds and anything else that came in from ${place} this year.`, "Change this income.", { defaultCategory: "income" }),
     invest: () => words("investment", `Money you invested in ${place}, in ${sign}.`, "Change this investment.", { eyebrow: "Investments" }),
-    // Fixed costs in the USA are kept by the year, and everywhere else by the month.
-    fixed: () => words(`${name} fixed cost`, country === "US" ? `Yearly membership or dues in ${sign}.` : `Monthly recurring fee in ${sign} (Wi‑Fi, rent, subscriptions).`, `Change this ${country === "US" ? "yearly" : "monthly"} cost.`,
-      { submitAdd: "Add fixed cost", defaultCategory: "fixed", amountHint: `${country === "US" ? "Yearly" : "Monthly"} amount in ${sign}`, eyebrow: "Fixed costs" }),
   }[type]();
 }
 /** How a change to a list is written down: "USA expense", or for the first home only "expense". */
-function lineName(kind, year) {
+function lineName(kind) {
   const { country, type } = kindParts(kind);
-  const what = { expense: "expense", income: "income", invest: "investment", fixed: "fixed cost" }[type];
+  const what = { expense: "expense", income: "income", invest: "investment" }[type];
   const plain = country === homesOf(state)[0] && (type === "expense" || type === "income");
-  return `${plain ? "" : `${homeName(country)} `}${what}${type === "fixed" ? ` (${year.id})` : ""}`;
+  return `${plain ? "" : `${homeName(country)} `}${what}`;
 }
 
 const txnListForKind = (kind, year = activeYear()) => listOfKind(year, kind);
-
-function bringCandidatesForActive() {
-  const year = activeYear();
-  const kind = activeTxnKind();
-  return priorYearsWithLines(state.years, year.id, kind, txnListForKind);
-}
-
-function closeBringFromPriorSheet() {
-  bringSheet = null;
-  document.getElementById("bring-from-prior-host")?.remove();
-}
-
-function openBringFromPriorSheet() {
-  if (viewer()) {
-    openAuthModal("login");
-    return toast("Sign in to make changes");
-  }
-  const candidates = bringCandidatesForActive();
-  const sourceYearId = defaultBringSourceYearId(candidates);
-  if (!sourceYearId) return toast("Nothing to bring from an earlier year");
-  const kind = activeTxnKind();
-  const sourceYear = state.years[sourceYearId];
-  const sourceList = txnListForKind(kind, sourceYear) || [];
-  const targetList = txnListForKind(kind) || [];
-  const { importable } = filterNewTxnLines(sourceList, targetList);
-  bringSheet = {
-    sourceYearId,
-    selectedIds: new Set(importable.map((r) => String(r.id))),
-    includeAmounts: false,
-  };
-  renderBringFromPriorSheet();
-}
-
-function renderBringFromPriorSheet() {
-  if (!bringSheet) return;
-  const year = activeYear();
-  const kind = activeTxnKind();
-  const candidates = bringCandidatesForActive();
-  if (!candidates.length) {
-    closeBringFromPriorSheet();
-    return toast("Nothing to bring from an earlier year");
-  }
-  let sourceYearId = bringSheet.sourceYearId;
-  if (!candidates.some((c) => c.id === sourceYearId)) {
-    sourceYearId = defaultBringSourceYearId(candidates);
-    bringSheet.sourceYearId = sourceYearId;
-  }
-  const sourceYear = state.years[sourceYearId];
-  const sourceList = txnListForKind(kind, sourceYear) || [];
-  const targetList = txnListForKind(kind) || [];
-  const { importable } = filterNewTxnLines(sourceList, targetList);
-  const importableIds = new Set(importable.map((r) => String(r.id)));
-  const money = moneyIn(currencyOf(txnCountry));
-  const countryLabel = homeName(txnCountry);
-  const typeLabel = txnTypeLabel();
-  const selectedCount = [...bringSheet.selectedIds].filter((id) =>
-    importableIds.has(id)
-  ).length;
-
-  let host = document.getElementById("bring-from-prior-host");
-  if (!host) {
-    host = document.createElement("div");
-    host.id = "bring-from-prior-host";
-    host.className = "txn-modal-host bring-from-prior-modal";
-    host.dataset.bringFromPrior = "1";
-    document.body.appendChild(host);
-  }
-
-  const rows = sourceList
-    .map((row) => {
-      const id = String(row.id);
-      const already = !importableIds.has(id);
-      const checked =
-        !already && bringSheet.selectedIds.has(id) ? "checked" : "";
-      const disabledAttr = already ? "disabled" : "";
-      const muted = already ? "is-muted" : "";
-      return `<label class="bring-line ${muted}">
-        <input type="checkbox" data-action="bring-line-toggle" data-line-id="${escapeAttr(id)}" ${checked} ${disabledAttr} />
-        <span class="bring-line-copy">
-          <strong>${escapeHtml(row.label || "Untitled")}</strong>
-          <span class="muted">${escapeHtml(row.category || "other")}${
-            already ? ` · already in ${escapeHtml(year.id)}` : ""
-          }</span>
-        </span>
-        <span class="bring-line-amt num">${money(Number(row.amount) || 0)}</span>
-      </label>`;
-    })
-    .join("");
-
-  host.innerHTML = `
-    <div class="auth-backdrop" data-action="bring-from-prior-dismiss"></div>
-    <div class="auth-card txn-add-card bring-from-prior-card" role="dialog" aria-modal="true" aria-labelledby="bring-from-prior-title">
-      <p class="eyebrow">${escapeHtml(countryLabel)} · ${escapeHtml(typeLabel)}</p>
-      <h3 id="bring-from-prior-title">Bring from an earlier year</h3>
-      <p class="muted">Choose the transactions to add to ${escapeHtml(year.label)}. Amounts stay 0 unless you include them.</p>
-      <label class="field">
-        <span>From year</span>
-        <select data-action="bring-source-year" aria-label="From year">
-          ${candidates
-            .map(
-              (c) =>
-                `<option value="${escapeAttr(c.id)}" ${
-                  c.id === sourceYearId ? "selected" : ""
-                }>${escapeHtml(c.label || c.id)}</option>`
-            )
-            .join("")}
-        </select>
-      </label>
-      <div class="bring-presets" role="group" aria-label="Selection presets">
-        <button type="button" class="ghost" data-action="bring-select-all">All</button>
-        <button type="button" class="ghost" data-action="bring-select-none">None</button>
-      </div>
-      <div class="bring-line-list" role="group" aria-label="Transactions from the earlier year">
-        ${rows || `<p class="muted">No transactions in ${escapeHtml(sourceYearId)}.</p>`}
-      </div>
-      <label class="bring-amounts-toggle">
-        <input type="checkbox" data-action="bring-include-amounts" ${
-          bringSheet.includeAmounts ? "checked" : ""
-        } />
-        <span>Copy the amounts too</span>
-      </label>
-      <div class="auth-actions">
-        <button type="button" class="ghost" data-action="bring-from-prior-dismiss">Cancel</button>
-        <button type="button" class="primary" data-action="bring-from-prior-confirm" ${
-          selectedCount ? "" : "disabled"
-        }>Bring ${plural(selectedCount, "transaction")}</button>
-      </div>
-    </div>
-  `;
-  applyDataCss(host);
-
-  // Bind on the host — modal sits outside #app.
-  if (!host.dataset.bound) {
-    host.dataset.bound = "1";
-    host.addEventListener("click", (e) => {
-      const el = e.target.closest("[data-action]");
-      if (!el || !host.contains(el)) return;
-      const action = el.dataset.action;
-      if (action === "bring-from-prior-dismiss") {
-        e.preventDefault();
-        closeBringFromPriorSheet();
-        return;
-      }
-      if (action === "bring-from-prior-confirm") {
-        e.preventDefault();
-        confirmBringFromPrior();
-        return;
-      }
-      if (action === "bring-select-all") {
-        e.preventDefault();
-        if (!bringSheet) return;
-        const k = activeTxnKind();
-        const src = state.years[bringSheet.sourceYearId];
-        const list = txnListForKind(k, src) || [];
-        const target = txnListForKind(k) || [];
-        const { importable } = filterNewTxnLines(list, target);
-        bringSheet.selectedIds = new Set(importable.map((r) => String(r.id)));
-        renderBringFromPriorSheet();
-        return;
-      }
-      if (action === "bring-select-none") {
-        e.preventDefault();
-        if (!bringSheet) return;
-        bringSheet.selectedIds = new Set();
-        renderBringFromPriorSheet();
-      }
-    });
-    host.addEventListener("change", (e) => {
-      const t = e.target;
-      if (!(t instanceof HTMLElement)) return;
-      const action = t.dataset.action;
-      if (!bringSheet) return;
-      if (action === "bring-source-year") {
-        bringSheet.sourceYearId = t.value;
-        const k = activeTxnKind();
-        const src = state.years[bringSheet.sourceYearId];
-        const list = txnListForKind(k, src) || [];
-        const target = txnListForKind(k) || [];
-        const { importable } = filterNewTxnLines(list, target);
-        bringSheet.selectedIds = new Set(importable.map((r) => String(r.id)));
-        renderBringFromPriorSheet();
-        return;
-      }
-      if (action === "bring-include-amounts") {
-        bringSheet.includeAmounts = Boolean(t.checked);
-        return;
-      }
-      if (action === "bring-line-toggle") {
-        const id = String(t.dataset.lineId || "");
-        if (!id) return;
-        if (t.checked) bringSheet.selectedIds.add(id);
-        else bringSheet.selectedIds.delete(id);
-        renderBringFromPriorSheet();
-      }
-    });
-  }
-}
-
-function confirmBringFromPrior() {
-  if (!bringSheet || viewer()) return;
-  const kind = activeTxnKind();
-  const sourceYear = state.years[bringSheet.sourceYearId];
-  if (!sourceYear) return;
-  const sourceList = txnListForKind(kind, sourceYear) || [];
-  const targetList = txnListForKind(kind);
-  if (!targetList) return;
-  const checked = sourceList.filter((r) =>
-    bringSheet.selectedIds.has(String(r.id))
-  );
-  const { importable, skipped } = filterNewTxnLines(checked, targetList);
-  const clones = copyTxnLines(importable, {
-    includeAmounts: bringSheet.includeAmounts,
-  });
-  targetList.push(...clones);
-  const countryLabel = homeName(txnCountry);
-  const typeLabel = txnTypeLabel().toLowerCase();
-  const srcId = bringSheet.sourceYearId;
-  persist(
-    `Brought ${clones.length} ${countryLabel} ${typeLabel} from ${srcId}`
-  );
-  let msg = `${plural(clones.length, "transaction")} added from ${srcId}`;
-  if (skipped) msg += ` · ${plural(skipped, "copy", "copies")} skipped`;
-  toast(msg);
-  closeBringFromPriorSheet();
-  render();
-}
 
 function findTxnItem(kind, id) {
   const list = txnListForKind(kind);
@@ -1853,7 +1082,7 @@ function openAddCategoryModal() {
   const defaultType =
     tab === "zakat"
       ? "zakat"
-      : txnType === "income" || txnType === "invest" || txnType === "fixed"
+      : txnType === "income" || txnType === "invest"
         ? txnType
         : "expense";
   const host = document.createElement("div");
@@ -1872,7 +1101,6 @@ function openAddCategoryModal() {
             <option value="expense" ${defaultType === "expense" ? "selected" : ""}>Expenses</option>
             <option value="income" ${defaultType === "income" ? "selected" : ""}>Income</option>
             <option value="invest" ${defaultType === "invest" ? "selected" : ""}>Investments</option>
-            <option value="fixed" ${defaultType === "fixed" ? "selected" : ""}>Fixed expenses</option>
             <option value="zakat" ${defaultType === "zakat" ? "selected" : ""}>Zakat assets</option>
           </select>
         </label>
@@ -2613,6 +1841,59 @@ function confirmZakatDelete(row, stored) {
   render();
 }
 
+/** Freezes or unfreezes this year's Zakat and saves at once, so nobody's change comes in between. The server holds to the owner too. */
+async function freezeThisZakat(freeze) {
+  const year = activeYear();
+  if (!setsRates()) return toast(freeze ? "Only the household owner can freeze Zakat" : ZAKAT_FROZEN(year.id));
+  const done = async (words) => {
+    render();
+    if (householdMember && !(await flushCloudSave())) return toast("Not saved yet. Keep this page open: it is sent again by itself.", 6000);
+    toast(words);
+    // The server writes who froze it.
+    if (householdMember) await readAgain();
+  };
+  if (!freeze) {
+    if (!(await askUnfreeze(year.id))) return;
+    const now = state.years[year.id];
+    if (!now) return;
+    now.zakatFrozen = null;
+    persist(`Unfroze Zakat for ${year.id}`);
+    return done(`Zakat for ${year.id} can change again`);
+  }
+  const ask = freezeAsk(state, year.id, zakatCurrency, currentCalendarYearId());
+  if (!ask) return toast(`There is no Zakat to freeze in ${year.id} yet.`);
+  openFreeze({
+    year: year.id, ask,
+    freeze: async (settled) => {
+      // Something came in while the window was open: they said yes to other figures.
+      const now = freezeAsk(state, year.id, zakatCurrency, currentCalendarYearId());
+      if (JSON.stringify(now) !== JSON.stringify(ask)) throw new Error("The figures changed just now. Close this and look again.");
+      const problem = freezeZakat(state, year.id, { settled, today: today() });
+      if (problem) throw new Error(problem);
+      persist(`Froze Zakat for ${year.id}${settled ? ", counted as fully given" : ""}`);
+      // Once the window has closed, so the page is drawn again with the name on it.
+      setTimeout(() => void done(`Zakat for ${year.id} is frozen`));
+    },
+  });
+}
+
+function copyLastZakat() {
+  const year = activeYear();
+  const offer = copyOffer(state, year.id);
+  if (!offer) return;
+  openCopy({
+    offer,
+    price: async (metal) => (await fetchMetalRatePerGram({ metal, currency: "USD" })).ratePerGram24k,
+    copy: (picked) => {
+      const made = copyFromLastYear(state, year.id, picked);
+      if (!made.ok) throw new Error(made.message);
+      persist(`Zakat ${year.id}: copied ${made.count} from ${offer.from}`);
+      toast(made.message);
+      render();
+    },
+  });
+}
+
 /** Looks up the metal the nisab is measured in. Nothing about the household is sent. */
 const nisabAsked = new Set();
 async function priceNisab(year) {
@@ -2634,23 +1915,17 @@ async function priceNisab(year) {
 }
 
 function renderZakat(year) {
-  const { available, availableIds, selectedIds, selectedYears } =
-    selectedPriorYearsForZakat(year);
-  const previousYear =
-    selectedYears.length > 0
-      ? selectedYears[selectedYears.length - 1]
-      : latestPriorYear(year.id);
-  const customs = state.customCategories?.zakat || [];
-  const display = zakatCurrency;
-  const sheet = resolveZakatSheet({
-    year,
-    previousYear,
-    priorYears: selectedYears,
-    customCategories: customs,
-    displayCurrency: display,
-    homes: homesOf(state),
-  });
-  const disabled = viewer() ? "disabled" : "";
+  const frozen = year.zakatFrozen;
+  const { available: here, selectedIds: now } = selectedPriorYearsForZakat(year);
+  // A frozen year names the years it was frozen with, also one that was deleted since.
+  const available = frozen ? frozen.years.map((id) => state.years[id] || { id, label: id }) : here;
+  const availableIds = available.map((y) => String(y.id));
+  const selectedIds = frozen ? frozen.years : now;
+  const sheet = zakatSheetOf(state, year.id, zakatCurrency);
+  const display = sheet.displayCurrency;
+  const said = frozenSaid(state, year.id, display);
+  const offer = viewer() ? null : copyOffer(state, year.id);
+  const disabled = viewer() || frozen ? "disabled" : "";
   const money = moneyIn(display);
   const unit = MONEY.get(display).symbol.trim();
   const selectedSet = new Set(selectedIds);
@@ -2663,7 +1938,7 @@ function renderZakat(year) {
       : isAllSelected && selectedIds.length > 1
         ? `all earlier years (${selectedIds.length})`
         : selectedIds.map((id) => escapeHtml(id)).join(", ");
-  const categoryBtn = canManageCategories()
+  const categoryBtn = canManageCategories() && !frozen
     ? `<button type="button" data-action="add-category">New category</button>`
     : "";
   const priorPicker =
@@ -2673,14 +1948,15 @@ function renderZakat(year) {
           <div class="zakat-prior-picker-head">
             <div>
               <h2>Earlier years that count</h2>
+              <p class="zakat-years-note">${escapeHtml(zakatYearsNote(state, year.id))}</p>
               <p class="muted zakat-prior-picker-hint">What was left over and invested in these years is added for you. Gold and silver are only what you enter.</p>
             </div>
-            <div class="zakat-prior-presets">
+            ${frozen ? "" : `<div class="zakat-prior-presets">
               <button type="button" class="ghost" data-action="zakat-prior-all" ${disabled}>All</button>
               <button type="button" class="ghost" data-action="zakat-prior-last2" ${disabled} ${availableIds.length < 1 ? "disabled" : ""}>Last 2</button>
               <button type="button" class="ghost" data-action="zakat-prior-last-to-last" ${disabled} ${availableIds.length < 2 ? "disabled" : ""} title="Every earlier year except the one just before (for 2026: 2024; for 2027: 2024 and 2025)">Last to last</button>
               <button type="button" class="ghost" data-action="zakat-prior-clear" ${disabled}>Clear</button>
-            </div>
+            </div>`}
           </div>
           <div class="zakat-prior-checks">
             ${available
@@ -2699,7 +1975,7 @@ function renderZakat(year) {
   const shown = sheet.rows.filter((r) => r.manual || r.amountUsd || zakatAlwaysListed(r.category));
   const rules = sheet.rules || normalizeZakatRules({});
   // A new year keeps the choice of nisab but not last year's price: look it up once, after this page is drawn.
-  if (rules.nisab && !rules.pricePerGram && !viewer() && canFetchLiveFx(year.id)) {
+  if (rules.nisab && !rules.pricePerGram && !disabled && canFetchLiveFx(year.id)) {
     queueMicrotask(() => nisabAsked.has(`${year.id} ${rules.nisab}`) || priceNisab(year));
   }
   const rate = `${Number((sheet.rate * 100).toFixed(3))}%`;
@@ -2723,6 +1999,10 @@ function renderZakat(year) {
         <label class="field"><span>Long-term shares and funds</span>
           ${pick("longTerm", rules.longTerm, [...new Set([100, 50, 30, 25, rules.longTerm])].sort((a, b) => b - a).map((n) => [n, n === 100 ? "Count all of the value" : `Count ${n}% of the value`]))}
           <small class="muted">For shares you keep for years. About a quarter is a common estimate.</small></label>
+        <label class="field"><span>Investments count as</span>
+          ${pick("investBy", rules.investBy || "invested", [["invested", "What you invested"], ["worth", "Today’s worth"]])}
+          <small class="muted">Many scholars use today’s market value, and some count all savings held on the day. Ask a scholar you trust.</small>
+          ${zakatInvestNotes(state, sheet).map((note) => `<small class="muted">${escapeHtml(note)}</small>`).join("")}</label>
         <label class="field"><span>Weights for the nisab</span>
           ${pick("standard", rules.standard, Object.keys(NISAB_STANDARDS).map((id) => [id, id === "hanafi" ? "Hanafi" : "Rounded"]))}
           <small class="muted">${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].gold} g of gold, ${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].silver} g of silver. The Hanafi school weighs the old coins a little heavier.</small></label>
@@ -2740,7 +2020,7 @@ function renderZakat(year) {
     </section>`;
   const rowsHtml = shown
     .map((r) => {
-      const actions = disabled
+      const actions = frozen ? "" : disabled
         ? `<span class="txn-table-locked muted">View only</span>`
         : `<div class="txn-table-actions">
             <button type="button" class="txn-table-btn" data-action="zakat-edit" data-category="${escapeAttr(r.category)}" data-id="${escapeAttr(r.id || "")}">Edit</button>
@@ -2755,15 +2035,16 @@ function renderZakat(year) {
           </div>
         </td>
         <td class="zakat-notes">
-          <span>${escapeHtml(r.notes || "")}</span>
-          ${r.rate ? `<span class="zakat-counted">${Math.round(r.rate * 100)}% is due on this</span>` : r.counts !== 100 ? `<span class="zakat-counted">${r.counts}% counts, ${money(r.counted)}</span>` : ""}
+          <span>${escapeHtml(frozen && r.notes === "Edit to set value" ? "" : r.notes || "")}</span>
+          ${r.rate ? `<span class="zakat-counted">${Math.round(r.rate * 100)}% is due on this</span>` : r.counts !== 100 ? `<span class="zakat-counted">${escapeHtml(r.counts)}% counts, ${escapeHtml(money(r.counted))}</span>` : ""}
+          ${!frozen && r.category === "investments" && !r.manual && zakatTwiceNote(sheet) ? `<span class="zakat-small">${zakatTwiceNote(sheet)}</span>` : ""}
           ${
             r.manual && zakatFillsItself(r.category) && !isMetalZakatCategory(r.category)
               ? `<button type="button" class="linkish" data-action="zakat-reset-row" data-category="${escapeAttr(r.category)}" data-id="${escapeAttr(r.id || "")}" ${disabled}>Use auto</button>`
               : ""
           }
         </td>
-        <td class="num txn-table-num is-primary">${r.owed ? "−" : ""}${money(r.amount)}</td>
+        <td class="num txn-table-num is-primary">${r.owed ? "−" : ""}${escapeHtml(money(r.amount))}</td>
         <td class="txn-table-ops">${actions}</td>
       </tr>`;
     })
@@ -2772,14 +2053,16 @@ function renderZakat(year) {
   return `
     <div class="b-page">
       ${pageTop({
-        ...topOptions({ action: "zakat-currency", now: display, all: currenciesOf(state) }),
+        ...topOptions({ action: "zakat-currency", now: display, all: zakatCurrencies(state, year.id) }),
         look: "zakat",
+        color: topColor("zakat"),
         title: "Zakat",
         body: `${moonHtml(sheet.paidUsd > 0 ? bigFigure(`Left to give for ${escapeHtml(year.label)}`, money(sheet.left)) : bigFigure(`To give for ${escapeHtml(year.label)}`, money(sheet.due)), sheet.dueUsd > 0 || sheet.due > 0)}
-          ${sheet.paidUsd > 0 ? `<p class="d-hero-note zakat-paid">${money(sheet.due)} due, ${money(sheet.paid)} given so far${sheet.leftUsd === 0 ? ". All given." : "."}</p>` : ""}
+          ${sheet.paidUsd > 0 ? `<p class="d-hero-note zakat-paid">${money(sheet.due)} due, ${money(sheet.paid)} given so far${said?.settledLine ? `. ${escapeHtml(said.settledLine)}.` : sheet.leftUsd === 0 ? ". All given." : "."}</p>` : ""}
           <p class="d-hero-note">${sheet.belowNisab ? `Your wealth is below the nisab of ${money(sheet.nisab)}, so none is due on it.${sheet.landDueUsd ? ` ${money(sheet.due)} is due on land and finds.` : ""}` : `${rate} of ${money(sheet.total)}${sheet.landDueUsd ? ", and land and finds" : ""}, for a ${rules.solar ? "solar" : "lunar"} year.`}</p>
-          <div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${categoryBtn}</div>`,
+          ${frozen ? "" : `<div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${offer ? `<button type="button" data-action="zakat-copy">${icon("doc.text.fill")}Copy from last year</button>` : ""}${categoryBtn}</div>`}`,
       })}
+      ${freezePanel({ year: year.label, said, canFreeze: canFreezeZakat(state, year.id), owner: setsRates() })}
       <div class="b-split">
       <div class="b-side">
       ${rulesHtml}
@@ -2857,7 +2140,7 @@ function openTxnAddModal(kind, opts = {}) {
         ? meta.defaultCategory
         : catOptions[0]?.id;
   // A home that chooses its investments: each line has its month, and can repeat every month.
-  const monthly = kindParts(kind).type === "invest" && investChosen(state, meta.country);
+  const monthly = kindParts(kind).type === "invest" && canPickInvest(state, meta.country, String(year.id));
   const [thisYear, thisMonth] = todayDay().split("-").map(Number);
   const yearNo = Number(year.id);
   const lastMonth = investMonths(year.id, todayDay(), 1, true).at(-1);
@@ -3028,7 +2311,7 @@ function openTxnAddModal(kind, opts = {}) {
     txnListForKind(kind, yearNow).push(...made);
     const panelId = panelKindToId(kind);
     if (panelId) setPanelOpen(panelId, true);
-    persist(`Added ${lineName(kind, yearNow)}: ${item.label}`);
+    persist(`Added ${lineName(kind)}: ${item.label}`);
 
     closeTxnAddModal();
     render();
@@ -3106,7 +2389,7 @@ function confirmTxnDelete(kind, id) {
   }
   const { country, type } = kindParts(kind);
   setListFor(year, country, type, txnListForKind(kind, year).filter((x) => x.id !== id));
-  persist(`Deleted ${lineName(kind, year)}: ${item.label}`);
+  persist(`Deleted ${lineName(kind)}: ${item.label}`);
   closeTxnDeleteModal();
   render();
   toast("Deleted");
@@ -3322,7 +2605,11 @@ function renderAuthGate() {
   destroyCharts();
   // Signed out of a household, by choice or because the session ran out: no copy of the family's
   // figures stays in this browser for the next person who opens it.
-  if (cloudAvailable) clearSavedState();
+  if (cloudAvailable) {
+    clearSavedState();
+    forgetColors();
+  }
+  showColors(null);
   const installed = isInstalledPwa();
   // Installed home-screen app: never dump users on the long marketing “book” page.
   let screen = authScreen || "home";
@@ -3525,9 +2812,11 @@ function syncAssistantWidgetMount() {
       }
       if (res.download) {
         const { content, filename, mimeType, format, yearId } = res.download;
-        if (format === "pdf") await exportPdf({ yearId });
-        else if (format === "excel") exportExcel(yearId);
-        else downloadBlob(content, filename, mimeType);
+        if (format === "pdf" || format === "excel") await exportYear(format, yearId);
+        else {
+          const said = await (await import("./saveFile.js")).giveFile(content, filename, mimeType);
+          if (said) toast(said);
+        }
         return;
       }
       if (!res.updatedAt) {
@@ -4332,12 +3621,12 @@ function setFxFrozen(frozen) {
   if (!year) return;
   const next = Boolean(frozen);
   if (Boolean(year.fxFrozen) === next) {
-    toast(next ? "The exchange rate is already fixed" : "The exchange rate is already free to change");
+    toast(next ? `${year.id} rates are already frozen` : `${year.id} rates can already change`);
     return;
   }
   year.fxFrozen = next;
   persist(next ? `Fixed the exchange rate for ${year.id}` : `Let the exchange rate for ${year.id} change again`);
-  toast(next ? `Exchange rate fixed for ${year.id}. It won’t change until you unfix it.` : `Exchange rate for ${year.id} can change again`);
+  toast(next ? `${year.id} rates are frozen` : canFetchLiveFx(year.id) ? `${year.id} rates follow today's again` : `${year.id} rates can change again`);
   render();
   // Free again, it goes straight back to today's rate.
   if (!next && canFetchLiveFx(year.id)) void fetchLiveFx();
@@ -4355,7 +3644,7 @@ async function fetchLiveFx() {
     return toast(`Add year ${yid} first`);
   }
   if (year.fxFrozen) {
-    return toast("The exchange rate is fixed. Unfix it to look up today’s rate.");
+    return toast("The rates are frozen. Unfreeze them to get today's.");
   }
   if (!canFetchLiveFx(yid)) {
     return toast("Today’s rate can only be looked up for this year and later years");
@@ -4416,7 +3705,7 @@ function exportBackup() {
 /** Puts a restored or imported ledger in place, for everyone in the household. */
 async function replaceLedger(ledger) {
   const { role, ownerPassHash } = state;
-  state = normalizeState(ledger);
+  state = letFrozenGo(normalizeState(ledger), state);
   Object.assign(state, { role, ownerPassHash });
   persist("Restored backup");
   if (householdMember && !(await flushCloudSave())) throw new Error("The backup is on this device but could not be saved to the household yet. Try again.");
@@ -4476,9 +3765,9 @@ function goFromGuide(place) {
     return;
   }
   const [to, page, part] = place.split("/");
-  // "daily/overview/list" is the List inside Daily; "transactions/fixed" is the Fixed tab of Family's transactions.
+  // "daily/overview/list" is the List inside Daily; "transactions/invest" is the Invest tab of Family's transactions. An old "transactions/fixed" opens Expenses.
   if (to === "daily") [dailyPlace, dailyFresh, dailyPart] = [page || "overview", true, part || ""];
-  if (to === "transactions" && page) txnType = ["income", "invest", "fixed"].includes(page) ? page : "expense";
+  if (to === "transactions" && page) txnType = ["income", "invest"].includes(page) ? page : "expense";
   if (to === "settings") settingsAt = { page, part };
   if (to === "owner") ownerAt = { page, part };
   tab = to;
@@ -4578,8 +3867,9 @@ function renderDashboard(year) {
   const most = homes.reduce((a, b) => (b !== "US" && homeMetrics(m, b).expenseUsd > homeMetrics(m, a).expenseUsd ? b : a), homes.includes("IN") ? "IN" : homes[0]);
   const listed = dashHome === "both" ? most : dashHome;
   return dashboardHtml({
-    rates: yearRates(year),
+    rates: ratesLine(state, year.id),
     top: topOptions({ action: "dash-currency", now: dashCurrency, all: currenciesOf(state) }),
+    color: topColor("family"),
     figures: dashboardFigures(state, year.id, dashCurrency),
     home: dashHome,
     unit,
@@ -4713,7 +4003,7 @@ function txnTable(items, { kind, disabled, emptyHtml = "", pair = moneyPair(kind
     const changed = item.source ? pickedNote(item, investBook.book) : "";
     // The second line never repeats the first.
     const kindWord = cat.label !== title ? cat.label : "";
-    const there = item.home && moneyIn(currencyOf(item.home))(item.ownAmount) + (type === "fixed" && item.home !== "US" ? " a month" : "");
+    const there = item.home && moneyIn(currencyOf(item.home))(item.ownAmount);
     const detail = item.home ? `${flagOf(item.home)} ${fromWhere(item, currencyOf(item.home) === pair.own && item.ownAmount === item.amount ? "" : there)}` : daily ? kindWord || "From Daily" : item.source ? [kindWord, changed || "Picked from Daily"].filter(Boolean).join(" · ") : kindWord;
     const beside = pair.other && !item.home ? `<small>${pair.beside(Number(item.amount) || 0)}</small>` : "";
     const body = `${badge(lineSymbol(item, cat.id), cat.color || "#6B7FA8")}<span class="d-row-words"><span>${escapeHtml(title)}</span>${detail ? `<small>${escapeHtml(detail)}</small>` : ""}</span><span class="d-row-end">${money(item.amount)}${beside}</span>`;
@@ -4771,6 +4061,10 @@ function investAction(action, el) {
   if (action === "invest-close") return closeInvestDialog(), true;
   if (action === "invest-pick") return openInvestPick(), true;
   if (action === "invest-pick-add") return addPickedInvestments(), true;
+  if (action === "invest-count") return openInvestCount(el.dataset.value), true;
+  if (action === "invest-count-again") return void loadInvestCount(true), true;
+  if (action === "invest-count-yes") return void saveInvestCount(), true;
+  if (action === "invest-count-no") return openInvestCount(investCount.asked?.kind), true;
   return false;
 }
 function closeInvestDialog() {
@@ -4821,7 +4115,7 @@ async function openInvestPick() {
   const kind = kindFor(txnCountry, "invest");
   const pair = moneyPair(txnCountry, year);
   // Someone with no Daily yet has nothing to pick, and is told so.
-  investOffer = !investBook.book ? [] : investCandidates(investBook.book, txnCountry, String(year.id), todayDay(), txnListForKind(kind, year) || []);
+  investOffer = !investBook.book ? [] : investCandidates(investBook.book, txnCountry, String(year.id), todayDay(), txnListForKind(kind, year) || [], pickedWallets(state, investBook.book, txnCountry, String(year.id)));
   const fresh = investOffer.filter((x) => !x.added).length;
   const rows = investOffer.map((c) => `<label class="d-row invest-pick-row ${c.added ? "is-added" : ""}">
       <input type="checkbox" data-invest-pick="${escapeAttr(c.id)}" ${c.added ? "checked disabled" : ""} />
@@ -4846,6 +4140,97 @@ function addPickedInvestments() {
   closeInvestDialog();
   render();
   toast(`${plural(added, "investment")} added`);
+  // A worth someone shows stands beside what they invested, so Family reads Daily again.
+  if (householdMember) void refillFromDaily().then(() => loadInvestCount(true));
+}
+
+/* ---------- How your own investments count ---------- */
+
+const countKey = () => `${txnCountry}:${activeYear().id}`;
+async function loadInvestCount(force = false) {
+  const key = countKey();
+  if (!force && investCount.key === key) return;
+  if (investCount.key !== key) investCount = { key, got: null, updatedAt: null, failed: false, asked: null };
+  const mine = investCount;
+  try {
+    const answer = await cloudInvest({ country: txnCountry, year: Number(activeYear().id) });
+    Object.assign(mine, { got: answer.invest, updatedAt: answer.updatedAt, failed: false });
+  } catch (error) {
+    // No Daily yet is not a fault: there is simply nothing in it.
+    if (error?.status === 400) mine.got = { groups: [], more: [] };
+    else mine.failed = !mine.got;
+  }
+  if (mine === investCount && !inTheMiddle()) render();
+}
+function countProblem(error) {
+  const at = document.querySelector("[data-invest-modal] .form-error");
+  const text = error?.message || "That could not be saved. Try again.";
+  if (at) Object.assign(at, { textContent: text, hidden: false });
+  else toast(text);
+}
+function openInvestCount(kind) {
+  const group = investCount.got?.groups.find((g) => g.kind === kind);
+  if (!group) return closeInvestDialog();
+  const year = activeYear().label;
+  const host = investDialog(group.name, groupForm(group, escapeHtml(year)));
+  const send = (change) => chooseInvest(kind, change);
+  host.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.name === "count" || el.name === "show") void send({ groups: [{ kind, [el.name]: el.value }] });
+    else if (el.dataset.countWallet) void send({ wallets: [{ id: el.dataset.countWallet, count: el.value || null }] });
+  });
+  host.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const text = form.querySelector("input").value.trim();
+    const amount = text ? typedValue(text, investCount.got.currency) : null;
+    if (text && !(amount >= 0)) return countProblem({ message: "Type an amount, or leave it empty." });
+    void send({ cash: [{ id: form.dataset.countCash, year: Number(form.dataset.year), amount }] });
+  });
+  host.querySelector(":checked, .primary")?.focus();
+}
+/** Asks the server what a choice does. Only one that changes a figure in Family needs a yes. */
+async function chooseInvest(kind, change) {
+  const mine = investCount;
+  const ask = { country: txnCountry, year: Number(activeYear().id), change };
+  try {
+    // What waits to be saved here goes first, so before and after are about all of it.
+    if (!(await flushCloudSave())) return countProblem();
+    const seen = await cloudInvest(ask);
+    mine.asked = { kind, ask, after: seen.change.after, at: seen.updatedAt };
+    if (!seen.change.asks) return void (await saveInvestCount());
+    showInvestChange(seen.change, ask.year);
+  } catch (error) {
+    countProblem(error);
+  }
+}
+function showInvestChange(change, year) {
+  investDialog(`Change investments in ${year}?`, changeForm(change)).querySelector(".primary")?.focus();
+}
+async function saveInvestCount() {
+  const { asked } = investCount;
+  if (!asked) return;
+  const button = document.querySelector('[data-action="invest-count-yes"]');
+  const open = document.querySelector("[data-invest-modal]");
+  if (button) button.disabled = true;
+  try {
+    const done = await cloudInvest({ ...asked.ask, save: true, after: asked.after }, asked.at);
+    Object.assign(investCount, { got: done.invest, updatedAt: done.updatedAt, asked: null });
+    investBook = { book: null, at: 0, busy: false, failed: false };
+    await takeFilled();
+    render();
+    // Whoever closed it meanwhile is done with it.
+    if (!open || open.isConnected) openInvestCount(asked.kind);
+    toast(done.familyNote || "Saved");
+  } catch (error) {
+    const now = error?.body ?? error?.data;
+    if (error?.status === 409 && now?.change) {
+      Object.assign(asked, { after: now.change.after, at: now.updatedAt });
+      showInvestChange(now.change, asked.ask.year);
+    }
+    if (button) button.disabled = false;
+    countProblem(error);
+  }
 }
 
 function renderTransactions(year) {
@@ -4864,44 +4249,24 @@ function renderTransactions(year) {
   const totalPrimary = say(total);
   const listFiltered = items.length !== rawList.length;
   const totalAlt = pair.other ? `≈ ${pair.beside(total)} ${pair.at}` : "";
-  const addLabel =
-    txnType === "income"
-      ? "+ Income"
-      : txnType === "invest"
-        ? "+ Investment"
-        : txnType === "fixed"
-          ? "+ Fixed cost"
-          : "+ Expense";
   const categoryBtn = canManageCategories()
     ? `<button type="button" data-action="add-category">New category</button>`
     : "";
-  const bringCandidates = bringCandidatesForActive();
-  const bringDefaultId = defaultBringSourceYearId(bringCandidates);
-  const bringBtn =
-    !disabled && bringDefaultId && !every && txnType === "fixed"
-      ? `<button type="button" data-action="bring-from-prior">Bring from ${escapeHtml(bringDefaultId)}</button>`
-      : "";
 
-
-  let footerLabel = `${escapeHtml(countryLabel)} ${typeLabel.toLowerCase()} in ${escapeHtml(year.label)}`;
-  let footerValue = (!total ? "" : txnType === "income" ? "+" : txnType === "expense" ? "−" : "") + totalPrimary;
-  let footerMeta = totalAlt;
-  const extraBefore = "";
-
-  if (every) {
-    footerLabel = `${txnType === "fixed" ? "Fixed costs a year" : typeLabel} in all countries, ${escapeHtml(year.label)}`;
-  } else if (txnType === "fixed" && txnCountry === "US") {
-    footerLabel = `Fixed costs a year in ${inHome(txnCountry)}`;
-    footerValue = usd(total);
-    footerMeta = `${usd(total / 12)} a month`;
-  } else if (txnType === "fixed") {
-    footerLabel = `Fixed costs a month in ${inHome(txnCountry)}`;
-    footerMeta = `${say(total * 12)} a year${pair.other ? `, ≈ ${pair.beside(total * 12)}` : ""}`;
-  }
+  const footerLabel = every
+    ? `${typeLabel} in all countries, ${escapeHtml(year.label)}`
+    : `${escapeHtml(countryLabel)} ${typeLabel.toLowerCase()} in ${escapeHtml(year.label)}`;
+  const footerValue = (!total ? "" : txnType === "income" ? "+" : txnType === "expense" ? "−" : "") + totalPrimary;
   // Investments a home chooses itself: typed, or picked from Daily's transfers.
-  const chosenHere = txnType === "invest" && !every && investChosen(state, txnCountry);
+  const chosenHere = txnType === "invest" && !every && canPickInvest(state, txnCountry, String(year.id));
   if (chosenHere && householdMember && !investBook.busy && investBook.at === 0) void loadInvestBook();
-  const investSource = txnType === "invest" && !every && !disabled
+  // In a household each person says how their own Daily counts. Without one there is no Daily: the switch stays.
+  const counts = txnType === "invest" && !every && Boolean(householdMember) && feedsFamily(householdMember.role);
+  if (counts && investCount.key !== countKey()) void loadInvestCount();
+  const shared = txnType === "invest" && !every && Number(year.id) === new Date().getFullYear() ? worthPanel(sharedWorth(state, txnCountry, year.id)) : "";
+  const investSource = counts || householdMember
+    ? `${shared}${counts ? investPanel(investCount.key === countKey() ? investCount.got : null, { failed: investCount.failed, skip: [...(NOT_IN[txnCountry] || []), ...NOT_INVESTING] }) : ""}`
+    : txnType === "invest" && !every && !disabled
     ? `<div class="y-view">${pills("invest-source", { daily: "From Daily", chosen: "Chosen by you" }, chosenHere ? "chosen" : "daily", "Where these investments come from")}</div>`
     : "";
 
@@ -4910,19 +4275,17 @@ function renderTransactions(year) {
       ${pageTop({
         ...topOptions(every ? { action: "dash-currency", now: dashCurrency, all: currenciesOf(state) } : undefined),
         look: "transactions",
+        color: topColor("family"),
         title: "Transactions",
         body: `${homeSwitch("txn-country", homesOf(state), txnCountry, togetherName())}
-          ${pills("txn-type", { expense: "Expenses", income: "Income", invest: "Invest", fixed: "Fixed" }, txnType, "What to list")}${YEAR_HERE}
-          ${bigFigure(footerLabel, footerValue, footerMeta)}
+          ${pills("txn-type", { expense: "Expenses", income: "Income", invest: "Invest" }, txnType, "What to list")}${YEAR_HERE}
+          ${bigFigure(footerLabel, footerValue, totalAlt)}
           ${yearDashboard(rawList, linesOf, year, say)}
-          ${txnType === "fixed"
-            ? `<div class="d-pills">${(every ? homesOf(state) : [txnCountry]).map((home) => `<button type="button" class="is-main" data-action="add-txn" data-home="${escapeAttr(home)}" ${disabled}>${icon("plus")}Add ${addLabel.replace("+ ", "").toLowerCase()}${every ? ` ${escapeHtml(inHome(home) === homeName(home) ? `in ${homeName(home)}` : `in ${inHome(home)}`)}` : ""}</button>`).join("")}${bringBtn}${categoryBtn}</div>`
-            : chosenHere
-              ? `<p class="txn-from-daily">You choose these: add what you invested, or pick the transfers from Daily that were investments.</p>
+          ${chosenHere
+              ? `<p class="txn-from-daily">${investChosen(state, txnCountry) ? "You choose these" : "Some of these are picked by hand"}: add what you invested, or pick the transfers from Daily that were investments.</p>
                 <div class="d-pills txn-invest-actions"><button type="button" class="is-main" data-action="add-txn" ${disabled}>${icon("plus")}Add investment</button><button type="button" data-action="invest-pick" ${disabled}>${icon("import")}Pick from Daily</button></div>`
-              : `<p class="txn-from-daily">These come from Daily by themselves, month by month. To add or change one, use Daily.</p>`}`,
+              : `<p class="txn-from-daily">These come from Daily by themselves, month by month. To add or change one, use Daily.</p>`}${categoryBtn ? `<div class="d-pills">${categoryBtn}</div>` : ""}`,
       })}
-      ${extraBefore ? `<section class="d-panel txn-panel">${extraBefore}</section>` : ""}
         ${investSource}
         ${items.length ? `<div class="y-view">${pills("txn-view", { month: "By month", category: "By category" }, txnView, "How to list")}</div>` : ""}
         ${txnTable(items, {
@@ -4931,9 +4294,7 @@ function renderTransactions(year) {
           disabled: Boolean(disabled),
           emptyHtml: listFiltered
             ? `<div class="d-nothing">${icon("search")}<strong>Nothing matches</strong><p>Try other words, or choose All categories.</p></div>`
-            : txnType === "fixed"
-              ? `<div class="d-nothing">${icon("list")}<strong>No ${escapeHtml(typeLabel.toLowerCase())} yet</strong><p>Add the first one for ${escapeHtml(countryLabel)}${bringBtn ? ", or bring last year’s list" : ""}.</p></div>`
-              : chosenHere
+            : chosenHere
                 ? `<div class="d-nothing">${icon("list")}<strong>No investments yet for ${escapeHtml(year.label)}</strong><p>Add what you invested in ${escapeHtml(countryLabel)}, or pick it from Daily.</p></div>`
               : `<div class="d-nothing">${icon("list")}<strong>Nothing in Daily for ${escapeHtml(year.label)}</strong><p>As soon as Daily has ${escapeHtml(typeLabel.toLowerCase())} in ${escapeHtml(every ? "any country" : inHome(txnCountry))}, it shows here.</p></div>`,
         })}
@@ -4941,31 +4302,17 @@ function renderTransactions(year) {
   `;
 }
 
-/** The year's exchange rates, set on the Year page. */
-function yearRates(year) {
-  const disabled = setsRates() ? "" : "disabled";
-  const yid = String(year.id || year.label);
-  const liveFxAllowed = canFetchLiveFx(yid);
-  const fxFrozen = Boolean(year.fxFrozen);
-  const note = disabled
-    ? liveFxAllowed && !fxFrozen
-      ? `Follows today’s rate until the household owner freezes it. Every total in ${escapeHtml(yid)} uses it.`
-      : `${escapeHtml(yid)} keeps this rate in Family, Daily and Zakat. Only the household owner can change it.`
-    : fxFrozen
-    ? `Frozen for ${escapeHtml(yid)}.${liveFxAllowed ? " Unfreeze it to follow today’s rate." : " Unfreeze it to change it."}`
-    : liveFxAllowed
-      ? `Follows today’s rate until you freeze it or type your own. Every total in ${escapeHtml(yid)} uses it.`
-      : pastRatesNote(escapeHtml(yid), ratesOf(state, year));
-  return yearRatesHtml({
-    year: yid,
-    rates: totalFigures(state, year.id).rates,
-    note,
-    locked: Boolean(disabled || fxFrozen),
-    buttons: disabled ? "" : `<button type="button" data-action="fetch-fx" ${disabled || fxBusy || !liveFxAllowed || fxFrozen ? "disabled" : ""}>${fxBusy ? "Looking it up…" : "Get today’s rate"}</button>
-      <button type="button" data-action="${fxFrozen ? "unfreeze-fx" : "freeze-fx"}" ${disabled}>${fxFrozen ? "Unfreeze" : "Freeze the rate"}</button>`,
-  });
+/** What was typed in the search of "Currencies and rates". */
+let ratesSearch = "";
+/** The page "Currencies and rates", at the year that is open. */
+const ratesHtml = () => ratesPageHtml({ page: ratesPage(state, activeYear().id, setsRates()), owner: setsRates(), busy: fxBusy, search: ratesSearch, searchOver: SEARCH_RATES_OVER });
+/** Hides the currencies that do not match, without drawing the page again under the keyboard. */
+function searchRates(field) {
+  ratesSearch = field.defaultValue = field.value;
+  const asked = ratesSearch.trim().toLowerCase(), rows = [...app.querySelectorAll(".r-list [data-find]")];
+  for (const row of rows) row.hidden = !row.dataset.find.includes(asked);
+  app.querySelector("[data-rates-none]").textContent = rows.every((row) => row.hidden) ? "No currency matches." : "";
 }
-
 
 async function loadActivity(force = false) {
   if (!householdMember || activityFeed.busy || (!force && Date.now() - activityFeed.at < 30_000)) return;
@@ -5286,24 +4633,20 @@ function devicesHtml() {
     <div class="row stack-mt-10"><button type="button" class="danger" data-action="logout-all" ${cloudBusy ? "disabled" : ""}>Sign out all devices</button></div></div>`;
 }
 
-function backupHtml() {
-  return `<div class="card section panel-card">
-      <h3>Export</h3>
-      <p class="muted">${householdMember ? "Everything saves to your household by itself. Export makes a copy to keep, print or open in a spreadsheet." : "Make a copy to keep, print or open in a spreadsheet."}</p>
-      <div class="row stack-mt-10">
-        <button type="button" class="primary" data-action="backup" ${viewer() ? "disabled" : ""}>Everything</button>
-        <button type="button" data-action="export-menu">A year</button>
-        ${householdMember ? '<button type="button" data-action="export-daily">Daily</button>' : ""}
-      </div>
-      <p class="muted stack-mt-10">Everything is a locked Excel file at first: it opens with the password you choose, and Barakah can bring it back.</p>
-    </div>
-    <div class="card section panel-card">
-      <h3>Import</h3>
-      <p class="muted">Bring back a file Barakah made, or transactions from a bank or another app. You see what is in it, and choose, before anything changes.</p>
-      <div class="row stack-mt-10">
-        <label class="pill pill-file${viewer() ? " is-disabled" : ""}"${viewer() ? ' aria-disabled="true"' : ""}>Choose a file<input hidden type="file" accept=".xlsx,.json,.csv,.tsv,.txt,application/json,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-action="restore" ${viewer() ? "disabled" : ""} /></label>
-      </div>
-    </div>`;
+const backupHtml = () => '<div data-reports><p class="muted">Loading…</p></div>';
+
+/** The id of the year on the screen. */
+const openYear = () => (activeYear(), String(state.activeYear));
+let reportsPage = null;
+function mountReportsPage(root) {
+  reportsPage ||= import("./reports/page.js");
+  reportsPage.then(({ mountReports }) => root.isConnected && mountReports(root, {
+    state: upToDate, years: yearList().reverse(), year: openYear(), currencies: currenciesOf(state), currency: dashCurrency,
+    theme: getTheme() === "dark" ? "dark" : "light", member: householdMember, canEdit: !viewer(),
+  })).catch(() => {
+    reportsPage = null;
+    root.innerHTML = '<p class="muted" role="alert">This page could not be opened. Check your connection and open it again.</p>';
+  });
 }
 
 /** Only for the version without accounts, where a PIN on this device is the lock. */
@@ -5362,7 +4705,7 @@ function ensureOwnerNews() {
 }
 
 function renderSettingsSpace(space) {
-  if (!householdMember) return `<div class="s-space is-open"><div class="s-page">${cloudAvailable ? "" : ownerPinHtml()}${backupHtml()}${renderInstallCardHtml(escapeHtml)}</div></div>`;
+  if (!householdMember) return `<div class="s-space is-open"><div class="s-page">${cloudAvailable ? "" : ownerPinHtml()}${activeYear() && ratesLine(state, activeYear().id) ? `<h3>Currencies and rates</h3>${ratesHtml()}` : ""}${backupHtml()}${renderInstallCardHtml(escapeHtml)}</div></div>`;
   const wanted = space === "owner" ? ownerAt : settingsAt;
   const { role, name, email } = householdMember;
   const members = householdMembers.length;
@@ -5381,11 +4724,11 @@ function renderSettingsSpace(space) {
   } : {
     profile: profileHtml, security: (part) => ({ authenticator: authenticatorHtml, passkeys: passkeysHtml, password: passwordHtml, devices: devicesHtml })[part](),
     recovery: () => '<div class="card section panel-card"><p class="muted">Set these up now, while you can still sign in.</p><div class="stack-mt-10" data-recovery></div></div>',
-    understand: () => '<div class="u-page" data-understand></div>', guides: () => "<div data-guides></div>", people: membersHtml, apphelp: () => '<div data-app-help><p class="muted">Loading…</p></div>', backup: backupHtml, alerts: () => renderPushCard(Boolean(householdMember.isOwner), escapeHtml),
+    understand: () => '<div class="u-page" data-understand></div>', guides: () => "<div data-guides></div>", people: membersHtml, rates: ratesHtml, apphelp: () => '<div data-app-help><p class="muted">Loading…</p></div>', backup: backupHtml, alerts: () => renderPushCard(Boolean(householdMember.isOwner), escapeHtml),
     device: () => `<div class="card section panel-card"><h3>Look</h3><p class="muted">Light or dark, on this device.</p><div class="row stack-mt-10">${themeToggleHtml()}</div></div>${renderInstallCardHtml(escapeHtml)}`,
   };
   return spaceHtml({
-    space, role, wanted, person: `${name || email}, ${role}`, body: (page, part) => pages[page](part),
+    space, role, wanted, hidden: ratesLine(state, activeYear().id) ? [] : ["rates"], person: `${name || email}, ${role}`, body: (page, part) => pages[page](part),
     counts: space === "owner" ? { people: householdAccessRequests.length, "people.requests": householdAccessRequests.length, messages: ownerNews?.waiting || 0 } : {},
   });
 }
@@ -5610,6 +4953,8 @@ function dailyOptions(member) {
     },
     rate: () => Number((state.years[String(new Date().getFullYear())] || activeYear())?.summary?.fxRate) || 0,
     years: () => fixedRates(state, new Date().getFullYear()),
+    // Family's old fixed costs, to make repeating. Only for someone who may change Family.
+    old: () => (member.canEdit && !viewer() ? state : null),
     plan: (asks) => planDailySends(state, whole(asks)),
     waiting: (asks) => waitingSends(state, whole(asks)),
     copied: (ids, country, year) => copiedBefore(state, ids, country, year),
@@ -5712,6 +5057,29 @@ function keepPlace() {
   };
 }
 
+/** The page on the screen that has colours of its own to choose, if it is one. */
+const colouredPage = () => (tab === "daily" ? dailyPlace : { dashboard: "family", transactions: "family", zakat: "zakat" }[tab]);
+const topColor = (page) => pageColors(colorsOf(householdMember?.id), page).top;
+/** Family and Zakat use the signed-in person's own colours, which are kept in their Daily: read once after opening Barakah. */
+let readingColors = false;
+async function readColors() {
+  const page = colouredPage(), member = householdMember?.id;
+  if (!member || !COLOR_PAGES[page] || tab === "daily" || readingColors || knowsColors(member)) return;
+  readingColors = true;
+  try {
+    const answer = await cloudDaily();
+    if (householdMember?.id !== member) return;
+    if (answer.barakah) void takeFilled();
+    if (knowsColors(member) || !learnColors(member, answer.book?.settings) || tab === "daily") return;
+    showColors(colouredPage(), colorsOf(member));
+    if (COLOR_PAGES[colouredPage()]) app.querySelector(".b-hero")?.style.setProperty("--page", fillColor(topColor(colouredPage())));
+  } catch {
+    // The colours from last time stay, and the next page asks again.
+  } finally {
+    readingColors = false;
+  }
+}
+
 function render() {
   offerClearing(!householdMember || householdMember.isOwner);
   // Cloud household auth is the primary path. After sign-out (or before
@@ -5725,9 +5093,9 @@ function render() {
   const year = activeYear();
   keepChoices();
   syncIndiaTotals(year);
-  // Legacy Fixed / Investments tabs fold into Transactions.
+  // Older names of these pages open Transactions. Fixed costs left Family, so that one opens Expenses.
   if (tab === "fixed" || tab === "investments") {
-    txnType = tab === "investments" ? "invest" : "fixed";
+    txnType = tab === "investments" ? "invest" : "expense";
     tab = "transactions";
   }
   if (
@@ -5743,17 +5111,17 @@ function render() {
     // Each member has their own Daily, kept on the server, so it needs a signed-in member.
     ...(householdMember ? [["daily", "Daily", "chart.bar.fill", "overview"], ["daily", "Budget", "chart.pie.fill", "budget"], ["daily", "Wallets", "creditcard.fill", "wallets"]] : []),
     [yearPage, "Family", "calendar"],
-    ...(householdMember ? [["daily", "Daily tools", "wrench.adjustable.fill", "tools"]] : []),
     ["zakat", "Zakat", "moon.stars.fill"],
+    ...(householdMember ? [["daily", "Daily tools", "wrench.adjustable.fill", "tools"]] : []),
     ["activity", "Activity", "clock"],
     ["settings", "Settings", "gear"],
     ...(householdMember?.isOwner ? [["owner", "Manage household", "key"]] : []),
   ];
   // These stay in the bar on every screen. Smaller screens keep the others under More.
-  const mainTabs = householdMember ? 4 : 1;
+  const mainTabs = householdMember ? 5 : 2;
   const isOpen = ([id, , , place]) => tab === id && (!place || place === dailyPlace);
   const tabButton = ([id, label, picture, place]) =>
-    `<button type="button" class="pill ${isOpen([id, label, picture, place]) ? "active" : ""}" data-tab="${id}" ${place ? `data-place="${place}"` : ""} ${isOpen([id, label, picture, place]) ? 'aria-current="page"' : ""}>${icon(picture)}<span>${label}</span></button>`;
+    `<button type="button" class="pill ${isOpen([id, label, picture, place]) ? "active" : ""}" data-tab="${id}" ${place ? `data-place="${place}"` : ""} ${isOpen([id, label, picture, place]) ? 'aria-current="page"' : ""}>${jewel(label) || icon(picture)}<span>${label}</span></button>`;
 
   let body = "";
   if (householdMember?.mfaSetupRequired) {
@@ -5776,6 +5144,8 @@ function render() {
   }
 
   const putBack = keepPlace();
+  showColors(colouredPage(), colorsOf(householdMember?.id));
+  void readColors();
   app.innerHTML = `
     <div class="app-surface">
     <div class="app-aurora" aria-hidden="true"></div>
@@ -5866,9 +5236,10 @@ function render() {
     syncOwnerLiveInboxMount();
     showOnboarding();
   });
-  if (bringSheet) renderBringFromPriorSheet();
   const shares = app.querySelector("[data-shares]");
   if (shares) void import("./share/ui.js").then(({ mountShares }) => mountShares(shares));
+  const reports = app.querySelector("[data-reports]");
+  if (reports) mountReportsPage(reports);
   const guides = app.querySelector("[data-guides]");
   if (guides) void import("./guide/ui.js").then(({ mountGuides }) => mountGuides(guides, guideOptions()));
   const daily = app.querySelector("[data-daily]");
@@ -5927,7 +5298,7 @@ function chooseView(what, value) {
   if (what === "zakat-currency") zakatCurrency = value;
   if (what.endsWith("-currency")) saveCurrency(what, value);
   if (what === "txn-country") txnCountry = home;
-  if (what === "txn-type") txnType = ["income", "invest", "fixed"].includes(value) ? value : "expense";
+  if (what === "txn-type") txnType = ["income", "invest"].includes(value) ? value : "expense";
   if (what === "txn-view") txnView = value === "category" ? "category" : "month";
   if (what === "activity-kind") activityKindPick = value;
   if (what === "activity-who") activityWho = ["me", "others"].includes(value) ? value : "all";
@@ -5972,6 +5343,7 @@ app.addEventListener("click", (e) => {
     }
     tab = next;
     render();
+    playJewel();
     if (tabBtn.dataset.place) window.scrollTo({ top: 0 });
     return;
   }
@@ -6012,10 +5384,6 @@ app.addEventListener("click", (e) => {
   if (action === "add-year") void addYear();
   if (action === "choose-homes") return void openChooseHomes();
   if (action === "bring-from-daily") return void openBringFromDaily();
-  if (action === "bring-from-prior") {
-    openBringFromPriorSheet();
-    return;
-  }
   if (action === "delete-year") deleteYear();
   if (action === "reset") void resetSeed();
   if (action === "year-step") {
@@ -6029,8 +5397,11 @@ app.addEventListener("click", (e) => {
     }
     return;
   }
-  if (action === "export-menu") openExportMenu();
-  if (action === "export-pdf") exportPdf();
+  if (action === "export-menu") {
+    goFromGuide("settings/backup");
+    app.querySelector(".s-title")?.focus({ preventScroll: true });
+    return;
+  }
   if (action === "fetch-fx") fetchLiveFx();
   if (action === "freeze-fx") setFxFrozen(true);
   if (action === "unfreeze-fx") setFxFrozen(false);
@@ -6121,6 +5492,9 @@ app.addEventListener("click", (e) => {
       "add-txn",
       "add-category",
       "add-zakat-asset",
+      "zakat-copy",
+      "zakat-freeze",
+      "zakat-unfreeze",
       "zakat-edit",
       "zakat-delete",
       "zakat-delete-confirm",
@@ -6130,19 +5504,14 @@ app.addEventListener("click", (e) => {
       "zakat-prior-last-to-last",
       "zakat-prior-clear",
       "zakat-prior-toggle",
-      "bring-from-prior",
       "add-item",
       "add-income",
-      "add-india-fixed",
-      "add-usa-fixed",
       "add-invest",
       "txn-edit",
       "txn-delete",
       "txn-delete-confirm",
       "remove-item",
       "remove-income",
-      "remove-india-fixed",
-      "remove-usa-fixed",
     ].includes(action)
   ) {
     openAuthModal("login");
@@ -6150,6 +5519,16 @@ app.addEventListener("click", (e) => {
   }
   if (action === "add-category") {
     openAddCategoryModal();
+    return;
+  }
+  if (["zakat-edit", "zakat-delete", "zakat-delete-confirm", "zakat-reset-row", "zakat-nisab-price", "zakat-copy", "zakat-freeze", "zakat-prior-all", "zakat-prior-last2", "zakat-prior-last-to-last", "zakat-prior-clear", "add-zakat-asset"].includes(action) && activeYear()?.zakatFrozen) return toast(ZAKAT_FROZEN(activeYear().id));
+  if (action === "zakat-freeze" || action === "zakat-unfreeze") return void freezeThisZakat(action === "zakat-freeze");
+  if (action === "zakat-changes") {
+    openChanges(frozenSaid(state, activeYear().id, zakatCurrency)?.changes || []);
+    return;
+  }
+  if (action === "zakat-copy") {
+    copyLastZakat();
     return;
   }
   if (action === "add-zakat-asset") {
@@ -6163,7 +5542,8 @@ app.addEventListener("click", (e) => {
   }
   if (action === "zakat-prior-all") {
     const year = activeYear();
-    setZakatPriorYearIds(year, null);
+    const { availableIds } = selectedPriorYearsForZakat(year);
+    setZakatPriorYearIds(year, zakatYearsToSave(year.id, availableIds, availableIds));
     persist(`Zakat ${year.id}: counts every earlier year`);
     render();
     return;
@@ -6171,7 +5551,7 @@ app.addEventListener("click", (e) => {
   if (action === "zakat-prior-last2") {
     const year = activeYear();
     const { availableIds } = selectedPriorYearsForZakat(year);
-    setZakatPriorYearIds(year, lastNPriorYearIds(availableIds, 2));
+    setZakatPriorYearIds(year, zakatYearsToSave(year.id, lastNPriorYearIds(availableIds, 2), availableIds));
     persist(`Zakat ${year.id}: counts the last 2 earlier years`);
     render();
     return;
@@ -6179,7 +5559,7 @@ app.addEventListener("click", (e) => {
   if (action === "zakat-prior-last-to-last") {
     const year = activeYear();
     const { availableIds } = selectedPriorYearsForZakat(year);
-    setZakatPriorYearIds(year, lastToLastPriorYearIds(availableIds));
+    setZakatPriorYearIds(year, zakatYearsToSave(year.id, lastToLastPriorYearIds(availableIds), availableIds));
     persist(`Zakat ${year.id}: counts earlier years except the one just before`);
     render();
     return;
@@ -6195,18 +5575,7 @@ app.addEventListener("click", (e) => {
     const category = actionEl.dataset.category;
     const id = actionEl.dataset.id || "";
     const year = activeYear();
-    const { selectedYears } = selectedPriorYearsForZakat(year);
-    const previousYear = selectedYears.length
-      ? selectedYears[selectedYears.length - 1]
-      : latestPriorYear(year.id);
-    const sheet = resolveZakatSheet({
-      year,
-      previousYear,
-      priorYears: selectedYears,
-      customCategories: state.customCategories?.zakat || [],
-      displayCurrency: zakatCurrency,
-      homes: homesOf(state),
-    });
+    const sheet = zakatSheetOf(state, year.id, zakatCurrency);
     const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatAssetModal({ row, item: findZakatAsset(year, { id, category }) });
     return;
@@ -6215,18 +5584,7 @@ app.addEventListener("click", (e) => {
     const category = actionEl.dataset.category;
     const id = actionEl.dataset.id || "";
     const year = activeYear();
-    const { selectedYears } = selectedPriorYearsForZakat(year);
-    const previousYear = selectedYears.length
-      ? selectedYears[selectedYears.length - 1]
-      : latestPriorYear(year.id);
-    const sheet = resolveZakatSheet({
-      year,
-      previousYear,
-      priorYears: selectedYears,
-      customCategories: state.customCategories?.zakat || [],
-      displayCurrency: zakatCurrency,
-      homes: homesOf(state),
-    });
+    const sheet = zakatSheetOf(state, year.id, zakatCurrency);
     const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatDeleteModal(row);
     return;
@@ -6246,13 +5604,10 @@ app.addEventListener("click", (e) => {
     action === "add-txn" ||
     action === "add-item" ||
     action === "add-income" ||
-    action === "add-india-fixed" ||
-    action === "add-usa-fixed" ||
     action === "add-invest"
   ) {
     if (action === "add-income") txnType = "income";
     else if (action === "add-invest") txnType = "invest";
-    else if (action === "add-india-fixed" || action === "add-usa-fixed") txnType = "fixed";
     else if (action === "add-item") txnType = "expense";
     openTxnAddModal(activeTxnKind(actionEl.dataset.home || oneCountry()));
     return;
@@ -6329,7 +5684,9 @@ function onFieldChange(e) {
       return;
     }
     const year = activeYear();
+    if (year.zakatFrozen) return void (toast(ZAKAT_FROZEN(year.id)), render());
     const rules = { ...normalizeZakatRules(year.zakatRules || {}) };
+    if (t.dataset.rule === "investBy") rules.investBy = t.value;
     const { rule } = t.dataset;
     if (rule === "nisab") Object.assign(rules, { nisab: t.value, pricePerGram: 0, pricedOn: "" });
     if (rule === "longTerm") rules.longTerm = Number(t.value);
@@ -6359,11 +5716,8 @@ function onFieldChange(e) {
     if (t.checked) next.add(id);
     else next.delete(id);
     const ordered = availableIds.filter((y) => next.has(y));
-    // If every available year is checked, store null (= all, including future adds).
-    setZakatPriorYearIds(
-      year,
-      ordered.length === availableIds.length ? null : ordered
-    );
+    // The usual ones are stored as null, so the year keeps following them, years added later too.
+    setZakatPriorYearIds(year, zakatYearsToSave(year.id, ordered, availableIds));
     persist(`Zakat ${year.id}: counts earlier years ${ordered.join(", ") || "none"}`);
     render();
     return;
@@ -6408,13 +5762,7 @@ function onFieldChange(e) {
   if (row && t.dataset.field === "category") {
     const id = row.dataset.id;
     const year = activeYear();
-    const list = row.dataset.fixed
-      ? row.dataset.fixed === "india"
-        ? year.indiaFixed || (year.indiaFixed = [])
-        : year.usaFixed || (year.usaFixed = [])
-      : row.parentElement?.id === "income"
-        ? year.income
-        : year.items;
+    const list = row.parentElement?.id === "income" ? year.income : year.items;
     const item = list.find((x) => x.id === id);
     if (item) {
       item.category = t.value;
@@ -6423,6 +5771,10 @@ function onFieldChange(e) {
   }
 }
 app.addEventListener("change", onFieldChange);
+// A kind of investment with no wallet, to type by hand.
+app.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-invest-more]") && e.target.value) void chooseInvest(e.target.value, { groups: [{ kind: e.target.value, count: "pick" }] });
+});
 
 // The page may be redrawn while the file picker is open. The choice then arrives at a
 // field that is no longer on the page, where the listener above cannot hear it.
@@ -6440,6 +5792,7 @@ app.addEventListener("input", (e) => {
     applyTxnSearch._t = setTimeout(() => applyTxnSearch(searchDraft, { focus: true }), 180);
     return;
   }
+  if (t.dataset.action === "rates-search") return searchRates(t);
   if (viewer()) return;
   const year = activeYear();
   if (t.dataset.action === "monthly-invest") {
@@ -6462,7 +5815,7 @@ app.addEventListener("input", (e) => {
     if (t.readOnly || t.disabled) return;
     if (key === "fxRate" && !setsRates()) return;
     if (key === "fxRate" && year.fxFrozen) {
-      toast("The exchange rate is fixed. Unfix it to change it.");
+      toast("The rates are frozen. Unfreeze them to change one.");
       return;
     }
     const val = Number(t.value) || 0;
@@ -6485,12 +5838,7 @@ app.addEventListener("input", (e) => {
   const id = row.dataset.id;
   const field = t.dataset.field;
   let list = year.items;
-  if (row.dataset.fixed === "india") {
-    list = year.indiaFixed || (year.indiaFixed = []);
-  } else if (row.dataset.fixed === "usa") {
-    list = year.usaFixed || (year.usaFixed = []);
-  }
-  else if (row.parentElement?.id === "income") list = year.income || [];
+  if (row.parentElement?.id === "income") list = year.income || [];
   const item = list.find((x) => x.id === id);
   if (!item) return;
   if (field === "amount") {
@@ -6516,13 +5864,19 @@ app.addEventListener(
     ) {
       // This year follows today's rate, so one that was typed is frozen once it is finished.
       const typed = state.years[rateTyped];
-      if (typed && canFetchLiveFx(rateTyped) && !typed.fxFrozen) {
+      const freezes = typed && canFetchLiveFx(rateTyped) && !typed.fxFrozen;
+      if (freezes) {
         typed.fxFrozen = true;
         persist(`Fixed the exchange rate for ${typed.id}`);
         toast(`Your rate is kept for ${typed.id}. Unfreeze it to follow today’s rate again.`);
       }
       rateTyped = "";
-      if (["transactions", "dashboard"].includes(tab)) render();
+      if (["transactions", "dashboard"].includes(tab) || freezes) render();
+      // Drawing the page again would lose the next field or button pressed. A rate that cannot be used goes back to the one kept.
+      else if (e.target.id === "fx-rate" || e.target.dataset.rate) {
+        const year = activeYear(), kept = e.target.dataset.rate ? year.rates?.[e.target.dataset.rate] : year.summary.fxRate;
+        e.target.value = e.target.defaultValue = kept > 0 ? String(kept) : e.target.defaultValue;
+      }
     }
   },
   true

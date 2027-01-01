@@ -1,5 +1,6 @@
 import { zakatMetal } from "./metals.js";
 import { AFTER_TAX, normalizeZakatRules, zakatCounts, zakatPenalty, zakatTax } from "./zakat.js";
+import { normalizeZakatFrozen } from "./zakatYear.js";
 import { resolveGivingCategory } from "./calc.js";
 import {
   categoriesForKind,
@@ -10,8 +11,8 @@ import { canFetchLiveFx, currentCalendarYearId, defaultFxForYear, finishedYearRa
 import { emptySummary, emptyYear, firstYears, uid } from "./seed.js";
 import { MONEY, homeOf } from "./countries.js";
 import { LIMITS } from "./limits.js";
-import { LIST_TYPES, homesOf, isFirst, isHome, moreIn } from "./homes.js";
-import { cleanInvestChosen } from "./yearInvest.js";
+import { LIST_TYPES, homesOf, isFirst, isHome } from "./homes.js";
+import { cleanInvestChosen, cleanInvestKinds, cleanInvestWorth } from "./yearInvest.js";
 import { isRole } from "./roles.js";
 
 /** Keep ids as short safe tokens for HTML attributes / DOM selectors. */
@@ -113,14 +114,6 @@ export function copyTxnLines(list, { includeAmounts = false } = {}) {
   );
 }
 
-/**
- * Clone fixed lines into a new year (fresh ids) so each year can diverge.
- * @param {object[]} list
- */
-export function copyFixedItems(list) {
-  return copyTxnLines(list, { includeAmounts: true });
-}
-
 function txnLabelKey(label) {
   return String(label || "")
     .trim()
@@ -198,7 +191,7 @@ function normalizeTypedBefore(raw) {
 }
 
 /**
- * An empty year that starts with the fixed costs, exchange rates and zakat rules of the one before it.
+ * An empty year that starts with the exchange rates and zakat rules of the one before it.
  * A year that is over already gets its own rate for rupees, not the latest one.
  */
 export function yearAfter(id, prev) {
@@ -206,14 +199,8 @@ export function yearAfter(id, prev) {
   // The choices stay; the price of silver or gold is looked up again.
   const zakatRules = normalizeZakatRules(prev?.zakatRules);
   if (zakatRules) year.zakatRules = { ...zakatRules, pricePerGram: 0, pricedOn: "" };
-  year.indiaFixed = copyFixedItems(prev?.indiaFixed);
-  year.usaFixed = copyFixedItems(prev?.usaFixed);
   // Other currencies of a year that is over are typed: the latest ones would look like its own.
   if (prev?.rates && canFetchLiveFx(id)) year.rates = { ...prev.rates };
-  for (const country of moreIn(prev)) {
-    const fixed = copyFixedItems(prev.more[country].fixed);
-    if (fixed.length) (year.more ||= {})[country] = { expense: [], income: [], invest: [], fixed, monthlyInvest: 0 };
-  }
   return year;
 }
 
@@ -366,7 +353,7 @@ export function normalizeYear(year, key, legacy = {}) {
   }
   zakatAssets = zakatAssets.slice(0, 60);
 
-  // null = use all prior years (default); [] = none; string[] = explicit pick.
+  // null = the usual ones (src/zakat.js); [] = none; string[] = explicit pick.
   let zakatPriorYearIds = null;
   if (Array.isArray(year.zakatPriorYearIds)) {
     zakatPriorYearIds = year.zakatPriorYearIds
@@ -400,6 +387,8 @@ export function normalizeYear(year, key, legacy = {}) {
     ...normalizeRates(year.rates),
     ...(normalizeRates(year.rateGuess).rates ? { rateGuess: normalizeRates(year.rateGuess).rates } : {}),
     ...(zakatRules ? { zakatRules } : {}),
+    // Null is the owner unfreezing it, and has to reach the server: leaving the key out means an app that does not know it.
+    ...(year.zakatFrozen === null ? { zakatFrozen: null } : normalizeZakatFrozen(year.zakatFrozen) ? { zakatFrozen: normalizeZakatFrozen(year.zakatFrozen) } : {}),
     ...normalizeTypedBefore(year.typedBefore),
     // When true, live FX fetch (and rate edits) are locked for this year.
     fxFrozen: Boolean(year.fxFrozen),
@@ -452,6 +441,12 @@ export function normalizeState(raw) {
   merged.homes = homesOf(merged);
   // Homes whose investments are chosen in Year instead of sent by Daily.
   merged.investChosen = cleanInvestChosen(merged.investChosen);
+  // What people's own choices for investments bring: written by the server alone (src/daily/familyInvest.js).
+  for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds]]) {
+    const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes);
+    if (value) merged[name] = value;
+    else delete merged[name];
+  }
   if (merged.fxNov15Anchored == null) merged.fxNov15Anchored = false;
   // Globals are deprecated; year objects own fixed lines + invest targets.
   merged.monthlyInvestInr = 0;

@@ -118,7 +118,7 @@ test("every feature shows exactly one iPhone and no browser window, and every cl
       quiet: media.tagName !== "VIDEO" || (media.muted && media.loop && media.hasAttribute("playsinline") && media.preload === "none" && !media.autoplay),
     };
   }));
-  expect(seen.length).toBeGreaterThanOrEqual(30);
+  expect(seen.length).toBeGreaterThanOrEqual(29);
   for (const one of seen) {
     expect(one, one.id).toMatchObject({ phones: 1, media: 1, browsers: 0, words: true, quiet: true });
     expect(one.steps, one.id).toBeGreaterThanOrEqual(2);

@@ -1,7 +1,9 @@
 /** One person's Daily on this page: read once, changed one step at a time, never kept in the browser's storage. */
 import { cloudDaily, cloudRates, cloudSaveDaily, cloudShareDaily } from "../cloud.js";
+import { learnColors } from "../pageColors.js";
 import { countriesOf, dailySums, freshBook, hasDueBills, postBills, upgradeDaily } from "./book.js";
 import { monthHolding, movePeriod, today } from "./day.js";
+import { hideOldFixed, isOldFixedHidden, oldFixed, oldFixedRow } from "./oldFixed.js";
 
 /*
  * `whose` is null for one's own Daily, or { id, name, canEdit } while looking at someone
@@ -35,11 +37,13 @@ let live = null;
 let months = {};
 let asked = 0;
 let changed = () => {};
+/** Family, for someone who may change it; otherwise null. */
+let old = () => null;
 /** Called when saving Daily also changed the family ledger. */
 let filled = () => {};
 
 export function configureDaily(options) {
-  ({ rate, changed, years = () => ({}), filled = () => {} } = options);
+  ({ rate, changed, years = () => ({}), filled = () => {}, old = () => null } = options);
   if (daily.phase === "ready") recount();
 }
 
@@ -53,6 +57,8 @@ export const dailyPeriod = () => {
  * Past months ride along unseen, for totals of a month that has ended.
  */
 export const ratesNow = () => Object.defineProperties({ INR: rate() || 85, ...live }, { months: { value: months, enumerable: false }, years: { value: years(), enumerable: false } });
+/** Only what the server gave for today, never a stand-in. */
+export const liveRates = () => live;
 /** Dollars alone need nothing. For any other money, today's rates. */
 async function getRates() {
   const { settings, wallets } = daily.book;
@@ -70,6 +76,14 @@ async function getRates() {
   }
   if (mine !== session || daily.phase !== "ready") return;
   recount();
+  changed();
+}
+
+/** Family's old fixed costs this person can still make repeating: nothing once hidden here, or in somebody else's Daily. */
+export const oldFixedLines = () => oldFixedRow({ state: old(), book: daily.book, today: daily.sums.today, mayEdit: true, own: !daily.whose, hidden: isOldFixedHidden(daily.me) });
+export const oldFixedFirst = () => oldFixed(old(), daily.book, daily.sums.today).first;
+export function hideOldFixedHere() {
+  hideOldFixed(daily.me);
   changed();
 }
 
@@ -162,6 +176,7 @@ async function load() {
     const same = !noted && daily.phase === "ready" && !daily.stale && updatedAt === (answer.updatedAt ?? null) && daily.sums?.today === today();
     updatedAt = answer.updatedAt ?? null;
     daily.book = upgradeDaily(answer.book ?? freshBook());
+    if (!daily.whose) learnColors(daily.me, daily.book.settings);
     if (daily.phase !== "ready") daily.country = lastCountry();
     recount();
     Object.assign(daily, { phase: "ready", stale: false });
@@ -214,6 +229,7 @@ async function save(edit, mine) {
         updatedAt = answer.updatedAt;
         if (answer.barakah) filled();
         daily.book = next;
+        if (!of) learnColors(daily.me, next.settings);
         daily.familyNote = answer.familyNote ?? "";
         daily.stale = false;
         recount();

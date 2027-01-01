@@ -194,7 +194,7 @@ extension View {
     /// The look every settings screen shares.
     func page(_ title: String) -> some View {
         scrollContentBackground(.hidden)
-            .background(Color("Page"))
+            .background(Color.page)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
     }

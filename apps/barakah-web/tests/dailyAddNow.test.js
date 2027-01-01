@@ -63,13 +63,13 @@ describe("Buddy's Scheduled column", () => {
   it("survives an export and a new import", () => {
     const made = importInto(file(), freshBook(), TODAY).book;
     const rows = tableRows(made, made.entries, { now: TODAY });
-    expect(rows[0].at(-1)).toBe("Scheduled");
+    expect(rows[0]).toContain("Scheduled");
     const again = importInto(readImport(writeTable(made, made.entries, { now: TODAY })), freshBook(), TODAY).book;
     expect(again.entries.map((e) => [e.note, e.now === true]).sort()).toEqual([["added now", true], ["old", false], ["planned", false]]);
   });
 
   it("always has the column, so every Barakah file has the same ones", () => {
     const plain = freshBook();
-    expect(tableRows(plain, [], {})[0].at(-1)).toBe("Scheduled");
+    expect(tableRows(plain, [], {})[0].slice(-3)).toEqual(["Scheduled", "Put in", "Updated"]);
   });
 });

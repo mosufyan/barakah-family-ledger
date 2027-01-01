@@ -34,17 +34,17 @@ signedIn("an open page shows what another device saved", async ({ page, baseURL 
 signedIn("a change by someone else never closes a form, and both are kept", async ({ page, baseURL }) => {
   const [mine, theirs] = [name("Mine"), name("Theirs")];
   await openApp(page);
-  await openTab(page, "transactions");
-  // Expenses come from Daily; Fixed is where Family still adds by hand.
-  await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
-  await page.locator('[data-action="add-txn"]:visible').first().click();
-  const form = page.locator("[data-txn-add-form]");
-  await form.locator('[data-txn-add="label"]').fill(mine);
-  await form.locator('[data-txn-add="amount"]').fill("7");
+  // Expenses come from Daily; Zakat is where someone still adds by hand.
+  await openTab(page, "zakat");
+  await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+  const form = page.locator("[data-zakat-asset-form]");
+  await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+  await form.locator('[data-zakat-asset="notes"]').fill(mine);
+  await form.locator('[data-zakat-asset="amount"]').fill("7");
   await saveElsewhere(page, baseURL, theirs);
   await lookAgain(page);
   await page.waitForTimeout(500);
-  await expect(form.locator('[data-txn-add="label"]')).toHaveValue(mine);
+  await expect(form.locator('[data-zakat-asset="notes"]')).toHaveValue(mine);
   await form.locator('button[type="submit"]').click();
   await expect(async () => {
     const all = JSON.stringify((await load(page)).ledger.years[2026]);
@@ -52,17 +52,16 @@ signedIn("a change by someone else never closes a form, and both are kept", asyn
     expect(all).toContain(theirs);
   }).toPass();
   await expect(line(page, mine)).toHaveCount(1);
-  await page.locator('[data-action="txn-type"][data-value="expense"]').click();
+  await openTab(page, "transactions");
   await expect(line(page, theirs)).toHaveCount(1);
 });
 
 signedIn("a line added in a form that was open while a save met someone else's change is kept", async ({ page, baseURL }) => {
   const [first, second, theirs] = [name("First"), name("Second"), name("Theirs")];
   await openApp(page);
-  await openTab(page, "transactions");
-  await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
-  const add = page.locator('[data-action="add-txn"]:visible').first();
-  const form = page.locator("[data-txn-add-form]");
+  await openTab(page, "zakat");
+  const add = page.locator('[data-action="add-zakat-asset"]:visible').first();
+  const form = page.locator("[data-zakat-asset-form]");
   // This page's save waits, as on a slow connection, until someone else has saved first.
   let letGo;
   const held = new Promise((resolve) => (letGo = resolve));
@@ -72,15 +71,17 @@ signedIn("a line added in a form that was open while a save met someone else's c
     await route.fallback();
   });
   await add.click();
-  await form.locator('[data-txn-add="label"]').fill(first);
-  await form.locator('[data-txn-add="amount"]').fill("5");
+  await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+  await form.locator('[data-zakat-asset="notes"]').fill(first);
+  await form.locator('[data-zakat-asset="amount"]').fill("5");
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/ledger") && r.method() === "PUT");
   await form.locator('button[type="submit"]').click();
   await expect(form).toHaveCount(0);
   // The next form opens while that save is still on its way.
   await add.click();
-  await form.locator('[data-txn-add="label"]').fill(second);
-  await form.locator('[data-txn-add="amount"]').fill("6");
+  await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+  await form.locator('[data-zakat-asset="notes"]').fill(second);
+  await form.locator('[data-zakat-asset="amount"]').fill("6");
   await sent;
   await saveElsewhere(page, baseURL, theirs);
   // The held save is refused, joined with their change, and sent again.
@@ -98,15 +99,16 @@ signedIn("a line added in a form that was open while a save met someone else's c
 });
 
 signedIn("the assistant already knows an edit made a moment ago", async ({ page }) => {
-  const label = name("Kite");
+  // An amount only this run uses, so nothing left by another one matches.
+  const label = name("Kite"), worth = 3000 + Math.floor(Math.random() * 6000);
   await openApp(page);
-  await openTab(page, "transactions");
-  // Expenses come from Daily; Fixed is where Family still adds by hand.
-  await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
-  await page.locator('[data-action="add-txn"]:visible').first().click();
-  const form = page.locator("[data-txn-add-form]");
-  await form.locator('[data-txn-add="label"]').fill(label);
-  await form.locator('[data-txn-add="amount"]').fill("321");
+  // Expenses come from Daily; Zakat is where someone still adds by hand.
+  await openTab(page, "zakat");
+  await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+  const form = page.locator("[data-zakat-asset-form]");
+  await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+  await form.locator('[data-zakat-asset="notes"]').fill(label);
+  await form.locator('[data-zakat-asset="amount"]').fill(String(worth));
   // A slow connection: the save takes longer than typing a question.
   await page.route("**/api/ledger", async (route) => {
     if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 600));
@@ -114,22 +116,22 @@ signedIn("the assistant already knows an edit made a moment ago", async ({ page 
   });
   await form.locator('button[type="submit"]').click();
   await openAssistant(page);
-  await page.getByLabel("Message", { exact: true }).fill(`How much did we spend on ${label}?`);
+  await page.getByLabel("Message", { exact: true }).fill("What zakat assets do we have in 2026?");
   await page.locator('[data-assistant-send="1"]').click();
-  await expect(page.locator(".assistant-msg--assistant").last()).toContainText("321", { timeout: 15_000 });
+  await expect(page.locator(".assistant-msg--assistant").last()).toContainText(`$${worth.toLocaleString("en-US")}`, { timeout: 15_000 });
 });
 
 signedIn("someone else opening another year does not move this device, or an open form, to it", async ({ page, baseURL }) => {
   const mine = name("Kept year");
   await openApp(page);
-  await openTab(page, "transactions");
-  await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
+  await openTab(page, "zakat");
   const here = (await load(page)).ledger.activeYear;
   // Hold this device's next save, so it meets the other device's.
-  await page.locator('[data-action="add-txn"]:visible').first().click();
-  const form = page.locator("[data-txn-add-form]");
-  await form.locator('[data-txn-add="label"]').fill(mine);
-  await form.locator('[data-txn-add="amount"]').fill("12");
+  await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+  const form = page.locator("[data-zakat-asset-form]");
+  await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+  await form.locator('[data-zakat-asset="notes"]').fill(mine);
+  await form.locator('[data-zakat-asset="amount"]').fill("12");
   const added = "2031";
   try {
     await expect(async () => {

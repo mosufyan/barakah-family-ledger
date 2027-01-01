@@ -96,7 +96,7 @@ struct WalletPicker: View {
                     }
                     if fits.isEmpty { Text("No wallet is called that.").foregroundStyle(Color.soft) }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page(title)
             .modifier(SearchWhen(on: open.count > 8, text: $search, prompt: "Search wallets"))
@@ -112,7 +112,7 @@ struct WalletPicker: View {
 }
 
 /// Search only where there is enough to search.
-private struct SearchWhen: ViewModifier {
+struct SearchWhen: ViewModifier {
     let on: Bool
     @Binding var text: String
     let prompt: String
@@ -144,7 +144,7 @@ struct DayPicker: View {
                             .datePickerStyle(.graphical).labelsHidden().tint(Color.brand)
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page(title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -172,7 +172,7 @@ struct RepeatPicker: View {
                     if never { Section { row(nil) } }
                     ForEach(Self.groups, id: \.0) { name, list in Section(name) { ForEach(list) { row($0) } } }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page("Repeat")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

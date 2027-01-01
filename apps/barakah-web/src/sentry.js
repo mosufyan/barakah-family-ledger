@@ -3,13 +3,19 @@
  * Browser DSNs are public by design; prefer VITE_SENTRY_DSN when set.
  */
 import * as Sentry from "@sentry/browser";
-import { scrubBreadcrumb, scrubEvent } from "./scrub.js";
+import { scrubAll, scrubBreadcrumb, scrubEvent } from "./scrub.js";
 
 const PUBLIC_WEB_DSN =
   import.meta.env.VITE_SENTRY_DSN ||
   "https://18cba953799da3eb981b95a8c8ed60a9@o4512468691976192.ingest.us.sentry.io/4512585064906752";
 
 const isProd = Boolean(import.meta.env.PROD);
+
+/** Sends reports as usual, with every address in them cleaned first. */
+function cleanTransport(options) {
+  const transport = Sentry.makeFetchTransport(options);
+  return { ...transport, send: (envelope) => transport.send(scrubAll(envelope)) };
+}
 
 Sentry.init({
   dsn: PUBLIC_WEB_DSN,
@@ -21,6 +27,7 @@ Sentry.init({
   tracePropagationTargets: ["localhost", /^https:\/\/barakah\.mohammedsufyan\.com\/api/, /^\.\.?\/api/],
   enableLogs: true,
   sendDefaultPii: false,
+  transport: cleanTransport,
   beforeSend: scrubEvent,
   beforeSendTransaction: scrubEvent,
   beforeBreadcrumb: scrubBreadcrumb,

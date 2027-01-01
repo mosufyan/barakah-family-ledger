@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { bringYears, readData } from "../src/barakahData.js";
 import { yearMetrics } from "../src/calc.js";
-import { buildCsvExport, buildExcelSheets, buildExportTables, buildSheetPreviewHtml, buildWholeSheets } from "../src/exportFormats.js";
+import { buildCsvExport, buildExcelSheets, buildExportTables, buildWholeSheets, sheetsPreviewHtml } from "../src/exportFormats.js";
 import { setListFor } from "../src/homes.js";
 import { insightNarrative } from "../src/insights.js";
 import { normalizeState } from "../src/model.js";
@@ -49,8 +49,7 @@ const everything = (state) => ({
   csv: buildCsvExport(state, "2026"),
   excel: pages(buildExcelSheets(state, "2026")),
   whole: pages(buildWholeSheets(state)),
-  csvPreview: buildSheetPreviewHtml(state, "2026", "csv"),
-  excelPreview: buildSheetPreviewHtml(state, "2026", "excel"),
+  preview: sheetsPreviewHtml(buildExcelSheets(state, "2026").slice(0, -1)),
   pdf: pdf(state),
   photo: photo(state, "summary"),
   fullPhoto: photo(state, "full"),
@@ -122,7 +121,7 @@ describe("reports and exports speak only of the household's own countries", () =
     expect(pdf(state)).toContain("USA by category");
     expect(buildExportTables(state, "2026").expenses[0]).toEqual(["Type", "Country", "Label", "Category", "Amount ($)"]);
     expect(buildExportTables(state, "2026").expenses[1]).toEqual(["Expense", "USA", "Rent", "Rent", 1201]);
-    expect(buildSheetPreviewHtml(state, "2026", "excel")).toContain("Categories");
+    expect(sheetsPreviewHtml(buildExcelSheets(state, "2026"))).toContain("Categories");
     expect(buildExportTables(household(["AE"]), "2026").expenses[0]).toEqual(["Type", "Country", "Label", "Category", "Amount ($)", "Currency", "Amount in it"]);
   });
 

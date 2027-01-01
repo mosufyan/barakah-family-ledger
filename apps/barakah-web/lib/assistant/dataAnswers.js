@@ -21,6 +21,6 @@ export function aiAnswer(on) {
     "- **Hidden first:** amounts, the names of people in your household, email addresses and phone numbers. Other words go as you typed them, such as a shop or a friend's name.",
     "- **Never sent for this:** your transactions, balances, totals and my answers.",
     "- **Speaking aloud is separate:** Ask aloud and live calls send the recording to Grok's voice service, whether this is on or off.", "",
-    `You can turn it ${on ? "off" : "on"} at any time in **Settings › Understand me better** (on an iPhone, under **More**). Nobody can turn it on for you.`,
+    `You can turn it ${on ? "off" : "on"} at any time in **Settings › Understand me better** (on an iPhone, behind your profile button at the top). Nobody can turn it on for you.`,
   ].join("\n");
 }

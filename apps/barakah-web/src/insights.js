@@ -256,20 +256,6 @@ export function givingRate(year) {
   return Number.isFinite(rate) ? rate : null;
 }
 
-export function fixedBudgetStatus(state, yearId) {
-  const yearFixed = state.years?.[String(yearId)] || state.years?.[yearId];
-  const monthly = (yearFixed?.indiaFixed || []).reduce(
-    (s, i) => s + (Number(i.amount) || 0),
-    0
-  );
-  const annual = monthly * 12;
-  const year = state.years[yearId];
-  const fixedLine = (year?.items || [])
-    .filter((i) => /fixed/i.test(i.label) || i.category === "fixed")
-    .reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  return { monthly, annual, booked: fixedLine, variance: fixedLine - annual };
-}
-
 /** One short year-over-year sentence for the dashboard hero (and exports). */
 export function insightNarrative(state, yearId) {
   const yoy = yearOverYear(state, yearId);

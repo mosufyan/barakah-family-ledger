@@ -1,9 +1,36 @@
-import { expect, expectNoSidewaysScroll, openApp, openTab, signedIn } from "./fixtures.js";
+import { expect, expectNoSidewaysScroll, openApp, openTab, signedIn, startDaily } from "./fixtures.js";
 
 signedIn.setTimeout(90_000);
 // Light and dark one after the other; desktop and phone each use their own home, so runs never meet.
 signedIn.describe.configure({ mode: "serial" });
 const HOME = { desktop: { id: "US", type: "roth-ira", name: "Roth IRA", money: "$", never: "nps" }, phone: { id: "IN", type: "mutual-funds", name: "Mutual funds", money: "₹", never: "roth-ira" } };
+
+const openInvest = async (page, home) => {
+  await openTab(page, "transactions");
+  await page.locator('[data-action="txn-type"][data-value="invest"]').click();
+  await page.locator(`[data-action="txn-country"][data-value="${home.id}"]`).click();
+  await expect(page.locator(".y-count").filter({ hasText: "How your investments count" }).locator(".d-rows, p").first()).toBeVisible();
+};
+const choices = async (page, home) => ((await (await page.request.get("/api/daily")).json()).book?.settings?.invest ?? []).filter((x) => x.country === home.id);
+/** Says how one kind counts, and yes to the change when a figure moves. */
+const count = async (page, home, kind, value) => {
+  const row = page.locator(`[data-action="invest-count"][data-value="${kind}"]`);
+  // Without a wallet, the kind is in the menu below the list until it is picked.
+  if (await row.count()) {
+    await row.click();
+    await page.locator(`input[name="count"][value="${value}"]`).check();
+  } else await page.locator("[data-invest-more]").selectOption(kind);
+  const yes = page.locator('[data-action="invest-count-yes"]');
+  await expect.poll(async () => {
+    if (await yes.isVisible()) await yes.click().catch(() => {});
+    return (await choices(page, home)).some((x) => x.kind === kind && x.count === value);
+  }).toBe(true);
+  await expect(yes).toHaveCount(0);
+  // A kind without a wallet leaves the list, and its form with it, once nothing is picked.
+  const done = page.locator('.y-count-form [data-action="invest-close"]');
+  if (await done.count()) await done.click();
+  await expect(page.locator(".y-count-form, .y-count-change")).toHaveCount(0);
+};
 
 /** One flow, start to finish, the way a person uses it: every add, edit and delete is checked on the page. */
 for (const theme of ["light", "dark"]) {
@@ -11,14 +38,10 @@ for (const theme of ["light", "dark"]) {
     const home = HOME[info.project.name];
     signedIn.skip(!home, "Desktop and phone cover it");
     await openApp(page, theme);
-    await openTab(page, "transactions");
-    await page.locator('[data-action="txn-type"][data-value="invest"]').click();
-    await page.locator(`[data-action="txn-country"][data-value="${home.id}"]`).click();
-    const source = (value) => page.locator(`[data-action="invest-source"][data-value="${value}"]`);
-    const confirm = () => page.locator('[data-action="invest-source-confirm"]').click();
-    await source("chosen").click();
-    await confirm();
-    await expect(source("chosen")).toHaveAttribute("aria-pressed", "true");
+    await startDaily(page);
+    await openInvest(page, home);
+    // Typed by hand: this kind has no wallet in Daily, or had its turn in the run before.
+    await count(page, home, home.type, "pick");
     const add = page.locator('[data-action="add-txn"]:visible').first();
     await expect(page.locator('[data-action="invest-pick"]')).toBeVisible();
     await expect(add).toBeVisible();
@@ -60,7 +83,7 @@ for (const theme of ["light", "dark"]) {
 
       // Every month from January, then delete one.
       await add.click();
-      await form.locator('[data-pick-category="stocks"]').click();
+      await form.locator(`[data-pick-category="${home.type}"]`).click();
       await form.locator('[data-txn-add="label"]').fill(shares);
       await form.locator('[data-txn-add="amount"]').fill("100");
       await form.locator('[data-txn-add="month"]').selectOption("1");
@@ -74,88 +97,87 @@ for (const theme of ["light", "dark"]) {
       await page.locator('[data-txn-delete-confirm]').click();
       await expect(monthly).toHaveCount(made - 1);
     } finally {
-      // Leave the shared household as other tests expect it.
-      await source("daily").click();
-      // Daily is read again right away, which fills Family in: nothing waits for Daily's next change.
-      const refilled = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/api/daily?"));
-      await confirm();
-      await refilled;
-      await expect(source("daily")).toHaveAttribute("aria-pressed", "true");
-      // Wait until the server has it too.
-      await expect.poll(async () => (await (await page.request.get("/api/ledger")).json()).ledger?.investChosen || [], { timeout: 15_000 }).not.toContain(home.id);
+      // Leave the shared household as other tests expect it: nothing typed here counts any more.
+      await page.keyboard.press("Escape");
+      await count(page, home, home.type, "all");
+      await expect(page.locator(".y-row").filter({ hasText: shares })).toHaveCount(0);
     }
   });
 }
 
+/** Something the whole household keeps: one line typed in Zakat. */
+const typedLine = async (page) => {
+  await openApp(page);
+  await openTab(page, "zakat");
+  const label = `Waits ${Math.floor(Math.random() * 1e6)}`;
+  const form = page.locator("[data-zakat-asset-form]");
+  return {
+    add: async () => {
+      await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+      await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+      await form.locator('[data-zakat-asset="notes"]').fill(label);
+      await form.locator('[data-zakat-asset="amount"]').fill("12");
+      await form.locator('button[type="submit"]').click();
+      await expect(page.locator("#app").getByText(label, { exact: true })).toHaveCount(1);
+    },
+    remove: async () => {
+      await page.locator("tr, li").filter({ hasText: label }).locator('[data-action="zakat-delete"]').click();
+      await page.locator('[data-action="zakat-delete-confirm"]').click();
+      await expect(page.locator("#app").getByText(label, { exact: true })).toHaveCount(0);
+    },
+    kept: async () => JSON.stringify((await (await page.request.get("/api/ledger")).json()).ledger.years).includes(label),
+  };
+};
+
 signedIn("a change made while the one before it is still being saved is saved too", async ({ page }, info) => {
   const home = HOME[info.project.name];
   signedIn.skip(!home, "Desktop and phone cover it");
-  await openApp(page);
-  await openTab(page, "transactions");
-  await page.locator('[data-action="txn-type"][data-value="invest"]').click();
-  await page.locator(`[data-action="txn-country"][data-value="${home.id}"]`).click();
-  const source = (value) => page.locator(`[data-action="invest-source"][data-value="${value}"]`);
-  const pick = async (value) => {
-    await source(value).click();
-    await page.locator('[data-action="invest-source-confirm"]').click();
-    await expect(source(value)).toHaveAttribute("aria-pressed", "true");
-  };
-  const chosen = async () => (await (await page.request.get("/api/ledger")).json()).ledger.investChosen || [];
+  const line = await typedLine(page);
   // The server has the first save, but its answer is slow, as on a weak connection.
   let letGo;
   const held = new Promise((resolve) => (letGo = resolve));
-  let saves = 0;
+  let holding = false;
   await page.route("**/api/ledger", async (route) => {
-    if (route.request().method() !== "PUT" || (saves += 1) > 1) return route.fallback();
+    if (route.request().method() !== "PUT" || holding) return route.fallback();
     const answer = await route.fetch();
-    await held;
+    // Another screen size saving at the same moment has it asked for again: only the one that was kept is held.
+    if (answer.ok()) { holding = true; await held; }
     await route.fulfill({ response: answer });
   });
-  await pick("chosen");
-  await expect.poll(chosen).toContain(home.id);
-  await pick("daily");
+  await line.add();
+  await expect.poll(line.kept).toBe(true);
+  await line.remove();
   letGo();
-  await expect.poll(chosen, { timeout: 8000 }).not.toContain(home.id);
-  await expect(source("daily")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(line.kept, { timeout: 8000 }).toBe(false);
 });
 
 signedIn("a change the server could not take is sent again by itself", async ({ page }, info) => {
   const home = HOME[info.project.name];
   signedIn.skip(!home, "Desktop and phone cover it");
-  await openApp(page);
-  await openTab(page, "transactions");
-  await page.locator('[data-action="txn-type"][data-value="invest"]').click();
-  await page.locator(`[data-action="txn-country"][data-value="${home.id}"]`).click();
-  const source = (value) => page.locator(`[data-action="invest-source"][data-value="${value}"]`);
-  const pick = async (value) => {
-    await source(value).click();
-    await page.locator('[data-action="invest-source-confirm"]').click();
-    await expect(source(value)).toHaveAttribute("aria-pressed", "true");
-  };
-  const chosen = async () => (await (await page.request.get("/api/ledger")).json()).ledger.investChosen || [];
+  const line = await typedLine(page);
   let down = true, turnedAway = 0;
   await page.route("**/api/ledger", async (route) => {
     if (route.request().method() !== "PUT" || !down) return route.fallback();
     turnedAway += 1;
     await route.abort("connectionfailed");
   });
-  await pick("chosen");
+  await line.add();
   await expect(page.locator(".toast")).toContainText("Not saved yet");
   // Leaving now would lose it, so the browser asks first.
   const asks = () => page.evaluate(() => { const leave = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(leave); return leave.defaultPrevented; });
   expect(await asks()).toBe(true);
-  expect(await chosen()).not.toContain(home.id);
+  expect(await line.kept()).toBe(false);
   // Nobody touches anything: the next try takes it.
   down = false;
-  await expect.poll(chosen, { timeout: 12_000 }).toContain(home.id);
+  await expect.poll(line.kept, { timeout: 12_000 }).toBe(true);
   await expect.poll(asks).toBe(false);
   expect(turnedAway).toBeLessThan(4);
   // Back online, it goes at once rather than at the next try.
   down = true;
-  await pick("daily");
+  await line.remove();
   await expect.poll(asks).toBe(true);
   await expect(page.locator(".toast")).toContainText("Not saved yet");
   down = false;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect.poll(chosen, { timeout: 3000 }).not.toContain(home.id);
+  await expect.poll(line.kept, { timeout: 3000 }).toBe(false);
 });

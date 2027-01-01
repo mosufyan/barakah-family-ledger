@@ -10,19 +10,23 @@ enum AppLink: Equatable {
     /// Daily's form from a widget, Control Center or a reminder: "/US/income".
     case add(String)
     case dashboard
+    /// Zakat's own tab.
+    case zakat
     /// The family's transactions, at one kind when the link names it.
     case transactions(kind: String?)
     case assistant
     /// The card that waits in a live talk.
     case confirm
-    /// A page under More, by its name: "zakat", "activity", "tools", "security".
+    /// A page under More, by its name: "activity", "tools", "rates", "security".
     case page(String)
     case more
     /// An invite, reset or review link from an email, or nothing the app knows.
     case web(URL?)
 
     static let scheme = "familyledger"
-    static let kinds = ["expense", "income", "invest", "fixed"]
+    static let kinds = ["expense", "income", "invest"]
+    /// The kind asked for. Family's old fixed costs are expenses now, in a saved link, a shortcut or what this phone last showed.
+    static func kind(_ word: String) -> String? { word == "fixed" ? "expense" : kinds.contains(word) ? word : nil }
     private static let adds = ["expense", "income", "transfer"]
 
     init(_ url: URL) {
@@ -32,13 +36,15 @@ enum AppLink: Equatable {
         func value(_ name: String) -> String? { asked.first { $0.name == name }?.value }
         switch url.host {
         case "add": self = .add(url.path)
-        case "page": self = .page(parts.first ?? "")
+        // Zakat was a page under More before, and an older link may say so.
+        case "page": self = parts.first == "zakat" ? .zakat : .page(parts.first ?? "")
         case "more": self = .more
         case "dashboard", "year", "family": self = .dashboard
-        case "transactions": self = .transactions(kind: parts.first.flatMap { Self.kinds.contains($0) ? $0 : nil })
+        case "transactions": self = .transactions(kind: parts.first.flatMap(Self.kind))
         case "assistant", "ask": self = .assistant
         case "confirm": self = .confirm
-        case "zakat", "activity", "tools": self = .page(url.host ?? "")
+        case "zakat": self = .zakat
+        case "activity", "tools", "rates": self = .page(url.host ?? "")
         // The bar's pages have short links of their own too.
         case "budget": self = .daily(.budget)
         case "wallets": self = .daily(.wallets)

@@ -46,7 +46,7 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 8,331 tests in 299 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
+| Website and server tests | 8,550 tests in 309 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
 | Browser tests at computer, phone and tablet size | 635 pass in Chrome |
 | Safari and Firefox | 299 pass in Safari's engine, 287 in Firefox |
 | iPhone rules | 1,506 checks pass; the app builds |
@@ -71,6 +71,12 @@ flowchart LR
 | **Limits** in one place, shown before people join | The server refuses what is over them and says which one | `bigHouseholds` |
 | **Exchange rates** for each year, set and frozen by the household's owner only | Rates in anyone else's save are put back | `bigHouseholds`, `yearRates`, `accessReview` |
 | **Import** of Barakah's own exports, and of files from banks, other apps and spreadsheets | What cannot be read is left out and shown, never guessed | `dailyRoundTrip`, `dailyImportFiles`, `bankColumns` |
+| **Zakat's own tab**, and freezing a finished Zakat year | Only the household's owner can freeze or free a year. A frozen year is a complete copy, so later changes elsewhere cannot move it | `zakatFreeze`, `zakatPlace`, `zakatRules` |
+| **Investment wallets**: money put in, worth now, cash and gain or loss | A gain never counts as income. Worth from a private wallet stays out of Family, and goes when its person leaves | `dailyInvesting`, `familyInvest`, `familyInvestPrivacy` |
+| **A shared file** is shown before it is saved | It is opened on the person's own device; the key stays in the link and out of the page | `shares`, e2e `sharedFile`, `secureShare` |
+| **Error reports** | The key of a shared link, which is part of its address, could be in a speed report on some visits. Addresses are now cleaned in every kind of report before it is sent | `scrub`, `sentrySetup` |
+| **Currencies and rates** on a page of their own, and **page colours** | The same rights and figures as before; colours are kept readable by the app | `ratesPage`, `pageColors` |
+| **Your own rate on a transfer** between two currencies, with the fee apart | Kept as the two amounts that really left and arrived; the fee is an expense of its own | `transferRate` |
 | **The assistant** plans ahead, understands more wordings and keeps to Barakah | Figures are worked out on the server; members' names and most amounts are hidden from the AI service | `assistantMany1` to `assistantMany8`, `assistantThousand`, `assistantOffTopic`, `assistantReword` |
 
 ## The last review rounds

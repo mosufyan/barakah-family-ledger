@@ -10,7 +10,7 @@ enum SiriAccess {
 
     static func ledger() async throws -> LedgerStore {
         guard UserDefaults.standard.bool(forKey: key) else {
-            throw SiriProblem("Siri can't use Barakah yet. Open Barakah, go to More, and turn on Use with Siri.")
+            throw SiriProblem("Siri can't use Barakah yet. Open Barakah, tap your profile button at the top, and turn on Use with Siri.")
         }
         let store = LedgerStore.shared
         await store.refresh()
@@ -233,7 +233,7 @@ struct CheckWorthIntent: AppIntent {
         // Every kind of wallet that counts, so the parts add up to the total.
         let owed = sums.worth(of: .debt)
         let named: [(Double, String)] = [
-            (sums.worth(of: .spending) + sums.worth(of: .cash), "to spend"), (sums.worth(of: .savings), "in savings"), (sums.worth(of: .investing), "invested"),
+            (sums.worth(of: .spending) + sums.worth(of: .cash), "to spend"), (sums.worth(of: .savings), "in savings"), (sums.worth(of: .investing), "in investments"),
             (sums.worth(of: .retirement), "for retirement"), (sums.worth(of: .children), "for the children"), (sums.worth(of: .other), "in other wallets"),
         ]
         let parts = named.filter { $0.0 != 0 }.map { "\(sums.total($0.0)) \($0.1)" } + (owed != 0 ? ["\(sums.total(abs(owed))) owed"] : [])
@@ -303,7 +303,7 @@ struct NextZakatIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let reminders = Reminders.saved()
         guard reminders.zakat, let date = reminders.nextZakat else {
-            return .result(dialog: "No zakat date is set. You can set it in Barakah, under More.")
+            return .result(dialog: "No zakat date is set. You can set it in Barakah: tap your profile button at the top.")
         }
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.startOfDay(for: date)).day ?? 0
         let when = days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days, on \(date.formatted(date: .long, time: .omitted))"

@@ -664,6 +664,8 @@ export const cloudRates = () => api("./api/rates");
 export const cloudDaily = (of) => api(`./api/daily?today=${today()}${of ? `&of=${encodeURIComponent(of)}` : ""}`);
 export const cloudSaveDaily = (book, expectedUpdatedAt, of) => api("./api/daily", { method: "PUT", body: { book, expectedUpdatedAt: expectedUpdatedAt ?? null, today: today(), ...(of ? { of } : {}) } });
 export const cloudShareDaily = (change) => api("./api/daily", { method: "POST", body: change });
+/** How one's own investments count in Family: the list, what a choice would do, or saving it after a yes. */
+export const cloudInvest = (invest, expectedUpdatedAt) => api("./api/daily", { method: "POST", body: { invest, today: today(), ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) } });
 /** Receipts on one's own Daily transactions. Files come back as data, never as a page. */
 export const cloudReceipts = (entry) => api(`./api/receipts?entry=${encodeURIComponent(entry)}`);
 export const cloudReceipt = (id) => api(`./api/receipts?id=${encodeURIComponent(id)}`);

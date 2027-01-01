@@ -129,17 +129,17 @@ struct DailyExport: View {
                     Section {} footer: { Quiet { Text("For reading only. To bring transactions back into Barakah, choose Excel or CSV.") } }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Export").reports(run)
         .safeAreaInset(edge: .bottom) {
             Button(action: make) {
                 Text(run.busy ? "Making it…" : "Make the \(format.noun)")
-                    .fontWeight(.semibold).foregroundStyle(Color("CardFill"))
+                    .fontWeight(.semibold).foregroundStyle(Color.card)
                     .frame(maxWidth: 480, minHeight: 54).background(Color.brand, in: .capsule)
             }
             .buttonStyle(Pressed()).disabled(count == 0 || run.busy).opacity(count == 0 ? 0.5 : 1)
-            .padding(.horizontal).padding(.vertical, 10).frame(maxWidth: .infinity).background(Color("Page"))
+            .padding(.horizontal).padding(.vertical, 10).frame(maxWidth: .infinity).background(Color.page)
         }
         .sheet(item: $finished) { ShareView(finished: $0) }
         .onAppear { to = daily.sums.today; from = Day(to.year, to.month, 1) }

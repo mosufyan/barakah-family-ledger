@@ -37,7 +37,11 @@ struct DailyEntryForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entry: DailyBook.Entry
     @State private var typed: String
-    @State private var arrived: String
+    /// The rate of a transfer between currencies.
+    @State private var cross: TransferRate
+    @State private var fee = ""
+    /// Made once, so a save tried again is the same fee.
+    @State private var feeID = DailyBook.newID()
     @State private var repeats: Repeats?
     /// A later date counts now ("Add now", as in Buddy) or waits for its day ("Schedule").
     /// A new one counts now; one already saved keeps what it was.
@@ -51,35 +55,54 @@ struct DailyEntryForm: View {
     @State private var deleting = false
     @State private var leaving = false
     /// What the form opened with, so closing asks first only when something was typed or changed.
-    private let opened: (entry: DailyBook.Entry, typed: String, arrived: String)
+    private let opened: (entry: DailyBook.Entry, typed: String, cross: TransferRate)
     @State private var busy = false
     @State private var problem: String?
     @State private var receiptAsks = DailyReceiptAsks()
     @FocusState private var onAmount: Bool
     @FocusState private var onArrived: Bool
+    @FocusState private var onRate: Bool
+    @FocusState private var onFee: Bool
     @FocusState private var onNote: Bool
 
     init(draft: EntryDraft) {
         self.draft = draft
         _entry = State(initialValue: draft.entry)
         _typed = State(initialValue: draft.isNew ? "" : Typed.text(draft.entry.amount, DailyStore.shared.book.wallet(draft.entry.wallet)?.currency ?? .usd))
-        _arrived = State(initialValue: draft.entry.toAmount.map { Typed.text($0, DailyStore.shared.book.wallet(draft.entry.to)?.currency ?? .usd) } ?? "")
         _repeats = State(initialValue: draft.bill?.repeats ?? draft.repeats)
         _addNow = State(initialValue: draft.isNew ? true : draft.entry.now == true)
-        opened = (draft.entry, _typed.wrappedValue, _arrived.wrappedValue)
+        let store = DailyStore.shared, saved = draft.entry
+        var cross = TransferRate(mine: draft.isNew && TransferRate.usedMine)
+        if saved.type == .transfer, let from = store.book.wallet(saved.wallet)?.currency, let into = store.book.wallet(saved.to)?.currency, from != into {
+            let amount = Typed.value(_typed.wrappedValue, from)
+            if !draft.isNew { cross = TransferRate(first: .init(amount: amount ?? 0, toAmount: saved.toAmount, arrived: store.sums.arrived(saved), from: from, to: into)) }
+            Self.follow(&cross, from, into, amount)
+        }
+        _cross = State(initialValue: cross)
+        opened = (draft.entry, _typed.wrappedValue, cross)
     }
 
     private var edited: Bool {
-        daily.canChange && (entry != opened.entry || typed != opened.typed || arrived != opened.arrived)
+        daily.canChange && (entry != opened.entry || typed != opened.typed || (exchanged && cross != opened.cross) || !fee.isEmpty)
     }
 
     private var book: DailyBook { daily.book }
     private var from: Money { book.wallet(entry.wallet)?.currency ?? .usd }
     private var into: Money { book.wallet(entry.to)?.currency ?? from }
     private var amount: Double? { Typed.value(typed, from) }
-    private var exchanged: Bool { entry.type == .transfer && entry.to != nil && from != into }
+    private var exchanged: Bool { entry.type == .transfer && book.wallet(entry.to) != nil && from != into }
+    private var todays: Double? { TransferRate.todays(daily.live, from, into) }
+    /// A fee is one more expense, so only for a new transfer that happens once and counts now.
+    private var takesFee: Bool { draft.isNew && exchanged && repeats == nil && !(later && !addNow) }
+    private var feeFits: Bool { !takesFee || fee.isEmpty || (Typed.value(fee, from) ?? -1) >= 0 }
+
+    private static func follow(_ cross: inout TransferRate, _ from: Money, _ into: Money, _ amount: Double?) {
+        let store = DailyStore.shared, mine = cross.mode == .mine
+        cross.follow(from, into, amount) { mine ? TransferRate.last(in: store.book, from, into) ?? TransferRate.todays(store.live, from, into) : nil }
+    }
+    private func follow() { if exchanged { Self.follow(&cross, from, into, amount) } }
     private var ready: Bool {
-        DailyBook.noteFits(entry.note) && book.canSave(entry, amount: amount, arrived: exchanged && !arrived.isEmpty ? Typed.value(arrived, into) ?? 0 : nil)
+        DailyBook.noteFits(entry.note) && book.canSave(entry, amount: amount) && (!exchanged || cross.problem(todays) == nil) && feeFits
     }
     private var title: String {
         if draft.bill != nil { return "Edit repeating \(entry.type.rawValue)" }
@@ -120,17 +143,10 @@ struct DailyEntryForm: View {
                             Button("Swap the two wallets", systemImage: "arrow.up.arrow.down") {
                                 guard let to = entry.to else { return }
                                 (entry.wallet, entry.to) = (to, entry.wallet)
-                                arrived = ""
                             }
                             .disabled(entry.to == nil)
                         }
-                        if exchanged {
-                            row("Arrives as") { AmountField(label: "Amount that arrives", currency: into, typed: $arrived, focused: $onArrived) }
-                            if arrived.isEmpty, let amount {
-                                Text("About \(into.text(daily.sums.convert(amount, from: from, to: into))) at today's rate. Type the real amount if you know it.")
-                                    .font(.footnote).foregroundStyle(Color.soft)
-                            }
-                        }
+                        if exchanged { crossing }
                         TextField("Note", text: $entry.note, axis: .vertical).lineLimit(1...3).focused($onNote)
                             // The field is never cut behind the writer's back: past the limit the counter
                             // says how much to take out, and Save waits. (Cutting while typing left the
@@ -175,7 +191,7 @@ struct DailyEntryForm: View {
                             .font(.footnote).foregroundStyle(Color.soft).listRowBackground(Color.clear)
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .disabled(busy || !daily.canChange)
             .scrollDismissesKeyboard(.interactively)
@@ -194,7 +210,9 @@ struct DailyEntryForm: View {
                         if busy { ProgressView() } else { Button("Save", action: save).fontWeight(.semibold).disabled(!ready) }
                     }
                 }
-                if onArrived { SumKeys(typed: $arrived, currency: into) { onArrived = false } }
+                if onArrived { SumKeys(typed: arrived, currency: into) { onArrived = false } }
+                else if onRate { SumKeys(typed: rate, currency: TransferRate.pair(from, into).more) { onRate = false } }
+                else if onFee { SumKeys(typed: $fee, currency: from) { onFee = false } }
                 else if onAmount { SumKeys(typed: $typed, currency: from) { onAmount = false } }
             }
             // A swipe down can't lose what was typed: it stops, and Cancel asks first.
@@ -202,7 +220,7 @@ struct DailyEntryForm: View {
             .onAppear { if draft.isNew, daily.canChange { onAmount = true } }
             .onChange(of: entry.type) { _, type in
                 entry.category = book.usualCategory(type)
-                if type != .transfer { (entry.to, arrived) = (nil, "") } else if entry.to == nil {
+                if type != .transfer { entry.to = nil } else if entry.to == nil {
                     entry.to = book.wallets.first { !$0.archived && $0.id != entry.wallet && $0.kind == .savings }?.id ?? book.wallets.first { !$0.archived && $0.id != entry.wallet }?.id
                 }
             }
@@ -222,8 +240,9 @@ struct DailyEntryForm: View {
                 .presentationDetents(which == .day || which == .repeats ? [.medium, .large] : [.large])
                 .presentationDragIndicator(.visible)
             }
-            .onChange(of: entry.wallet) { _, _ in arrived = "" }
-            .onChange(of: entry.to) { _, _ in arrived = "" }
+            .onChange(of: typed) { _, _ in follow() }
+            .onChange(of: from) { _, _ in fee = ""; follow() }
+            .onChange(of: entry.to) { _, _ in follow() }
             .alert(draft.bill == nil ? "Delete this transaction?" : "Stop repeating this?", isPresented: $deleting) {
                 Button(draft.bill == nil ? "Delete" : "Stop", role: .destructive) {
                     let id = entry.id, bill = draft.bill?.id
@@ -240,7 +259,35 @@ struct DailyEntryForm: View {
         Line { Text(name); Gap(); value() }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(.rect)
     }
 
-    private func choose(_ which: Choosing) { onAmount = false; onNote = false; onArrived = false; choosing = which }
+    private func choose(_ which: Choosing) { onAmount = false; onNote = false; onArrived = false; onRate = false; onFee = false; choosing = which }
+
+    private var rate: Binding<String> { Binding(get: { cross.rateText }, set: { cross.typeRate($0) }) }
+    private var arrived: Binding<String> { Binding(get: { cross.arrivedText }, set: { cross.typeArrived($0) }) }
+
+    /// Between two currencies: today's rate or one's own, what arrives, and a fee.
+    @ViewBuilder private var crossing: some View {
+        let pair = TransferRate.pair(from, into), problem = cross.problem(todays)
+        Picker("Exchange rate", selection: Binding(get: { cross.mode }, set: { mode in
+            (onRate, onArrived) = (false, false)
+            cross.choose(mode, todays ?? TransferRate.last(in: book, from, into))
+        })) { ForEach(TransferRate.Mode.allCases) { Text($0.name).tag($0) } }
+            .pickerStyle(.segmented)
+        if cross.mode == .mine {
+            row("1 \(pair.one.rawValue) =") { AmountField(label: "1 \(pair.one.name)", currency: pair.more, typed: rate, digits: TransferRate.digits, focused: $onRate) }
+            row("Arrives as") { AmountField(label: "Amount that arrives", currency: into, typed: arrived, focused: $onArrived) }
+        } else {
+            row("Arrives as") {
+                Text(problem == nil ? cross.arrived(todays).map { into.text($0) } ?? "–" : "–").fontWeight(.semibold).monospacedDigit().amount()
+            }
+            .accessibilityElement(children: .combine)
+        }
+        Text(cross.words(todays)).font(.footnote).foregroundStyle(problem == nil ? Color.soft : Color("Bad"))
+        if takesFee {
+            row("Fee") { AmountField(label: "Fee", currency: from, typed: $fee, focused: $onFee) }
+            Text(feeFits ? "Optional. Saved as an expense of its own in \(book.wallet(entry.wallet)?.name ?? "this wallet")." : "Use a number above 0.")
+                .font(.footnote).foregroundStyle(feeFits ? Color.soft : Color("Bad"))
+        }
+    }
 
     private func walletRow(_ name: String, _ id: String?, _ which: Choosing) -> some View {
         let wallet = book.wallet(id ?? "")
@@ -282,14 +329,15 @@ struct DailyEntryForm: View {
 
     private func save() {
         guard ready, let amount else { return }
-        (onAmount, onNote, onArrived) = (false, false, false)
+        (onAmount, onNote, onArrived, onRate, onFee) = (false, false, false, false, false)
         var entry = entry
         entry.amount = amount
         entry.note = entry.note.trimmingCharacters(in: .whitespacesAndNewlines)
         // Only a later date that was added now keeps the mark.
         entry.now = later && addNow ? true : nil
         // Kept with the entry, so a later change of rate does not move an old balance.
-        entry.toAmount = exchanged ? Typed.value(arrived, into) ?? into.coins(daily.sums.convert(amount, from: from, to: into)) : nil
+        entry.toAmount = exchanged ? cross.toSave(todays) : nil
+        if exchanged, draft.isNew { TransferRate.remember(cross.mode) }
         let today = daily.sums.today
         let sameDay = entry.date == draft.entry.date
 
@@ -315,7 +363,11 @@ struct DailyEntryForm: View {
                 book.postBills(through: today)
             }
         } else {
-            run { $0.put(entry) }
+            let paid = takesFee ? Typed.value(fee, from) ?? 0 : 0, feeID = feeID
+            run { book in
+                book.put(entry)
+                if paid > 0 { book.put(TransferRate.fee(paid, for: entry, id: feeID, in: book)) }
+            }
         }
     }
 
@@ -357,7 +409,7 @@ struct CategoryPicker: View {
                         if !list.isEmpty { Section(group.name) { ForEach(list, content: row) } }
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page("Category")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search categories")

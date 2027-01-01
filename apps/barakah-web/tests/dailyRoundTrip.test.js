@@ -80,8 +80,8 @@ describe("Daily's own export, back into Barakah", () => {
     const rows = readTable(fixture("daily-export.csv"));
     const quote = (text) => (/[;"\n\t]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
     const save = (mark, change) => rows.map((row, i) => row.map((c, at) => quote(i ? change(c, at) : c)).join(mark)).join("\r\n");
-    const euro = (c, at) => (at === 0 ? c.replace(/^(\d+)-(\d+)-(\d+)$/, "$3.$2.$1") : [2, 8, 19, 20].includes(at) ? c.replace(/\.?0+$/, "").replace(".", ",") : c);
-    const us = (c, at) => (at === 0 ? c.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$2/$3/$1") : [2, 8, 19, 20].includes(at) ? c.replace(/\.00$/, "") : c);
+    const euro = (c, at) => ([0, 24].includes(at) ? c.replace(/^(\d+)-(\d+)-(\d+)$/, "$3.$2.$1") : [2, 8, 19, 20, 23].includes(at) ? c.replace(/\.?0+$/, "").replace(".", ",") : c);
+    const us = (c, at) => ([0, 24].includes(at) ? c.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$2/$3/$1") : [2, 8, 19, 20, 23].includes(at) ? c.replace(/\.00$/, "") : c);
     const text = save(";", euro);
     expect(seen(bring(text).book)).toEqual(seen(mine()));
     expect(seen(bring(`sep=;\r\n${text}`).book)).toEqual(seen(mine()));

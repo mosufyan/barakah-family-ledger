@@ -176,7 +176,9 @@ import notify
     @discardableResult func find(_ words: String, line: UInt = #line) -> XCUIElement {
         var last = -1.0
         for _ in 0..<14 {
-            let one = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            // The very words first: "Add" is not the "Add a transaction" of a page behind this one.
+            let exact = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
+            let one = exact.exists ? exact : app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
             // The title bar sits lower when banners are above it, and covers what is behind it.
             let bar = app.navigationBars.firstMatch, top = max(120, bar.exists ? bar.frame.maxY + 24 : 0)
             if one.exists, one.frame.midY > top, one.frame.midY < app.frame.height * 0.74 { return one }

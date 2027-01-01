@@ -40,7 +40,7 @@ describe("iPhone fit", () => {
 
   it("keeps the iPhone app content below the status bar", () => {
     const page = app("RootView.swift").match(/struct WebScreen[\s\S]*?\n\}/)[0];
-    expect(page).toMatch(/Color\("Page"\)\.ignoresSafeArea\(\)/);
+    expect(page).toMatch(/(?:Color\("Page"\)|Color\.page)\.ignoresSafeArea\(\)/);
     expect(page).not.toMatch(/WebPage\([^\n]*ignoresSafeArea/);
   });
 
@@ -56,14 +56,6 @@ describe("iPhone fit", () => {
     for (const name of [...names, "data-lp-form", "lp-banner"]) {
       expect(pages).toContain(name);
     }
-  });
-
-  it("wraps export format chips so Workbook stays fully visible", () => {
-    const phone = mediaBlocks("max-width:\\s*560px").find((block) =>
-      block.includes(".export-chip")
-    );
-    expect(phone).toBeTruthy();
-    expect(phone).toMatch(/\.scroll-chips\s*\{[^}]*flex-wrap:\s*wrap/);
   });
 
   it("wraps Total helper text inside the card", () => {

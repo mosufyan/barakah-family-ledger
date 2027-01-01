@@ -29,14 +29,14 @@ export function sceneHtml(scene) {
 }
 
 /** The website's own top menu, drawn in the demo, with the guide's section lit. */
-const NAV = ["Daily", "Budget", "Wallets", "Family", "Tools", "Zakat", "Activity", "Settings"];
+const NAV = ["Daily", "Budget", "Wallets", "Family", "Zakat", "Tools", "Activity", "Settings"];
 export function sectionOf(place = "") {
   if (place.startsWith("daily/budget")) return "Budget";
   if (place.startsWith("daily/wallets")) return "Wallets";
   if (place.startsWith("daily")) return "Daily";
   if (/^(dashboard|transactions|year)/.test(place)) return "Family";
-  if (place.startsWith("tools")) return "Tools";
   if (place.startsWith("zakat")) return "Zakat";
+  if (place.startsWith("tools")) return "Tools";
   if (place.startsWith("activity")) return "Activity";
   if (/^(settings|owner)/.test(place)) return "Settings";
   return "";

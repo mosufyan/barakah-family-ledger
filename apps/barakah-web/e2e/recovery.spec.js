@@ -20,7 +20,7 @@ async function expectFamilyYears(page, ledger) {
 
 /** Saves a backup for real and gives back the file. */
 async function save(page, kind = "Locked Barakah file") {
-  await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await page.getByRole("button", { name: "Export everything" }).click();
   const dialog = page.locator("dialog.secure-share");
   await accessible(page, "dialog.secure-share");
   await expect(dialog.getByRole("radio", { name: /Locked Excel/ })).toBeChecked();
@@ -68,6 +68,8 @@ signedIn("a backup is locked, and only its password brings it back", async ({ pa
   const box = dialog.locator('[name="ledger"]');
   if (!(await box.isChecked())) await box.check();
   await dialog.getByRole("button", { name: "Replace" }).click();
+  // Asked once more, since what is there now goes.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Replace" }).click();
   await expect(dialog).toHaveCount(0);
   await expectFamilyYears(page, saved.at(-1).ledger);
   await expectNoSidewaysScroll(page);
@@ -111,12 +113,21 @@ signedIn("everything goes out as a locked Excel file, and comes back in by ticks
   await expect(dialog.getByText("Already here", { exact: false }).first()).toBeVisible();
   await expect(dialog.getByRole("radio", { name: "Leave it as it is" })).toBeChecked();
   await accessible(page, "dialog.secure-share");
-  await dialog.getByRole("button", { name: "Bring in" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Tick what to bring in.");
+  // Nothing is ticked yet, so there is nothing to bring in.
+  await expect(dialog.getByRole("button", { name: "Bring in" })).toBeDisabled();
   expect(saved).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /2026/ }).check();
   await dialog.getByRole("radio", { name: /Add the file's transactions/ }).check();
+  // The tick boxes are small, and their words fit beside them.
+  expect(await dialog.locator("input[type=checkbox]:visible").evaluateAll((all) => Math.max(...all.map((x) => x.offsetWidth)))).toBeLessThan(30);
   await dialog.getByRole("button", { name: "Bring in" }).click();
+  // 2026 is here already, so it asks once more. Cancel changes nothing.
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("2026 will be replaced for the whole household.");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  expect(saved).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Bring in" }).click();
+  await ask.getByRole("button", { name: "Replace" }).click();
   await expect(dialog).toHaveCount(0);
   // The one transaction is already in Daily, so nothing is added twice.
   await expect(page.getByText("Daily already had every transaction, 1 year brought in")).toBeVisible();
@@ -157,7 +168,9 @@ signedIn("a file that is not a backup changes nothing", async ({ page }) => {
   });
   await openApp(page);
   await openPlace(page, "settings/backup");
-  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Choose a file").click()]);
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="restore"]').click()]);
+  // The page waits while a field of it has the focus.
+  await page.evaluate(() => document.activeElement.blur());
   const before = await page.locator(".s-page").elementHandle();
   arrive();
   await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);

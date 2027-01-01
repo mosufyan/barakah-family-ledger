@@ -1,5 +1,7 @@
 import { COUNTRIES, MONEY } from "../src/countries.js";
-import { upgradeDaily } from "../src/daily/book.js";
+import { HOLDS_CASH, INVESTING, upgradeDaily } from "../src/daily/book.js";
+import { COUNTS, MOST_CHOICES, SHOWS } from "../src/daily/familyInvest.js";
+import { keepColors } from "../src/pageColors.js";
 import { LIMITS } from "../src/limits.js";
 import { addToLog, changesIn, noShare, privateAfter, readShare, rightFor, sameWho, stamp, storeShare, WHO_CHANGED } from "./dailyShare.js";
 import { household, sql } from "./db.js";
@@ -29,6 +31,7 @@ const text = (most) => (value, where) =>
 const id = (value, where) => (typeof value === "string" && ID.test(value) ? value : bad(where));
 const flag = (value, where) => (typeof value === "boolean" ? value : bad(where));
 const color = (value, where) => (typeof value === "string" && COLOR.test(value) ? value : bad(where));
+const bodyColor = (value, where) => (value === "" ? value : color(value, where));
 const money = (value, where) =>
   typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= MOST ? value : bad(where);
 const above = (value, where) => (money(value, where) >= 0 ? value : bad(where));
@@ -45,6 +48,8 @@ const day = (value, where) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) && year >= 1900 && year <= 2200 ? value : bad(where);
 };
 const maybe = (check) => Object.assign((value, where) => check(value, where), { optional: true });
+/** Like `maybe`, but an empty one (null) is kept until the save: it says "taken out", where leaving it out says nothing. */
+const clearable = (check) => Object.assign(maybe(check), { clears: true });
 const list = (check, most) => (value, where) =>
   Array.isArray(value) && value.length <= most ? value.map((item, i) => check(item, `${where} ${i + 1}`)) : bad(where);
 /** Keeps only known fields, so a save cannot store anything else. */
@@ -54,6 +59,7 @@ const shape = (fields) => (value, where) => {
   for (const [name, check] of Object.entries(fields)) {
     if (value[name] == null) {
       if (!check.optional) bad(`${where} ${name}`);
+      if (check.clears && value[name] === null) clean[name] = null;
       continue;
     }
     clean[name] = check(value[name], `${where} ${name}`);
@@ -87,6 +93,10 @@ const book = shape({
     currency, country: maybe(country), opening: money, goal: maybe(above), inNetWorth: flag, archived: flag, invest: maybe(id),
     // How much of an investing, retirement or children wallet is cash rather than invested.
     cash: maybe(above),
+    // What was put into one before its transactions here, and the day its worth was last typed.
+    start: clearable(money), valuedOn: clearable(day),
+    // The cash in it on 1 January of a year.
+    yearCash: clearable(list(shape({ year: whole(1990, 2200), cash: above }), 60)),
   }), LIMITS.wallets),
   groups: list(shape({ id, name: text(60), color, type: oneOf("expense", "income", "savings") }), 60),
   categories: list(shape({ id, name: text(60), group: id, icon: text(60), removed: maybe(flag) }), LIMITS.categories),
@@ -94,7 +104,7 @@ const book = shape({
   imports: maybe(list(shape({
     id, name: text(80), at: whole(0, 1e11), added: whole(0, LIMITS.transactions), wallets: list(id, 200), categories: list(id, 500),
     // Groups it made, and what it moved a wallet's start by, so taking the import out puts both back.
-    groups: maybe(list(id, 60)), openings: maybe(list(shape({ wallet: id, by: money, day }), 200)),
+    groups: maybe(list(id, 60)), openings: maybe(list(shape({ wallet: id, by: money, day, start: maybe(money) }), 200)),
   }), 50)),
   bills: list(shape({ ...entry, repeats: oneOf(...REPEATS), start: day, next: day }), LIMITS.repeats),
   budget: shape({
@@ -110,7 +120,11 @@ const book = shape({
   settings: shape({
     currency, countries: maybe(list(country, 40)),
     sends: maybe(list(shape({ country, from: whole(1990, 2200), skip: maybe(list(id, 600)), to: maybe(list(shape({ category: id, to: text(80) }), 600)) }), 40)),
-    overviewColor: color, budgetColor: color, walletsColor: color,
+    // How this person's investments count in Family (src/daily/familyInvest.js). Theirs alone: nobody they share with sees it.
+    invest: clearable(list(shape({ country, from: whole(1990, 2200), kind: maybe(oneOf(...INVESTING.keys())), wallet: maybe(id), count: maybe(oneOf(...Object.keys(COUNTS))), show: maybe(oneOf(...Object.keys(SHOWS))) }), MOST_CHOICES)),
+    overviewColor: color, budgetColor: color, walletsColor: color, familyColor: maybe(color), zakatColor: maybe(color),
+    // The rest of each page. Empty matches the top.
+    overviewBody: maybe(bodyColor), budgetBody: maybe(bodyColor), walletsBody: maybe(bodyColor), familyBody: maybe(bodyColor), zakatBody: maybe(bodyColor),
     decimals: flag, roundTotals: flag,
     expenseCategory: id, incomeCategory: id, transferCategory: id,
     wallet: maybe(id),
@@ -139,6 +153,49 @@ export function checkDailyBook(value) {
   }
 }
 
+/** What an app from before these does not know of, and so leaves out of a wallet it sends. */
+const NEWER = ["start", "valuedOn", "yearCash"];
+/**
+ * Keeps them for such an app, for the same wallet in the same currency. An app that knows them sends null to take one out.
+ * They come last in a wallet, in this order, so a book nobody changed stays the same to the letter.
+ */
+export function keepInvesting(wallets, before = []) {
+  const known = new Map(before.map((w) => [w.id, w]));
+  return wallets.map((wallet) => {
+    const was = known.get(wallet.id);
+    const { start: _start, valuedOn: _day, yearCash: _cash, ...kept } = wallet;
+    for (const name of NEWER) {
+      const value = wallet[name] === undefined && was?.currency === wallet.currency ? was[name] : wallet[name];
+      if (value != null) kept[name] = value;
+    }
+    return kept;
+  });
+}
+
+/** The same for how investments count in Family, without choices for wallets that are gone. */
+function keepChoices(settings, before, wallets) {
+  const { invest: sent, ...kept } = settings;
+  const here = new Set(wallets.map((w) => w.id));
+  const list = (sent === undefined ? before?.invest ?? [] : sent ?? []).filter((x) => !x.wallet || here.has(x.wallet));
+  return list.length ? { ...kept, invest: list } : kept;
+}
+
+/**
+ * Remembers the cash a wallet held when a year began: what was last typed before it did. Only for a book last saved in
+ * an earlier year, so it is never a guess, and a figure someone typed for that day stays.
+ */
+export function turnYears(book, savedAt, at = Date.now()) {
+  // Half a day back, so an evening in America on 31 December still belongs to the year it is there.
+  const [last, now] = [savedAt, at].map((x) => new Date(new Date(x).getTime() - 43_200_000).getUTCFullYear());
+  if (!Array.isArray(book?.wallets) || !(last < now) || now - last > 60) return book;
+  return { ...book, wallets: book.wallets.map((w) => {
+    if (w.cash === undefined || !HOLDS_CASH.includes(w.kind)) return w;
+    const have = new Set((w.yearCash ?? []).map((x) => x.year));
+    const fresh = Array.from({ length: now - last }, (_, i) => last + 1 + i).filter((year) => !have.has(year)).map((year) => ({ year, cash: w.cash }));
+    return fresh.length ? { ...w, yearCash: [...(w.yearCash ?? []), ...fresh].sort((a, b) => a.year - b.year).slice(-60) } : w;
+  }) };
+}
+
 /**
  * Whoever calls this has already checked that the reader may have it: it is their own,
  * or its person shares it and `seenByOthers` comes next.
@@ -148,7 +205,7 @@ export async function readDailyBook(memberId) {
   const rows = await sql(`select payload, shared, updated_at from daily_books where member_id = $1 and household_id = $2`, [memberId, household()]);
   if (!rows[0]) return { book: null, updatedAt: null, share: noShare() };
   const { share, ...own } = opened(`daily:${memberId}`, rows[0].payload);
-  return { book: own, updatedAt: rows[0].updated_at, share: readShare(share, rows[0].shared) };
+  return { book: turnYears(own, rows[0].updated_at), updatedAt: rows[0].updated_at, share: readShare(share, rows[0].shared) };
 }
 
 /** Who each Daily is shared with, by member, for the version it was read from. Only in this server's memory, and never the book. */
@@ -203,11 +260,14 @@ export async function sharedDailies(member) {
  * Saves only over the version the caller read, in one statement, so two phones
  * saving together cannot overwrite each other. No version means a first save.
  * @param {{ memberId: string, book: object, baseUpdatedAt?: string | Date, by?: string, share?: { on: boolean, private: string[], who?: { everyone: { edit: boolean } | null, people: { id: string, edit: boolean }[] } } }} given `by` is who makes the change; `share` changes the sharing too
- * @returns {Promise<{ updatedAt: string | Date } | null>} null when it changed meanwhile
+ * @returns {Promise<{ updatedAt: string | Date, book: object } | null>} null when it changed meanwhile
  */
-export async function writeDailyBook({ memberId, book: value, baseUpdatedAt, by = memberId, share: wanted }) {
+export async function writeDailyBook({ memberId, book: given, baseUpdatedAt, by = memberId, share: wanted }) {
   // Data this server cannot open must never be replaced by something new.
   const now = await readDailyBook(memberId);
+  const coloured = now.book?.settings && given.settings ? { ...given, settings: keepColors(given.settings, now.book.settings) } : given;
+  const wallets = coloured.wallets && keepInvesting(coloured.wallets, now.book?.wallets);
+  const value = wallets ? { ...coloured, wallets, ...(coloured.settings && { settings: keepChoices(coloured.settings, now.book?.settings, wallets) }) } : coloured;
   const on = wanted ? wanted.on : now.share.on;
   const before = { everyone: now.share.everyone, people: now.share.people };
   const who = on ? wanted?.who ?? before : { everyone: null, people: [] };
@@ -234,5 +294,6 @@ export async function writeDailyBook({ memberId, book: value, baseUpdatedAt, by 
          on conflict (member_id) do nothing returning updated_at`,
         [memberId, payload, household()]
       );
-  return rows[0] ? { updatedAt: rows[0].updated_at } : null;
+  // The book as it is kept now: an older app leaves parts out, and they are still there.
+  return rows[0] ? { updatedAt: rows[0].updated_at, book: value } : null;
 }

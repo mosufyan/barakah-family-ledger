@@ -47,7 +47,7 @@ struct PhotoEditor: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color("Page"))
+            .background(Color.page)
             .navigationTitle("Edit photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

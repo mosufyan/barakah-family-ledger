@@ -234,14 +234,25 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-signedIn("export opens and fits the screen", async ({ page }) => {
+signedIn("export opens from Family, and the finished file fits the screen", async ({ page }) => {
   await openApp(page);
   await page.locator('[data-action="export-menu"]').click();
-  await expect(page.locator(".export-sheet .export-studio")).toBeVisible();
-  await expect(page.locator(".assistant-widget-fab")).toBeHidden();
+  const make = page.locator("[data-reports-make]");
+  await expect(make).toHaveText("Make the PDF");
   await expectNoSidewaysScroll(page);
-  await page.locator(".export-sheet [data-share-close]:visible").first().click();
-  await expect(page.locator(".export-sheet")).toHaveCount(0);
+  // With the keyboard: the arrows change the kind of file, and the button says so.
+  await page.locator('input[name="format"]:checked').focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(make).toHaveText("Make the Excel file");
+  await expect(page.locator('input[name="format"][value="excel"]')).toBeFocused();
+  await make.click();
+  const done = page.locator("dialog:has(.r-finished)");
+  await expect(done.getByRole("cell", { name: "Brand" })).toBeVisible();
+  await expect(done.getByRole("button", { name: "Download" })).toBeInViewport({ ratio: 1 });
+  await expectNoSidewaysScroll(page);
+  await page.keyboard.press("Escape");
+  await expect(done).toHaveCount(0);
+  await expect(make).toBeFocused();
 });
 
 test.describe("signed-out pages", () => {

@@ -49,7 +49,9 @@ export function mergeLedger(base, mine, theirs) {
     const start = isObject(base) ? base : {};
     const out = {};
     for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
-      if (key in mine && key in theirs) out[key] = mergeLedger(start[key], mine[key], theirs[key]);
+      // A frozen Zakat is one whole copy, never a mix of two.
+      if (key === "zakatFrozen" && key in mine && key in theirs) out[key] = same(theirs[key], start[key]) ? mine[key] : theirs[key];
+      else if (key in mine && key in theirs) out[key] = mergeLedger(start[key], mine[key], theirs[key]);
       else {
         const [has, kept] = key in mine ? [mine, mine[key]] : [theirs, theirs[key]];
         // Gone on one side: it stays only if the other side made or changed it.

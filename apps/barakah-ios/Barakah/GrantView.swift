@@ -70,7 +70,7 @@ struct HelpBanners: View {
             if size.isAccessibilitySize, let family = help.family, family.on, let daily = help.daily, daily.on {
                 // Two at this text size would cover the page. Each keeps its own Stop on the page this opens.
                 row("house.fill", "The Barakah admin can see your Daily, and Family and Zakat", "See until when, or stop it.", Theme.noticeGold) {
-                    pill("Open") { store.tab = .more; store.section = .appOwner }.accessibilityLabel("Open: what the Barakah admin can see")
+                    pill("Open") { store.openMore(.appOwner) }.accessibilityLabel("Open: what the Barakah admin can see")
                 }
             } else {
                 if let family = help.family, family.on { on(.family, family, canStop: store.member?.isOwner == true) }
@@ -109,7 +109,7 @@ struct HelpBanners: View {
     private func askedForMore(_ asks: [LedgerStore.Household.Help.Ask]) -> some View {
         row("hands.and.sparkles.fill", "The Barakah admin asks for your Daily, and for Family and Zakat", "Nothing is shared unless you choose it.", Color(hex: "#6B4C98")) {
             answers {
-                pill("Choose") { store.tab = .more; store.section = .appOwner }
+                pill("Choose") { store.openMore(.appOwner) }
                 pill("Not now") {
                     run {
                         for ask in asks { if let part = AccessPart(rawValue: ask.what) { try await AppHelp.decline(part) } }
@@ -387,7 +387,11 @@ struct AppOwnerPage: View {
         }
         // Its own space, apart from the household's tabs, banner and assistant.
         // However it closes (a link from a widget or a notification can take the app elsewhere), the console's sign-in ends.
-        .fullScreenCover(isPresented: $consoleOpen, onDismiss: { ConsoleSession.leave() }) { ConsoleView() }
+        .fullScreenCover(isPresented: $consoleOpen, onDismiss: {
+            ConsoleSession.leave()
+            // What was changed in there is this household's too: the pages behind it must not show the old figures.
+            Task { await store.refresh(); await DailyStore.shared.refresh() }
+        }) { ConsoleView() }
     }
 
     private func section(_ part: AccessPart, _ access: LedgerStore.Household.Help.Access?, _ help: LedgerStore.Household.Help) -> some View {

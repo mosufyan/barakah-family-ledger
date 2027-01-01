@@ -423,11 +423,11 @@ fill("Changes: edit and delete", 170, {
 });
 fill("Changes: Family", 170, {
   who: WHO, bare: true, arg: (w) => [any(["water", "the gym", "the maid", "insurance", "the gardener", "parking"]), 20 + Math.floor(rnd() * 400), any(["Gardening", "Pets", "Tools", "Robotics", "Camping", "Books", "Music lessons", "Bakery"]), any(WHO.filter((x) => homeOf(x) === homeOf(w) && x !== w)), any(["zoya", "adam", "noor", "sami", "huda", "ilyas"])], key: ([x, , c, o]) => `${x}${c}${o}`,
-  ways: [([x, n]) => `add fixed cost ${n} dollars for ${x}`, ([x, n]) => `add a fixed expense of ${n} dollars for ${x} to our family`, ([, n]) => `add an investment of ${n} dollars to 401k`, ([, , c]) => `add a new category called ${c}`, ([, n]) => `set the exchange rate to ${80 + (n % 20)}.${n % 9}`, ([, , , , e]) => `invite ${e}@example.test as a viewer`, ([, , , o]) => `change ${PEOPLE[o].name}'s role to ${PEOPLE[o].role === "editor" ? "viewer" : "editor"}`, ([, , , o]) => `remove ${PEOPLE[o].name} from the household`],
+  ways: [([, n]) => `add an investment of ${n} dollars in silver`, ([, n]) => `add an investment of ${n} dollars in gold to our family`, ([, n]) => `add an investment of ${n} dollars to 401k`, ([, , c]) => `add a new category called ${c}`, ([, n]) => `set the exchange rate to ${80 + (n % 20)}.${n % 9}`, ([, , , , e]) => `invite ${e}@example.test as a viewer`, ([, , , o]) => `change ${PEOPLE[o].name}'s role to ${PEOPLE[o].role === "editor" ? "viewer" : "editor"}`, ([, , , o]) => `remove ${PEOPLE[o].name} from the household`],
   fair: (w) => homeOf(w) !== "b",
   check: (w, _a, words) => {
-    const { role } = PEOPLE[w], open = /^add (?:fixed|a fixed|an inv)/.test(words);
-    const [action, risk] = /fixed|investment/.test(words) ? ["txn_add", "low"] : /category/.test(words) ? ["category_add", "low"] : /rate/.test(words) ? ["fx_set", "medium"] : /invite/.test(words) ? ["invite_create", "medium"] : /role/.test(words) ? ["member_set_role", "high"] : ["member_remove", "high"];
+    const { role } = PEOPLE[w], open = /^add an inv/.test(words);
+    const [action, risk] = /investment/.test(words) ? ["txn_add", "low"] : /category/.test(words) ? ["category_add", "low"] : /rate/.test(words) ? ["fx_set", "medium"] : /invite/.test(words) ? ["invite_create", "medium"] : /role/.test(words) ? ["member_set_role", "high"] : ["member_remove", "high"];
     return role === "owner" || (role === "editor" && open) ? { familyCard: { action, risk } } : { refuseChange: true };
   },
 });

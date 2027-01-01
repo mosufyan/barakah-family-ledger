@@ -52,9 +52,9 @@ describe("the rate set for a year in Family, in Daily", () => {
     expect(spent(home, "2025-01-01", "2025-12-31")).toBe(8000);
   });
   it("says which rate each year uses", () => {
-    expect(ratesWords(rates, ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Family. Any other month that has ended uses its own average.");
+    expect(ratesWords(rates, ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Currencies and rates. Any other month that has ended uses its own average.");
     expect(ratesWords(withRates({ INR: 50 }, {}, {}), ["INR"], ["2025"])).toBe("1 USD = ₹50 INR today. A month that has ended uses its own average.");
-    expect(ratesWords(withRates({ INR: 50 }, {}, { 2025: { INR: 80 }, 2026: { INR: 50 } }), ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Family.");
+    expect(ratesWords(withRates({ INR: 50 }, {}, { 2025: { INR: 80 }, 2026: { INR: 50 } }), ["INR"], ["2025", "2026"])).toBe("1 USD = ₹50 INR today. 2025 uses ₹80 INR, as set in Currencies and rates.");
   });
 });
 

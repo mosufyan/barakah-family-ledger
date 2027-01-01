@@ -1,29 +1,40 @@
 import SwiftUI
 
-/// How the year adds up, read from top to bottom like a receipt.
-/// The year's exchange rates, on the Year page: one per currency, so every country adds up to one total.
-struct YearRates: View {
+/// "Currencies and rates": each year's own exchange rates, one row for each currency, so every country adds up to one total.
+struct RatesView: View {
     @EnvironmentObject private var store: LedgerStore
     @StateObject private var run = Runner()
-    @State private var editing: LedgerCore.Total.Rate?
+    @State private var editing: LedgerCore.RatesPage.Rate?
     @State private var typed = ""
+    @State private var search = ""
 
-    private var data: LedgerCore.Total? {
+    private var data: LedgerCore.RatesPage? {
         guard store.revision > 0, !store.year.isEmpty else { return nil }
-        return try? store.core.total(store.year)
+        return try? store.core.rates(store.year, owner: canEdit)
     }
     /// Only the household owner sets, freezes or frees a year's rates. The server holds to it too.
     private var canEdit: Bool { store.member?.isOwner == true }
 
     var body: some View {
-        SwiftUI.Group {
-            if let data, !data.rates.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Rates for \(store.year)").font(.system(.title3, design: .serif).weight(.semibold))
-                    rate(data)
+        Form {
+            if let data {
+                SwiftUI.Group {
+                    Section {
+                        if !data.rates.isEmpty {
+                            Picker("Year", selection: $store.year) { ForEach(data.years) { Text($0.name).tag($0.id) } }
+                        }
+                    } footer: { Quiet {
+                        VStack(alignment: .leading, spacing: 4) { ForEach(data.notes, id: \.self) { Text($0) } }
+                    } }
+                    if canEdit, !data.rates.isEmpty { Section { buttons(data) } }
+                    if !data.rates.isEmpty { Section("Rates for \(data.year)") { rows(data) } }
                 }
+                .listRowBackground(Color.card)
             }
         }
+        .modifier(SearchWhen(on: data?.search == true, text: $search, prompt: "Search currencies"))
+        .page("Currencies and rates")
+        .sensoryFeedback(.selection, trigger: store.year)
         .reports(run)
         .alert("\(editing.map(Self.words) ?? "") for one dollar".capitalizedStart, isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { one in
             TextField("Rate", text: $typed).keyboardType(.decimalPad)
@@ -35,85 +46,44 @@ struct YearRates: View {
         } message: { _ in Text("Changes every total in \(store.year) that uses this rate.") }
     }
 
-    private static func words(_ rate: LedgerCore.Total.Rate) -> String { rate.currency == "INR" ? "rupees" : rate.name }
+    private static func words(_ rate: LedgerCore.RatesPage.Rate) -> String { rate.currency == "INR" ? "rupees" : rate.name }
 
-    /// Rupees come first, large. The others are listed under them.
-    private func rate(_ data: LedgerCore.Total) -> some View {
-        let rates = data.rates.filter { $0.currency == "INR" } + data.rates.filter { $0.currency != "INR" }, first = rates[0]
-        return VStack(alignment: .leading, spacing: 16) {
-            Line(alignment: .firstTextBaseline) {
-                Text("$1 is").foregroundStyle(.white.opacity(0.85))
-                Text("\(first.symbol)\(first.rate.formatted(.number.precision(.fractionLength(2...4))))")
-                    .font(.system(size: 42, weight: .medium, design: .serif)).contentTransition(.numericText()).amount()
+    @ViewBuilder private func rows(_ data: LedgerCore.RatesPage) -> some View {
+        let asked = data.search ? search.trimmingCharacters(in: .whitespaces).lowercased() : ""
+        let shown = data.rates.filter { asked.isEmpty || $0.find.contains(asked) }
+        ForEach(shown) { one in
+            if canEdit, !data.frozen {
+                Button {
+                    typed = one.rate.formatted(.number.grouping(.never).precision(.fractionLength(0...6)))
+                    editing = one
+                } label: { row(one, opens: true) }
+                .buttonStyle(.plain).accessibilityHint("Changes this rate")
+            } else {
+                row(one, opens: false)
+            }
+        }
+        if shown.isEmpty { Text("No currency matches.").foregroundStyle(Color.soft) }
+    }
+
+    private func row(_ one: LedgerCore.RatesPage.Rate, opens: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(one.flag).font(.title2).fixedShape().accessibilityHidden(true)
+            Line {
+                Text(one.name).foregroundStyle(Color.primary)
                 Gap()
-                if canEdit, !data.frozen {
-                    pencil(first)
-                }
-                if data.frozen { Image(systemName: "lock.fill").foregroundStyle(Color(hex: "#FFDC86")).accessibilityLabel("Frozen") }
-            }
-            ForEach(rates.dropFirst()) { one in
-                Line {
-                    Text(one.name).foregroundStyle(.white.opacity(0.85))
-                    Gap()
-                    Text("\(one.symbol)\(one.rate.formatted(.number.precision(.significantDigits(1...6))))").fontWeight(.semibold).monospacedDigit().amount()
-                    if canEdit, !data.frozen { pencil(one) }
-                }
-                .accessibilityElement(children: .contain)
-            }
-            Text(note(data)).font(.subheadline).foregroundStyle(.white.opacity(0.8))
-            if canEdit {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { buttons(data) }
-                    VStack(alignment: .leading, spacing: 10) { buttons(data) }
-                }
+                Text(one.shown).fontWeight(.semibold).monospacedDigit().foregroundStyle(opens ? Color.brand : Color.primary).amount()
             }
         }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DeepTeal())
-        .clipShape(.rect(cornerRadius: 28, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
-    private func pencil(_ rate: LedgerCore.Total.Rate) -> some View {
-        Button {
-            typed = rate.rate.formatted(.number.grouping(.never).precision(.fractionLength(0...6)))
-            editing = rate
-        } label: {
-            Image(systemName: "pencil").fontWeight(.semibold).fixedShape()
-                .frame(width: 44, height: 44).background(.white.opacity(0.14), in: .circle)
+    @ViewBuilder private func buttons(_ data: LedgerCore.RatesPage) -> some View {
+        if data.live, !data.frozen { Button(data.rates.count > 1 ? "Get today's rates" : "Get today's rate", systemImage: "arrow.clockwise", action: fetch) }
+        Button(data.frozen ? "Unfreeze" : "Freeze", systemImage: data.frozen ? "lock.open" : "lock") {
+            let next = !data.frozen, year = store.year
+            run { try await store.save(.ledger("fx_freeze", ["frozen": next])); if !next { await store.refresh() }; return next ? "\(year) rates are frozen" : data.live ? "\(year) rates follow today's again" : "\(year) rates can change again" }
         }
-        .accessibilityLabel("Change the rate of \(Self.words(rate))").buttonStyle(Pressed())
-    }
-
-    @ViewBuilder private func buttons(_ data: LedgerCore.Total) -> some View {
-        if !data.frozen {
-            if data.live { pill(data.rates.count > 1 ? "Get today's rates" : "Get today's rate", "arrow.clockwise", action: fetch) }
-        }
-        pill(data.frozen ? "Unfreeze" : "Freeze", data.frozen ? "lock.open" : "lock") {
-            let next = !data.frozen
-            run { try await store.save(.ledger("fx_freeze", ["frozen": next])); if !next { await store.refresh() }; return next ? "The rate stays as it is" : data.live ? "Follows today's rate again" : "The rate can change again" }
-        }
-    }
-
-    private func pill(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon).font(.subheadline.weight(.semibold)).fixedSize().fixedShape(.accessibility2)
-                .padding(.horizontal, 14).frame(minHeight: 44).background(.white.opacity(0.14), in: .capsule)
-        }
-        .buttonStyle(Pressed())
-    }
-
-    private func note(_ data: LedgerCore.Total) -> String {
-        if !canEdit { return data.live && !data.frozen ? "Follows today's rate until the household owner freezes it. Every total in \(store.year) uses it." : "\(store.year) keeps this rate in Family, Daily and Zakat. Only the household owner can change it." }
-        if data.frozen { return "Frozen for \(store.year), so nothing changes it by accident." }
-        if !data.live { 
-            // Its rates may come from any day, so no day is named. The website says the same.
-            let several = data.rates.count > 1
-            return "\(store.year) is over, so \(several ? "its rates stay as they are. You can still type others." : "its rate stays as it is. You can still type another.")"
-                + (data.rates.contains { !$0.typed } ? " One nobody has set is only close." : "")
-        }
-        return "Follows today's rate until you freeze it or type your own. Every total in \(store.year) uses it."
     }
 
     /// The server looks the rate up, the same way as for the assistant.
@@ -135,33 +105,6 @@ struct YearRates: View {
             await store.changedElsewhere()
             return others.isEmpty ? "Today's rate is saved" : "Today's rates are saved"
         }
-    }
-
-    private func home(_ home: LedgerCore.Total.Home) -> some View {
-        let dollars = home.currency == "USD"
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(home.name).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader).padding(.bottom, 8)
-            line("Income", Signed.of("income", home.income), color: Color("Good"))
-            line("Expenses", Signed.of("expense", home.expenses), color: Color("Minus"))
-            Divider().padding(.vertical, 8)
-            line(home.kind == "expense" ? "Spent more than earned" : "Saved", home.result, dollars ? nil : home.resultUsd, strong: home.kind == "expense" ? Color("Bad") : Color("Good"))
-            line("Invested", home.invested, dollars ? nil : home.investedUsd)
-        }
-        .padding(20)
-        .background(Color("CardFill"), in: .rect(cornerRadius: 26, style: .continuous))
-    }
-
-    private func line(_ label: String, _ value: String, _ other: String? = nil, strong: Color? = nil, color: Color? = nil) -> some View {
-        Line(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(strong == nil ? Color.soft : Color.primary)
-            Gap(least: 12)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(value).monospacedDigit().amount().fontWeight(strong == nil ? .regular : .semibold).foregroundStyle(strong ?? color ?? .primary).contentTransition(.numericText())
-                if let other { Text(other).font(.footnote).foregroundStyle(Color.soft).monospacedDigit() }
-            }
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -196,7 +139,7 @@ struct ActivityView: View {
                                 Button { kind = id } label: {
                                     Text("\(label) \(Text("\(count)").foregroundStyle(Color.soft))").font(.subheadline.weight(.semibold))
                                         .padding(.horizontal, 14).frame(minHeight: 44)
-                                        .background(kind == id ? Color("CardFill") : Color.primary.opacity(0.07), in: .capsule)
+                                        .background(kind == id ? Color.card : Color.primary.opacity(0.07), in: .capsule)
                                         .shadow(color: kind == id ? .black.opacity(0.12) : .clear, radius: 2, y: 1)
                                 }
                                 .buttonStyle(.plain)
@@ -234,7 +177,7 @@ struct ActivityView: View {
                             }
                         }
                         .accessibilityElement(children: .combine)
-                        .listRowBackground(Color("CardFill"))
+                        .listRowBackground(Color.card)
                     }
                 } header: {
                     Text(String().capitalizedFirst(day.key)).textCase(nil).foregroundStyle(Color.soft)

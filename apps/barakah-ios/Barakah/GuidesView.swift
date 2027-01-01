@@ -28,7 +28,7 @@ struct GuidesView: View {
                         .buttonStyle(.plain).accessibilityHint("Plays a short demo")
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
         }
         .overlay { if found.isEmpty { EmptyState("Nothing found", systemImage: "magnifyingglass", description: Text("Try a shorter word, such as “zakat” or “add”.")) } }
@@ -63,7 +63,7 @@ struct GuidePlayer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .background(Color("Page"))
+            .background(Color.page)
             .navigationTitle(current.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
@@ -132,7 +132,7 @@ private struct GuidePage: View {
                         RealScreen(place: guide.open, scene: guide.steps[at].scene, fill: true)
                     }
                 }
-                .frame(width: width, height: height).background(Color("Page")).clipShape(.rect(cornerRadius: corner, style: .continuous))
+                .frame(width: width, height: height).background(Color.page).clipShape(.rect(cornerRadius: corner, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Color(hex: guide.color).opacity(0.55), lineWidth: 2) }
                 .overlay {
                     if !playing {
@@ -190,7 +190,7 @@ private struct GuidePage: View {
                         Spacer(minLength: 0)
                     }
                     .padding(10).frame(minHeight: 48)
-                    .background(index == at ? Color("CardFill") : .clear, in: .rect(cornerRadius: 16, style: .continuous)).contentShape(.rect)
+                    .background(index == at ? Color.card : .clear, in: .rect(cornerRadius: 16, style: .continuous)).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Step \(index + 1). \(guide.steps[index].words)").accessibilityAddTraits(index == at ? .isSelected : [])
@@ -394,7 +394,7 @@ private struct GuideOffer: ViewModifier {
                         .buttonBorderShape(.capsule)
                     }
                     .frame(maxWidth: 560, alignment: .leading).padding(16)
-                    .background(Color("CardFill"), in: .rect(cornerRadius: 24, style: .continuous))
+                    .background(Color.card, in: .rect(cornerRadius: 24, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.primary.opacity(0.12)))
                     .shadow(color: .black.opacity(0.14), radius: 14, y: 4).fixedShape(.xxxLarge)
                     .padding(.horizontal, 16).padding(.bottom, 10)

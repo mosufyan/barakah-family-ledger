@@ -1,4 +1,5 @@
 import { countryOf, dailySums, freshBook, titleOf } from "../src/daily/book.js";
+import { allColors } from "../src/pageColors.js";
 import { LIMITS } from "../src/limits.js";
 import { mayEditShared } from "../src/roles.js";
 
@@ -164,10 +165,12 @@ function budgetWithout(budget, { categories, countries }) {
   return { ...budget, sections };
 }
 
+const nearly = (amount) => Math.round(amount * 1000) / 1000;
 /**
  * The book as anyone else may see it. Private wallets and everything that
  * touches them are left out. Money that moved between them and a wallet others see
- * is counted in what that wallet began with, in its own currency, so its balance is still right.
+ * is counted in what that wallet began with, in its own currency, so its balance is still right. So is what was put
+ * into an investing wallet, by the same amount, so its gain is right and says nothing more.
  */
 export function seenByOthers(book, share, today, rates) {
   const secret = new Set(share.private);
@@ -181,15 +184,18 @@ export function seenByOthers(book, share, today, rates) {
     add(entry.wallet, -entry.amount);
     add(entry.to, sums.arrived(entry));
   }
-  const { sends: _sends, wallet, countries, ...settings } = book.settings;
+  // Family and Zakat are drawn in each reader's own colours.
+  const { sends: _sends, invest: _invest, wallet, countries, familyColor: _f, familyBody: _fb, zakatColor: _z, zakatBody: _zb, ...settings } = book.settings;
   const alone = onlyPrivate(book, secret, hidden);
   const shownCountries = countries?.filter((c) => !alone.countries.has(c)) ?? [];
   // Which file each import came from stays with its owner.
   const { imports: _imports, ...rest } = book;
   const own = ({ imp: _imp, ...item }) => item;
+  // Only its owner needs what a wallet held when a year began, for what counts in Family.
+  const now = ({ yearCash: _cash, ...w }) => w;
   return {
     ...rest,
-    wallets: book.wallets.filter((w) => !secret.has(w.id)).map((w) => (moved.get(w.id) ? { ...w, opening: Math.round((w.opening + moved.get(w.id)) * 1000) / 1000 } : w)),
+    wallets: book.wallets.filter((w) => !secret.has(w.id)).map(now).map((w) => (moved.get(w.id) ? { ...w, opening: nearly(w.opening + moved.get(w.id)), ...(w.start == null ? {} : { start: nearly(w.start + moved.get(w.id)) }) } : w)),
     entries: book.entries.filter((x) => !hidden(x)).map(own),
     bills: book.bills.filter((x) => !hidden(x)).map(own),
     groups: book.groups.filter((g) => !alone.groups.has(g.id)),
@@ -210,7 +216,10 @@ export const logForOthers = (share) => {
  * @returns {{ book: object } | { stale: true } | { problem: string, status: number }}
  */
 export function mergeFromOthers(whole, seen, next, name) {
-  const fixed = (book) => [book.wallets.map(({ opening: _opening, ...w }) => w), book.groups, book.categories, book.budget, book.settings];
+  // An app that does not send a page colour, or sends the usual one where none was saved, has changed nothing.
+  // Nor has one that does not know when a wallet's worth was typed. What was put in moves with the opening, so neither is compared.
+  const days = new Map(seen.wallets.map((w) => [w.id, w.valuedOn]));
+  const fixed = (book) => [book.wallets.map(({ opening: _opening, start: _start, valuedOn, ...w }) => ({ ...w, valuedOn: valuedOn ?? days.get(w.id) })), book.groups, book.categories, book.budget, { ...book.settings, ...allColors(book.settings) }];
   if (!same(fixed(seen), fixed(next))) return { problem: `Only ${name} can change wallets, categories, the budget and settings here.`, status: 403 };
   const wallets = new Set(seen.wallets.map((w) => w.id));
   const categories = new Set(seen.categories.map((c) => c.id));

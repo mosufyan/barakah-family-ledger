@@ -49,7 +49,7 @@ struct ShareView: View {
             .safeAreaInset(edge: .bottom) { ways }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationBackground(Color("Page"))
+        .presentationBackground(Color.page)
         .quickLookPreview($opened)
         .sheet(isPresented: $securing) { SecureShareView(file: finished.file, title: finished.name) }
         .sheet(item: $letter) { kind in
@@ -78,7 +78,7 @@ struct ShareView: View {
                 Text("Tap to look inside").font(.subheadline).foregroundStyle(Color.soft)
             }
             .padding(28).frame(maxWidth: .infinity, minHeight: 220)
-            .background(Color("CardFill"), in: .rect(cornerRadius: 28, style: .continuous))
+            .background(Color.card, in: .rect(cornerRadius: 28, style: .continuous))
         }
     }
 
@@ -91,7 +91,7 @@ struct ShareView: View {
                         Text("Locked, by email address, with a code to open it").font(.caption)
                     }
                     .foregroundStyle(Color.brand).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 56).background(Color("CardFill"), in: .capsule)
+                    .frame(maxWidth: .infinity, minHeight: 56).background(Color.card, in: .capsule)
                 }
                 .buttonStyle(Pressed())
             }
@@ -100,7 +100,7 @@ struct ShareView: View {
                     Label("Share", systemImage: "square.and.arrow.up").fontWeight(.semibold)
                     Text("WhatsApp, Messenger or any app that takes files").font(.caption)
                 }
-                .foregroundStyle(Color("CardFill")).padding(.vertical, 8)
+                .foregroundStyle(Color.card).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 56).background(Color.brand, in: .capsule)
             }
             .buttonStyle(Pressed())
@@ -112,13 +112,13 @@ struct ShareView: View {
             }
         }
         .frame(maxWidth: 480).padding(.horizontal).padding(.vertical, 10)
-        .frame(maxWidth: .infinity).background(Color("Page"))
+        .frame(maxWidth: .infinity).background(Color.page)
     }
 
     private func direct(_ title: String, _ icon: String, _ kind: Letter) -> some View {
         Button { letter = kind } label: {
             Label(title, systemImage: icon).fontWeight(.medium).foregroundStyle(Color.brand)
-                .frame(maxWidth: .infinity, minHeight: 50).background(Color("CardFill"), in: .capsule)
+                .frame(maxWidth: .infinity, minHeight: 50).background(Color.card, in: .capsule)
         }
         .buttonStyle(Pressed())
     }

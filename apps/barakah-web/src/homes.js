@@ -6,7 +6,10 @@
 import { COUNTRIES, MONEY, countryName, currencyOf } from "./countries.js";
 import { LIMITS } from "./limits.js";
 
+/** Every list a year keeps. "fixed" left the screens: what was saved stays, and goes through every save unchanged. */
 export const LIST_TYPES = ["expense", "income", "invest", "fixed"];
+/** The lists people see and change. */
+export const SHOWN_TYPES = ["expense", "income", "invest"];
 const FIRST = {
   US: { name: "USA", target: "monthlyInvestUsd", expense: ["usa-expense", "usaItems"], income: ["usa-income", "usaIncome"], invest: ["usa-invest", "usaInvestItems"], fixed: ["usa-fixed", "usaFixed"] },
   IN: { name: "India", target: "monthlyInvestInr", expense: ["expense", "items"], income: ["income", "income"], invest: ["india-invest", "indiaInvestItems"], fixed: ["india-fixed", "indiaFixed"] },

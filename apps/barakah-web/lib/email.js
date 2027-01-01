@@ -871,7 +871,7 @@ export function chatRequestEmailTemplate({ who, at = Date.now(), theme = "light"
   const name = oneLine(who) || "Someone";
   const what = `${name} asked the assistant for a person.`;
   const asked = plainTime(at);
-  const how = "Open Barakah, then More and Chats with you. To keep it private, what they wrote is only shown there, to the owner of their household.";
+  const how = "In the iPhone app, tap your profile button at the top, then Chats with you. On the website, open Manage household, then Chats with you. To keep it private, what they wrote is only shown there, to the owner of their household.";
   const why = "Sent to you because you run Barakah.";
   const link = `${publicAppOrigin()}/`;
   return {

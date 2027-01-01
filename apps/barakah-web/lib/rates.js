@@ -109,7 +109,7 @@ export async function monthRates(now = Date.now()) {
 const yearsKept = new Map();
 /**
  * A finished year's own rates, of 15 November or the last trading day before it. A currency the central bank
- * does not publish gets today's: the Owner can type another on the Year page.
+ * does not publish gets today's: the Owner can type another in "Currencies and rates".
  */
 export async function yearRates(year, now = Date.now()) {
   const was = yearsKept.get(year);

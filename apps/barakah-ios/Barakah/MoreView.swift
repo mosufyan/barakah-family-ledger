@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The screens under More. Links in emails open some of them by name.
 enum Page: String, Hashable {
-    case tools, zakat, activity, years, exports, shares, people, security, understand, chats, assistant, signins, guides, appOwner
+    case tools, activity, years, rates, exports, shares, people, security, understand, chats, assistant, signins, guides, appOwner
     /// An invite or password link, which the website handles.
     case link
     /// The pages More lists under "Manage household".
@@ -11,9 +11,9 @@ enum Page: String, Hashable {
     var look: (title: String, icon: String, color: String) {
         switch self {
         case .tools: return ("Daily tools", "wrench.and.screwdriver.fill", "#E0664C")
-        case .zakat: return ("Zakat", "moon.stars.fill", "#3B3A68")
         case .activity: return ("Activity", "clock.arrow.circlepath", "#3D7A9A")
         case .years: return ("Years and categories", "calendar", "#DDA033")
+        case .rates: return ("Currencies and rates", "arrow.left.arrow.right", "#5F9A46")
         case .exports: return ("Reports and backup", "square.and.arrow.up", "#E0664C")
         case .shares: return ("Shared files", "lock.doc.fill", "#8C6BB8")
         case .people: return ("People", "person.2.fill", "#2FB79A")
@@ -66,8 +66,8 @@ struct MoreView: View {
             if let member = store.member { person(member) }
             Form {
                 Group {
-                    Section { link(.tools); link(.zakat); link(.guides) }
-                    Section { link(.activity); link(.years); link(.exports) }
+                    Section { link(.tools); link(.guides) }
+                    Section { link(.activity); link(.years); if hasRates { link(.rates) }; link(.exports) }
                     Section {
                         link(.people); link(.security)
                         // An older website has no such setting.
@@ -116,21 +116,19 @@ struct MoreView: View {
                 .listRowBackground(Color("CardFill"))
             }
             .scrollContentBackground(.hidden)
-            // Once the tab bar has shrunk the Ask bar sits lower, and it covered Sign out, the last row.
-            .contentMargins(.bottom, 76, for: .scrollContent)
             }
             .background(Color("Page"))
             .navigationTitle("More")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { store.more = false }.tint(.white) } }
             .task(id: store.member?.id) { if smart.choice == nil { await smart.load() } }
             .bar(Theme.more)
-            // By its value, so tapping More again leaves it as it leaves the others.
             .navigationDestination(for: String.self) { GoodToKnowPage(mine: $0).bar(Theme.more) }
             .navigationDestination(for: Page.self) { page in
                 Group { switch page {
                 case .tools: DailyTab { DailyTools() }
-                case .zakat: ZakatView()
                 case .activity: ActivityView()
                 case .years: YearsView()
+                case .rates: RatesView()
                 case .exports: ExportView()
                 case .shares: SharedFilesView()
                 case .people: PeopleView()
@@ -143,7 +141,7 @@ struct MoreView: View {
                 case .appOwner: AppOwnerPage()
                 case .link: WebScreen().page(page.look.title)
                 } }
-                .bar(page == .zakat ? Theme.zakat : Theme.more)
+                .bar(Theme.more)
             }
             .onAppear(perform: follow)
             .onChange(of: widgetAmounts) { store.updateWidgets() }
@@ -191,6 +189,9 @@ struct MoreView: View {
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens People")
     }
+
+    /// A household with only dollars has no rate to look at.
+    private var hasRates: Bool { store.homes.currencies.contains { $0.id != "USD" } }
 
     private func link(_ page: Page) -> some View {
         NavigationLink(value: page) {

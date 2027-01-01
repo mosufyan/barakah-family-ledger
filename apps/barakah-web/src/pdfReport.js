@@ -7,7 +7,6 @@ import { categoryMeta } from "./categories.js";
 import { dashboardFigures } from "./figures.js";
 import {
   categoryBreakdown,
-  fixedBudgetStatus,
   homeColor,
   insightNarrative,
   MOST_CHANGE,
@@ -252,56 +251,29 @@ export const PDF_ACCENTS = {
   slate: { brand: "#1e3a40", accent: "#3d7a9a", warm: "#b8893d" },
 };
 
+/** The names are the iPhone's, here and in the two lists below. */
 export const PDF_SECTION_KEYS = [
   ["cover", "Cover"],
-  ["snapshot", "Dashboard snapshot"],
+  ["snapshot", "The year at a glance"],
   ["rates", "Rates and giving"],
   ["countries", "Each country"],
-  ["charts", "Charts & comparisons"],
-  ["ledger", "Every transaction"],
-  ["comparison", "Selected-years page"],
+  ["charts", "Charts"],
+  ["ledger", "Transactions"],
+  ["comparison", "Years side by side"],
 ];
 
-export const PDF_DENSITY_OPTIONS = [
-  ["ultra", "Ultra-dense", "Tight 1–2 page feel"],
-  ["compact", "Compact", "Tighter margins"],
-  ["executive", "Executive", "Balanced (default)"],
-  ["relaxed", "Relaxed", "Generous spacing"],
-  ["editorial", "Editorial", "Wide showcase"],
-];
+export const PDF_DENSITY_OPTIONS = [["ultra", "Tightest"], ["compact", "Tight"], ["executive", "Normal"], ["relaxed", "Roomy"], ["editorial", "Widest"]];
 
-export const PDF_PRESETS = {
-  summary: {
-    label: "Summary",
-    hint: "Cover + snapshot",
-    sections: { cover: true, snapshot: true, rates: true, countries: false, charts: false, ledger: false, comparison: false },
-    density: "compact",
-  },
-  executive: {
-    label: "Executive",
-    hint: "Snapshot + charts",
-    sections: { cover: true, snapshot: true, rates: true, countries: true, charts: true, ledger: false, comparison: true },
-    density: "executive",
-  },
-  full: {
-    label: "Full report",
-    hint: "Everything",
-    sections: { cover: true, snapshot: true, rates: true, countries: true, charts: true, ledger: true, comparison: true },
-    density: "executive",
-  },
-  ledger: {
-    label: "Transactions only",
-    hint: "Every transaction",
-    sections: { cover: true, snapshot: false, rates: false, countries: false, charts: false, ledger: true, comparison: false },
-    density: "compact",
-  },
-  rates: true, countries: true, charts: {
-    label: "Charts focus",
-    hint: "Visuals + compare",
-    sections: { cover: true, snapshot: false, charts: true, ledger: false, comparison: true },
-    density: "relaxed",
-  },
-};
+const withParts = (...on) => Object.fromEntries(PDF_SECTION_KEYS.map(([id]) => [id, on.includes(id)]));
+/** Ready-made reports: which parts each has, and its spacing. */
+// Marked pure so the iPhone app, which has its own list, does not carry this one.
+export const PDF_PRESETS = /* @__PURE__ */ (() => ({
+  summary: { label: "Summary", sections: withParts("cover", "snapshot", "rates"), density: "compact" },
+  executive: { label: "With charts", sections: withParts("cover", "snapshot", "rates", "countries", "charts", "comparison"), density: "executive" },
+  full: { label: "Everything", sections: withParts(...PDF_SECTION_KEYS.map(([id]) => id)), density: "executive" },
+  ledger: { label: "Transactions only", sections: withParts("cover", "ledger"), density: "compact" },
+  charts: { label: "Charts only", sections: withParts("cover", "rates", "countries", "charts", "comparison"), density: "relaxed" },
+}))();
 
 export function normalizePdfSections(sections) {
   const out = {
@@ -513,7 +485,6 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   const named = (country, id) => categoryMeta(kindFor(country, "expense"), id, "other", state.customCategories);
   const alloc = moneyAllocation(year);
   const wealth = wealthMix(year);
-  const fixed = fixedBudgetStatus(state, yearId);
   const show = showIn(currency, year);
   const fromUsd = show.usd;
   const fromInr = (n) => show.from("IN", n);
@@ -580,21 +551,6 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
 
   const incomeRows = (year.income || [])
     .map((item) => `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromInr(item.amount)}</td></tr>`)
-    .join("");
-
-  const indiaFixedRows = (year.indiaFixed || [])
-    .map((item) => {
-      const monthly = Number(item.amount) || 0;
-      return `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromInr(monthly)}</td><td class="n">${fromInr(monthly * 12)}</td></tr>`;
-    })
-    .join("");
-
-  // The USA's fixed costs are kept by the year, every other country's by the month.
-  const usaFixedRows = (year.usaFixed || [])
-    .map((item) => {
-      const yearly = Number(item.amount) || 0;
-      return `<tr><td>${esc(item.label || "—")}</td><td class="n">${fromUsd(yearly / 12)}</td><td class="n">${fromUsd(yearly)}</td></tr>`;
-    })
     .join("");
 
   const usaItemsRows = (year.usaItems || [])
@@ -827,11 +783,10 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
           <tr><td>India net (income − expenses)</td><td class="n">${fromUsd(m.indiaSavings)}</td></tr>
           ` : ""}${more.map((x) => `<tr><td>${esc(x.name)} income</td><td class="n">${show.from(x.country, x.income)}</td></tr><tr><td>${esc(x.name)} net (income − expenses)</td><td class="n">${fromUsd(x.savings)}</td></tr><tr><td>${esc(x.name)} investments</td><td class="n">${show.from(x.country, x.invest)}</td></tr>`).join("")}
           <tr><td>Total savings</td><td class="n">${fromUsd(m.savings)}</td></tr>
-          ${india ? `<tr><td>India fixed investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
-          ` : ""}${usa ? `<tr><td>USA fixed investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
+          ${india ? `<tr><td>India investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
+          ` : ""}${usa ? `<tr><td>USA investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
           ` : ""}<tr><td>Investments total</td><td class="n">${fromUsd(m.investPool)}</td></tr>
-          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>${india ? `
-          <tr><td>India fixed schedule</td><td class="n">${fromInr(fixed.annual)}/yr · booked ${fromInr(fixed.booked)}</td></tr>` : ""}
+          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>
         </tbody>
       </table>
     </div>
@@ -857,7 +812,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
     <div class="page-hero">
       <div>
         <h2>${esc(year.label)} · Every transaction</h2>
-        <p class="muted">Expenses, income, investments and fixed costs in ${places.join(", ")} · ${unit}</p>
+        <p class="muted">Expenses, income and investments in ${places.join(", ")} · ${unit}</p>
       </div>
     </div>
 
@@ -879,14 +834,6 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
 
     ${investBlock("India", year.indiaInvestItems, fromInr)}
 
-    <div class="block ledger-block">
-      <h2>India fixed monthly</h2>
-      <table>
-        <thead><tr><th>Item</th><th class="n">Monthly</th><th class="n">Annual</th></tr></thead>
-        <tbody>${indiaFixedRows || `<tr><td colspan="3">No India fixed costs</td></tr>`}</tbody>
-      </table>
-    </div>
-
     ` : ""}${usa ? `<div class="block ledger-block">
       <h2>USA expenses (${(year.usaItems || []).length})</h2>
       <table>
@@ -905,13 +852,6 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
 
     ${investBlock("USA", year.usaInvestItems, fromUsd)}
 
-    <div class="block ledger-block">
-      <h2>USA fixed yearly (${(year.usaFixed || []).length})</h2>
-      <table>
-        <thead><tr><th>Item</th><th class="n">Monthly</th><th class="n">Annual</th></tr></thead>
-        <tbody>${usaFixedRows || `<tr><td colspan="3">No USA fixed costs</td></tr>`}</tbody>
-      </table>
-    </div>
     ` : ""}${more.map((x) => {
       const cells = (item) => `<td>${esc(item.label || "—")}</td>`;
       const own = (n) => `<td class="n">${show.from(x.country, n)}</td>`;
@@ -921,8 +861,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       };
       return table("expense", "expenses", `<th>Item</th><th>Category</th><th class="n">Amount</th>`, (i) => `${cells(i)}<td>${esc(named(x.country, i.category).label)}</td>${own(i.amount)}`)
         + table("income", "income", `<th>Item</th><th class="n">Amount</th>`, (i) => cells(i) + own(i.amount))
-        + investBlock(esc(x.name), listFor(year, x.country, "invest"), (n) => show.from(x.country, n))
-        + table("fixed", "fixed monthly", `<th>Item</th><th class="n">Monthly</th><th class="n">Annual</th>`, (i) => cells(i) + own(i.amount) + own((Number(i.amount) || 0) * 12));
+        + investBlock(esc(x.name), listFor(year, x.country, "invest"), (n) => show.from(x.country, n));
     }).join("")}
   </section>`;
 
@@ -1157,19 +1096,6 @@ export async function applyPdfDocumentStyles(targetDoc, css) {
   }
 }
 
-/**
- * Mount a PDF document into an iframe using srcdoc + CSP-safe styles.
- * Frame must use sandbox allowing same-origin (no scripts needed).
- * @param {HTMLIFrameElement} frame
- * @param {object} state
- * @param {object} [opts]
- * @returns {Promise<boolean>}
- */
-export function loadPdfDocumentIntoFrame(frame, state, opts = {}) {
-  if (!frame) return Promise.resolve(false);
-  return loadReportIntoFrame(frame, serializePdfHtml(buildPdfDocument(state, opts)));
-}
-
 /** Shows a finished report, one made by `buildPdfHtml`, in a sandboxed frame. */
 export function loadReportIntoFrame(frame, report) {
   // Unique mount id so we never style a stale about:blank / previous srcdoc doc.
@@ -1193,8 +1119,13 @@ export function loadReportIntoFrame(frame, report) {
       const target = frame.contentDocument;
       // Must match THIS mount — old preview markup also has .cover / data-pdf-density.
       if (target?.body?.getAttribute("data-pdf-mount") !== mountId) return false;
-      applyDeferredStyles(target);
-      void applyPdfDocumentStyles(target, css).then((ok) => finish(ok));
+      const style = () => {
+        applyDeferredStyles(target);
+        void applyPdfDocumentStyles(target, css).then((ok) => finish(ok));
+      };
+      // A page still being read would leave its later rows without their colours.
+      if (target.readyState === "loading") target.addEventListener("DOMContentLoaded", style, { once: true });
+      else style();
       return true;
     };
     const onLoad = () => {
@@ -1218,7 +1149,7 @@ export function loadReportIntoFrame(frame, report) {
 
 /**
  * Build printable PDF HTML (includes <style> for standalone / download use).
- * Prefer `loadPdfDocumentIntoFrame` for in-app preview & print iframes.
+ * Use `loadReportIntoFrame` for in-app preview & print iframes.
  */
 export function buildPdfHtml(state, yearIdOrOpts = {}) {
   return serializePdfHtml(buildPdfDocument(state, yearIdOrOpts), {

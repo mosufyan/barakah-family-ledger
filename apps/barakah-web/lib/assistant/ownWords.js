@@ -13,14 +13,14 @@ const TIME = `(?: (?:today|yesterday|(?:this|last|next) (?:week|month|quarter|ye
 const WORD = "(?!(?:when|while|if|without|except|excluding|besides|versus|vs|compared|than|but|because|not)\\b)[^\\s?!:;]{1,40}";
 const NAME = `(?!(?:me|us|it|that|this|them|average|everything|too|much)\\b)(?=[\\p{L}\\p{N}])${WORD}(?: ${WORD}){0,5}?`;
 const WHO = "(?:i|we|our family)", OUR = "(?:our|my|our family'?s)", TWO = `(?: (?:in ${YEAR} and ${YEAR}|from ${YEAR} to ${YEAR}|by year))`;
-const KIND = "(?:spending|income|savings|investments?|fixed costs)", DOES = "(?:spend|earn|save|invest)";
+const KIND = "(?:spending|income|savings|investments?)", DOES = "(?:spend|earn|save|invest)";
 
 const FORMS = [
   `how much did ${WHO} ${DOES}${TIME}`, `how much (?:did|do) ${WHO} spend on ${NAME}(?: a month)?${TIME}`, `how much did ${WHO} earn from ${NAME}${TIME}`,
   `compare ${OUR} (?:(?:income and |top )?${KIND}(?: categories)?|zakat|${NAME} ${KIND})${TWO}`, `compare the exchange rate${TWO}`, `compare ${OUR} spending this month and last month`,
   `what share of ${OUR} spending${TIME} was ${NAME}`, `what share of ${OUR} income${TIME} did we save`,
   `(?:what are|what were) ${OUR} (?:top (?:\\d+ )?(?:spending )?categories|biggest expenses)${TIME}`, `what was ${OUR} biggest expense${TIME}`,
-  `show ${OUR} (?:monthly )?(?:spending|fixed costs)(?: on ${NAME})?(?: for the last \\d+ months|${TIME})`, `show a chart of ${OUR} (?:income and )?${KIND}${TIME}`,
+  `show ${OUR} (?:monthly )?spending(?: on ${NAME})?(?: for the last \\d+ months|${TIME})`, `show a chart of ${OUR} (?:income and )?${KIND}${TIME}`,
   `show each (?:of ${OUR} investments|${NAME} transaction)${TIME}`, `show my (?:last daily transactions|daily wallets|last transactions|wallets|${NAME})${TIME}`,
   `which (?:month|year) did ${WHO} ${DOES} the most${TIME}`, `which country (?:spent|earned|invested|saved) more${TIME}`, `(?:are we|is our family) on track with ${OUR} investment target${TIME}`,
   `did ${WHO} ${DOES} more(?: on ${NAME})? this (?:month|year) than last (?:month|year)`, "what is left in my daily budget(?: this month)?", "how is my daily this month",

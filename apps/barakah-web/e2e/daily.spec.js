@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, expectNoSidewaysScroll, openApp, openTab, signedIn } from "./fixtures.js";
+import { expect, expectNoSidewaysScroll, noShareSheet, openApp, openTab, signedIn } from "./fixtures.js";
 
 signedIn.setTimeout(40_000);
 signedIn.use({ actionTimeout: 6_000 });
@@ -140,49 +140,41 @@ signedIn("every Daily page opens, reads well and fits", async ({ page }) => {
 });
 
 signedIn("Daily exports as a PDF, pictures, Excel and CSV", async ({ page }) => {
+  await noShareSheet(page);
   await openDaily(page);
   const [wallet, note] = [own("Export bank"), own("Bookshop")];
   await addWallet(page, wallet);
   await place(page, "Overview");
   await addExpense(page, { amount: "42.5", wallet, note });
   await place(page, "Tools");
-  const form = page.getByRole("dialog", { name: "Export" });
-  const open = async (kind) => {
-    await page.locator(".d-body").getByRole("button", { name: /^Export/ }).click();
-    await form.locator(".d-option", { hasText: kind }).first().click();
+  const form = page.getByRole("dialog", { name: "Export", exact: true });
+  const done = page.locator("dialog:has(.r-finished)");
+  const part = (name) => form.getByRole("switch", { name, exact: true });
+  const close = async () => {
+    await done.getByRole("button", { name: "Done" }).click();
+    await expect(done).toHaveCount(0);
   };
-  // The page may not read its own pictures back, so each is kept as it is made.
-  await page.evaluate(() => {
-    const make = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = (blob) => { if (blob.type === "image/svg+xml") void blob.text().then((text) => (window.lastDrawn = text)); return make(blob); };
-  });
-  await open("PDF");
-  await expect(form.getByAltText(/^The report for/)).toBeVisible();
+  await page.locator(".d-body").getByRole("button", { name: /^Export/ }).click();
+  const pick = (kind) => form.locator(".r-tile", { hasText: kind }).click();
+  const make = form.locator('[type="submit"]');
+  await expect(make).toHaveText("Make the PDF");
   // What goes in is chosen here. Wallets and net worth stay out until they are asked for.
-  const drawn = () => page.evaluate(() => window.lastDrawn);
-  for (const [part, on] of [["Rates and giving", true], ["Each country", true], ["Transactions", true], ["Wallets and balances", false], ["Net worth", false]]) await expect(form.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toBeChecked({ checked: on });
-  await expect.poll(drawn).toContain("Savings rate");
-  expect(await drawn()).not.toMatch(/Net worth|Moved to savings/);
-  await form.locator(".d-option", { hasText: /^\s*Net worth/ }).click();
-  await expect.poll(drawn).toContain("Net worth");
-  await form.locator(".d-option", { hasText: /^\s*Rates and giving/ }).click();
-  await expect.poll(drawn).not.toContain("Savings rate");
-  await form.locator(".d-option", { hasText: wallet }).click();
-  await expect.poll(drawn).toContain("1 wallet");
+  for (const [name, on] of [["Rates and giving", true], ["Each country", true], ["Transactions", true], ["Wallets and balances", false], ["Net worth", false]]) await expect(part(name)).toBeChecked({ checked: on });
+  const paper = done.frameLocator("iframe").locator("body");
+  await make.click();
+  await expect(paper).toContainText("Savings rate");
+  await expect(paper).not.toContainText(/Net worth|Moved to savings/);
+  await close();
+  await part("Net worth").setChecked(true);
+  await part("Rates and giving").setChecked(false);
+  await part(wallet).setChecked(true);
   await accessible(page, "dialog.daily-sheet");
+  await make.click();
+  await expect(paper).toContainText("Net worth");
+  await expect(paper).toContainText("1 wallet");
+  await expect(paper).not.toContainText("Savings rate");
+  await accessible(page, "dialog:has(.r-finished)");
   await expectNoSidewaysScroll(page);
-  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/export-${page.viewportSize().width}.png` });
-  await form.getByRole("button", { name: "Cancel" }).click();
-  // How each kind of file begins.
-  for (const [kind, end, bytes] of [["Short photo", "png", "89504e47"], ["Full photo", "png", "89504e47"], ["Excel", "xlsx", "504b0304"], ["CSV", "csv", "efbbbf44"]]) {
-    await open(kind);
-    await form.locator(".d-option", { hasText: "This year" }).click();
-    const [file] = await Promise.all([page.waitForEvent("download"), form.locator('[type="submit"]').click()]);
-    // Safari's engine on Linux, where GitHub runs this, reports the spaces as underscores.
-    expect(file.suggestedFilename().replaceAll("_", " ")).toMatch(new RegExp(`^Barakah Daily 20.*[.]${end}$`));
-    expect((await readFile(await file.path())).subarray(0, 4).toString("hex"), kind).toBe(bytes);
-    await expect(form).toHaveCount(0);
-  }
   // The print window belongs to the browser, so this checks what it was given.
   await page.evaluate(() => {
     new MutationObserver(() => {
@@ -190,9 +182,20 @@ signedIn("Daily exports as a PDF, pictures, Excel and CSV", async ({ page }) => 
       frame?.addEventListener("load", () => (frame.contentWindow.print = () => (window.printed = frame.contentDocument.body.textContent)));
     }).observe(document.body, { childList: true });
   });
-  await open("PDF");
-  await form.locator('[type="submit"]').click();
+  await done.getByRole("button", { name: "Print or save as PDF" }).click();
   await expect.poll(() => page.evaluate(() => window.printed || "")).toContain(note);
+  await close();
+  // How each kind of file begins.
+  await form.locator('[name="span"]').selectOption({ label: "This year" });
+  for (const [kind, end, bytes] of [["Short photo", "png", "89504e47"], ["Full photo", "png", "89504e47"], ["Excel", "xlsx", "504b0304"], ["CSV", "csv", "efbbbf44"]]) {
+    await pick(kind);
+    await make.click();
+    const [file] = await Promise.all([page.waitForEvent("download"), done.getByRole("button", { name: "Download" }).click()]);
+    // Safari's engine on Linux, where GitHub runs this, reports the spaces as underscores.
+    expect(file.suggestedFilename().replaceAll("_", " ")).toMatch(new RegExp(`^Barakah Daily 20.*[.]${end}$`));
+    expect((await readFile(await file.path())).subarray(0, 4).toString("hex"), kind).toBe(bytes);
+    await close();
+  }
 });
 
 signedIn("typing in a transaction is not scrambled when its receipts arrive late", async ({ page }) => {
@@ -234,4 +237,46 @@ signedIn("the list shows what came in, went out and is left, with nothing coveri
     await expect(one).toHaveText(/\d/);
     await expect(one).toBeInViewport({ ratio: 1 });
   }
+});
+
+signedIn("a search stays in the month on screen, and every month is one tap away", async ({ page }) => {
+  const [wallet, word] = [own("Bank"), own("Salary")];
+  await openDaily(page);
+  await addWallet(page, wallet);
+  await place(page, "Overview");
+  await addExpense(page, { amount: "31", wallet, note: `${word} now` });
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel(/^Amount in/).fill("32");
+  await form.locator('.d-pick[data-go="wallet"]').click();
+  await page.getByRole("dialog", { name: "Wallet" }).locator('.d-chip[data-go="pick"]', { hasText: wallet }).first().click();
+  await form.locator('.d-pick[data-go="date"]').click();
+  const days = page.getByRole("dialog", { name: "Date" });
+  await days.getByRole("button", { name: "Month before" }).click();
+  await days.locator(".d-calendar-grid").getByRole("button").nth(9).click();
+  await expect(days).toHaveCount(0);
+  await form.getByLabel("Note").fill(`${word} before`);
+  await form.locator('[type="submit"]').click();
+  await expect(form).toHaveCount(0);
+
+  await list(page);
+  const rows = page.locator(".d-day .d-row", { hasText: word });
+  const search = page.locator('.daily [data-d="search"]');
+  await search.fill(word);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("now");
+  await accessible(page, ".daily");
+  await expectNoSidewaysScroll(page);
+  const more = page.getByRole("button", { name: "Show 1 more from other months" });
+  await more.click();
+  await expect(rows).toHaveCount(2);
+  await accessible(page, ".daily");
+  // Another month is that month only again, and the words stay.
+  await page.getByRole("button", { name: "Month before" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("before");
+  await expect(search).toHaveValue(word);
+  await page.getByRole("button", { name: "Month before" }).click();
+  await expect(page.getByText(/^Nothing found in /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show 2 more from other months" })).toBeVisible();
 });

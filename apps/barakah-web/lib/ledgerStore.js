@@ -5,6 +5,7 @@ import { columns, read } from "./personal.js";
 import { liveRates, yearRates } from "./rates.js";
 import { opened, protectOnce, sealed } from "./vault.js";
 import { firstRates, withTodaysRates } from "./yearRates.js";
+import { keepZakat } from "../src/zakatYear.js";
 
 const PLACE = "ledger";
 
@@ -15,13 +16,17 @@ const PLACE = "ledger";
  *
  * @param {{ ledger: object, memberId: string, baseUpdatedAt?: string | Date | null }} params
  *   `baseUpdatedAt` null/empty writes unconditionally.
- * @returns {Promise<{ updatedAt: string | Date } | null>} null when someone else saved first
+ * @returns {Promise<{ updatedAt: string | Date, zakatKept: string[], ledger: object } | null>} null when someone else saved first.
+ *   `zakatKept`: years whose Zakat was not taken from this save, because it is frozen or only the owner may freeze it
  */
 export async function writeLedger({ ledger, memberId, baseUpdatedAt = null }) {
   const base = baseUpdatedAt ? new Date(baseUpdatedAt).toISOString() : null;
   // Data this server cannot open must never be replaced by something new.
   const before = await readLedgerRow();
-  ledger = stampAudit(before.payload, ledger, await whoIs(memberId));
+  const who = await whoIs(memberId);
+  // Every save in Barakah comes through here, so a frozen Zakat cannot be changed by any other way.
+  const zakat = keepZakat(before.payload, ledger, who);
+  ledger = stampAudit(before.payload, zakat.ledger, who);
   // Clients only see milliseconds and Postgres stores microseconds, so each version is at least one later.
   const rows = await sql(
     `update household_ledger
@@ -32,7 +37,7 @@ export async function writeLedger({ ledger, memberId, baseUpdatedAt = null }) {
      returning updated_at`,
     [JSON.stringify(await sealed(PLACE, ledger)), memberId, base, household()]
   );
-  return rows[0] ? { updatedAt: rows[0].updated_at } : null;
+  return rows[0] ? { updatedAt: rows[0].updated_at, zakatKept: zakat.kept, ledger } : null;
 }
 
 /** As many changes as Activity keeps (src/model.js). */

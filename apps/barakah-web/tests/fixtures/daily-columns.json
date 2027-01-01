@@ -182,5 +182,21 @@
   "expense",
   "chart.pie.fill",
   "#4F8FBF"
+ ],
+ [
+  "Put in",
+  "Wallet rows",
+  "What you had put into an investments wallet before its first transaction here.",
+  "4000.00",
+  "plus",
+  "#5F9A46"
+ ],
+ [
+  "Updated",
+  "Wallet rows",
+  "The day you last typed what an investments wallet is worth.",
+  "2026-03-15",
+  "calendar",
+  "#3D7A9A"
  ]
 ]

@@ -24,10 +24,23 @@ struct RootView: View {
                     if store.stale { Stale() }
                     if let help = store.household?.shownHelp { HelpBanners(help: help) }
                     if let call = assistant.call, assistant.callHidden { CallBar(call: call) }
-                    tabs.modifier(AskBar()).modifier(DailyRequests())
-                        .sheet(isPresented: $store.asking) { AssistantView() }
+                    ZStack {
+                        tabs.modifier(AskBar()).modifier(DailyRequests())
+                            .wears(page)
+                            .sheet(isPresented: $store.asking) { AssistantView().wears(nil) }
+                            .accessibilityHidden(store.more)
+                        // Over the tabs, not a sheet of its own: the assistant and a form a link asks for still open above it.
+                        if store.more {
+                            // The tools' own pages need Daily as well.
+                            MoreView().environmentObject(DailyStore.shared).wears(nil)
+                                .accessibilityAction(.escape) { store.more = false }
+                                .onAppear { UIAccessibility.post(notification: .screenChanged, argument: nil) }
+                                .transition(calm ? .opacity : .move(edge: .bottom)).zIndex(1)
+                        }
+                    }
+                    .animation(calm ? .default : .snappy(duration: 0.35), value: store.more)
                 }
-                .background(Color("Page"))
+                .background(Color.page)
             }
         }
         .animation(calm ? nil : .easeOut(duration: 0.45), value: store.phase)
@@ -54,20 +67,31 @@ struct RootView: View {
         }
     }
 
+    /// The bar and "Ask Barakah" wear the colours of the page above them.
+    private var page: PageKind {
+        switch store.tab {
+        case .daily: .overview
+        case .budget: .budget
+        case .wallets: .wallets
+        case .year: .family
+        case .zakat: .zakat
+        }
+    }
+
     private var tabs: some View {
         TabView(selection: $store.tab) {
-            DailyTab { DailyOverview() }
-                .tabItem { Label("Daily", systemImage: "chart.bar.xaxis") }.tag(AppTab.daily)
-            DailyTab { DailyBudgetView() }
-                .tabItem { Label("Budget", systemImage: "gauge.with.dots.needle.50percent") }.tag(AppTab.budget)
-            DailyTab { DailyWallets() }
-                .tabItem { Label("Wallets", systemImage: "creditcard.fill") }.tag(AppTab.wallets)
-            SwiftUI.Group { if store.yearPage == .dashboard { DashboardView() } else { TransactionsView() } }
-                .tabItem { Label("Family", systemImage: "calendar") }.tag(AppTab.year)
-            // The tools' own pages need it as well.
-            MoreView().environmentObject(DailyStore.shared)
-                .tabItem { Label("More", systemImage: "ellipsis.circle.fill") }.tag(AppTab.more)
+            DailyTab(title: "Daily") { DailyOverview() }.wears(.overview)
+                .tabItem { TabJewelLabel(.daily) }.tag(AppTab.daily)
+            DailyTab(title: "Budget") { DailyBudgetView() }.wears(.budget)
+                .tabItem { TabJewelLabel(.budget) }.tag(AppTab.budget)
+            DailyTab(title: "Wallets") { DailyWallets() }.wears(.wallets)
+                .tabItem { TabJewelLabel(.wallets) }.tag(AppTab.wallets)
+            SwiftUI.Group { if store.yearPage == .dashboard { DashboardView() } else { TransactionsView() } }.wears(.family)
+                .tabItem { TabJewelLabel(.family) }.tag(AppTab.year)
+            ZakatView().wears(.zakat)
+                .tabItem { TabJewelLabel(.zakat) }.tag(AppTab.zakat)
         }
+        .onChange(of: store.tab) { _, tab in TabJewelPlayer.play(tab) }
     }
 }
 
@@ -93,7 +117,7 @@ private struct AskBar: ViewModifier {
         HStack(spacing: 0) {
             Button { store.ask() } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "bubble.left.and.text.bubble.right.fill").foregroundStyle(Color.accentColor)
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill").foregroundStyle(Color.brand)
                     Text("Ask Barakah").fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                 }
@@ -101,13 +125,13 @@ private struct AskBar: ViewModifier {
             }
             .accessibilityHint("Opens the assistant")
             Button { store.ask(.hold) } label: {
-                Image(systemName: "mic.fill").foregroundStyle(Color.accentColor).frame(width: 52).frame(minHeight: 44).contentShape(.rect)
+                Image(systemName: "mic.fill").foregroundStyle(Color.brand).frame(width: 52).frame(minHeight: 44).contentShape(.rect)
             }
             .accessibilityLabel("Ask aloud")
             if adds {
                 Button { daily.asked = .expense } label: {
-                    Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 36, height: 36).background(Color.accentColor, in: .circle)
+                    Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(Color.onBrand)
+                        .frame(width: 36, height: 36).background(Color.brand, in: .circle)
                         .frame(width: 52).frame(minHeight: 44).contentShape(.rect)
                 }
                 .accessibilityLabel("Add a transaction")
@@ -117,6 +141,37 @@ private struct AskBar: ViewModifier {
         }
         .animation(Motion.or(.snappy), value: adds)
         .buttonStyle(.plain).fixedShape(.xLarge)
+    }
+}
+
+/// Opens More from the top right corner of each page in the bar, always the last one there.
+struct ProfileButton: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: .topBarTrailing) { Mark() }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { Mark() }
+        }
+    }
+
+    private struct Mark: View {
+        @EnvironmentObject private var store: LedgerStore
+
+        var body: some View {
+            Button { store.openMore() } label: {
+                SwiftUI.Group {
+                    if let letter = store.member?.name.trimmingCharacters(in: .whitespaces).first { Text(String(letter).uppercased()) } else { Image(systemName: "person.fill") }
+                }
+                .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#2E1D00"))
+                .frame(width: 36, height: 36)
+                .background(LinearGradient(colors: [Color(hex: "#FFDC86"), Color(hex: "#F2A65A")], startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
+                .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5) }
+                .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More").accessibilityHint("Your profile, tools and settings")
+            .accessibilityShowsLargeContentViewer { Label("More", systemImage: "person.fill") }
+        }
     }
 }
 
@@ -265,7 +320,7 @@ struct WebScreen: View {
 
     var body: some View {
         ZStack {
-            if !clear { Color("Page").ignoresSafeArea() }
+            if !clear { Color.page.ignoresSafeArea() }
             WebPage(web: web).opacity(web.failed ? 0 : 1)
             if web.failed {
                 Unreachable { web.retry(); try? await Task.sleep(for: .seconds(1)) }

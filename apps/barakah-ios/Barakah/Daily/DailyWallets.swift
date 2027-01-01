@@ -13,7 +13,7 @@ struct DailyWallets: View {
     var body: some View {
         NavigationStack {
             let sums = daily.sums, open = sums.book.wallets.filter { !$0.archived }, everywhere = daily.book.wallets.filter { !$0.archived }
-            DailyPage(title: "Wallets", color: daily.book.settings.walletsColor, choices: [(0, "")], choice: $choice) {
+            DailyPage(title: "Wallets", color: daily.book.settings.top(.wallets), choices: [(0, "")], choice: $choice) {
                 VStack(spacing: 0) {
                     TabView(selection: $card) {
                         if everything {
@@ -61,7 +61,7 @@ struct DailyWallets: View {
                 }
                 ForEach(DailyBook.Kind.allCases) { kind in
                     let list = open.filter { $0.kind == kind }
-                    if !list.isEmpty { cards(kind.name, list) }
+                    if !list.isEmpty { cards(kind.name, list, kind.holdsCash ? sums.investing(of: kind) : nil) }
                 }
                 let old = sums.book.wallets.filter(\.archived)
                 if !old.isEmpty {
@@ -98,20 +98,92 @@ struct DailyWallets: View {
         .buttonStyle(Pressed())
     }
 
-    private func cards(_ title: String, _ list: [DailyBook.Wallet]) -> some View {
-        Panel(title: title) {
+    private func cards(_ title: String, _ list: [DailyBook.Wallet], _ together: DailySums.Together? = nil) -> some View {
+        let each = daily.sums.investing(of: nil).each
+        return Panel(title: title) {
+            if let together {
+                VStack(alignment: .leading, spacing: 10) {
+                    InvestFacts(figures: together.all) { daily.sums.total($0) }
+                    if together.count > 1 {
+                        ForEach([together.knownText, together.cashText].compactMap { $0 }, id: \.self) { Text($0).font(.footnote).foregroundStyle(Color.soft) }
+                    }
+                }
+                .padding(14).background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 18, style: .continuous))
+            }
             VStack(spacing: 0) {
                 ForEach(list) { wallet in
                     if wallet.id != list.first?.id { Divider().padding(.leading, 56) }
-                    NavigationLink(value: wallet.id) { WalletRow(wallet: wallet) }.buttonStyle(.plain)
+                    NavigationLink(value: wallet.id) { WalletRow(wallet: wallet, invest: each[wallet.id]) }.buttonStyle(.plain)
                 }
             }
         }
     }
 }
 
+/// "Gain $1,120.00 (20%)" with an arrow up, or a loss with one down. The word is always there, so colour is never alone.
+private struct GainLine: View {
+    let gain: Double
+    let percent: Double?
+    let say: (Double) -> String
+
+    var body: some View {
+        InvestGain(word: DailySums.Invested.word(gain), text: say(abs(gain)), share: percent.map(DailySums.Invested.share))
+    }
+}
+
+/// What an investing wallet, or a whole group, is made of. What nobody said has no figure, never a zero.
+private struct InvestFacts: View {
+    let figures: DailySums.Invested
+    let say: (Double) -> String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let cash = Color(light: "#2C7FB8", dark: "#7CC0EE"), inside = Color(light: "#7B5CC4", dark: "#BBA4F2")
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let pair = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            pair {
+                if let putIn = figures.putIn { fact("You put in", putIn) }
+                fact("Worth now", figures.worth)
+            }
+            if let gain = figures.gain { GainLine(gain: gain, percent: figures.percent, say: say) }
+            if let cash = figures.cash, let inside = figures.inside {
+                if cash + inside > 0 { bar(cash / (cash + inside)) }
+                pair {
+                    fact("Cash in it", cash, Self.cash)
+                    fact("In investments", inside, Self.inside)
+                }
+            }
+        }
+    }
+
+    private func fact(_ name: String, _ amount: Double, _ tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                if let tint { Circle().fill(tint).frame(width: 9, height: 9).accessibilityHidden(true) }
+                Text(name).font(.footnote).foregroundStyle(Color.soft)
+            }
+            Text(say(amount)).font(.headline).monospacedDigit().amount()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
+
+    /// Cash against investments. Both are in words under it, so it is for the eye alone.
+    private func bar(_ share: Double) -> some View {
+        GeometryReader { space in
+            let gap: CGFloat = share > 0 && share < 1 ? 3 : 0, wide = max(0, space.size.width - gap)
+            HStack(spacing: gap) {
+                if share > 0 { Capsule().fill(Self.cash).frame(width: share < 1 ? max(0, min(wide - 6, max(6, wide * share))) : wide) }
+                if share < 1 { Capsule().fill(Self.inside) }
+            }
+        }
+        .frame(height: 10).accessibilityHidden(true)
+    }
+}
+
 private struct WalletRow: View {
     let wallet: DailyBook.Wallet
+    var invest: DailySums.Invested?
     @EnvironmentObject private var daily: DailyStore
 
     var body: some View {
@@ -132,15 +204,21 @@ private struct WalletRow: View {
                         }
                     }
                 }
-                if let split = wallet.split(balance) {
-                    let text = { (amount: Double) in wallet.currency.text(amount, decimals: daily.book.settings.decimals) }
-                    Text("Cash \(text(split.cash)) · Invested \(text(split.invested))").font(.caption).foregroundStyle(Color.soft).monospacedDigit()
+                if let invest {
+                    let say = { (amount: Double) in wallet.currency.text(amount, decimals: daily.book.settings.decimals) }
+                    if let gain = invest.gain { GainLine(gain: gain, percent: invest.percent, say: say).font(.subheadline) }
+                    else if daily.isOwn { Text("Add what you put in").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand) }
+                    let parts = [invest.putIn.map { "You put in \(say($0))" }, invest.cash.map { "Cash in it \(say($0))" }, invest.inside.map { "In investments \(say($0))" }].compactMap { $0 }
+                    if !parts.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) { ForEach(parts, id: \.self) { Text($0) } }
+                            .font(.caption).foregroundStyle(Color.soft).monospacedDigit()
+                    }
                 }
                 if let goal = wallet.goal, goal > 0 { Meter(share: balance / goal, color: Color(hex: wallet.color)) }
             }
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
         }
-        .frame(minHeight: 62).contentShape(.rect).accessibilityElement(children: .combine)
+        .padding(.vertical, invest == nil ? 0 : 12).frame(minHeight: 62).contentShape(.rect).accessibilityElement(children: .combine)
     }
 }
 
@@ -150,19 +228,23 @@ private struct WalletPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: EntryDraft?
     @State private var editing = false
+    /// The form, opened at what was put in.
+    @State private var adding = false
+    @State private var valuing = false
     @State private var all = false
 
     var body: some View {
         if let wallet = daily.book.wallet(id) {
-            let balance = daily.balances[id] ?? 0
+            let balance = daily.balances[id] ?? 0, invest = daily.sums.investing([wallet]).each[id]
             let entries = daily.book.entries.filter { $0.wallet == id || $0.to == id }.enumerated().sorted { ($0.element.date, $0.offset) > ($1.element.date, $1.offset) }.map(\.element)
             ScrollView {
                 VStack(spacing: 16) {
                     VStack(spacing: 6) {
                         Image(systemName: wallet.icon).font(.title).accessibilityHidden(true)
-                        Text(wallet.kind == .debt && balance < 0 ? "Still to pay" : "Balance").font(.callout).opacity(0.85)
+                        Text(wallet.kind == .debt && balance < 0 ? "Still to pay" : invest != nil ? "Worth now" : "Balance").font(.callout).opacity(0.85)
                         Text(wallet.currency.text(wallet.kind == .debt && balance < 0 ? -balance : balance, decimals: daily.book.settings.decimals))
                             .font(.system(size: 46, weight: .medium, design: .serif)).monospacedDigit().amount()
+                        if let day = invest?.updated { Text(DailySums.Invested.updated(day)).font(.footnote).opacity(0.85) }
                         if let goal = wallet.goal, goal > 0 {
                             ProgressView(value: min(1, max(0, balance / goal))).tint(.white).padding(.top, 8).accessibilityHidden(true)
                             Text(balance >= goal ? "You reached your goal of \(wallet.currency.text(goal))" : "\(wallet.currency.text(goal - balance)) to go to \(wallet.currency.text(goal))").font(.callout)
@@ -174,6 +256,15 @@ private struct WalletPage: View {
                     HStack(spacing: 10) {
                         action("Expense", "minus", .expense); action("Income", "plus", .income); action("Transfer", "arrow.left.arrow.right", .transfer)
                     }
+                    if let invest {
+                        Panel {
+                            InvestFacts(figures: invest) { wallet.currency.text($0, decimals: daily.book.settings.decimals) }
+                            if daily.isOwn {
+                                if invest.putIn == nil { wide("Add what you put in", "plus") { adding = true } }
+                                wide("Update value", "pencil") { valuing = true }
+                            }
+                        }
+                    }
                     if entries.isEmpty {
                         EmptyState("No transactions yet", systemImage: "tray", description: Text("What you add to this wallet shows here."))
                     } else {
@@ -183,13 +274,23 @@ private struct WalletPage: View {
                 }
                 .padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
             }
-            .page(wallet.name).bar(daily.book.settings.walletsColor)
+            .page(wallet.name).bar(daily.book.settings.top(.wallets))
             .toolbar { if daily.isOwn { ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } } } }
             .sheet(isPresented: $editing) { WalletForm(wallet: wallet).environmentObject(daily) }
+            .sheet(isPresented: $adding) { WalletForm(wallet: wallet, atPutIn: true).environmentObject(daily) }
+            .sheet(isPresented: $valuing) { ValueForm(wallet: wallet).environmentObject(daily) }
             .sheet(item: $draft) { DailyEntryForm(draft: $0).environmentObject(daily) }
         } else {
-            Color("Page").onAppear { dismiss() }
+            Color.page.onAppear { dismiss() }
         }
+    }
+
+    private func wide(_ name: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
+                .frame(maxWidth: .infinity, minHeight: 46).background(Color.brand.opacity(0.12), in: .capsule)
+        }
+        .buttonStyle(Pressed())
     }
 
     private func action(_ name: String, _ icon: String, _ type: DailyBook.EntryKind) -> some View {
@@ -199,9 +300,59 @@ private struct WalletPage: View {
             draft = new
         } label: {
             VStack(spacing: 6) { Image(systemName: icon).font(.headline).frame(height: 20); Text(name).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7) }
-                .frame(maxWidth: .infinity, minHeight: 62).background(Color("CardFill"), in: .rect(cornerRadius: 18, style: .continuous))
+                .frame(maxWidth: .infinity, minHeight: 62).background(Color.card, in: .rect(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(Pressed()).disabled(type == .transfer && daily.book.wallets.filter { !$0.archived }.count < 2)
+    }
+}
+
+private let cashHint = "Part of what it is worth now, not extra."
+
+/// One amount in a wallet's form, with a few words under it when it needs them.
+private struct AmountRow: View {
+    let name: String
+    let currency: Money
+    @Binding var typed: String
+    @FocusState.Binding var focused: Bool
+    var hint: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Line { Text(name); Gap(); AmountField(label: name, currency: currency, typed: $typed, empty: "Amount", focused: $focused).accessibilityHint(hint ?? "") }
+            if let hint { Text(hint).font(.footnote).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true) }
+        }
+        .contentShape(.rect).onTapGesture { focused = true }
+        .toolbar { if focused { SumKeys(typed: $typed, currency: currency) { focused = false } } }
+    }
+}
+
+/// What an investing wallet is worth today and how much of it is cash, saved together. What was put in stays as it is.
+private struct ValueForm: View {
+    let wallet: DailyBook.Wallet
+    @EnvironmentObject private var daily: DailyStore
+    @State private var worth: String
+    @State private var cash: String
+    @FocusState private var onWorth: Bool
+    @FocusState private var onCash: Bool
+
+    init(wallet: DailyBook.Wallet) {
+        self.wallet = wallet
+        _worth = State(initialValue: Typed.text(wallet.currency.coins(DailyStore.shared.balances[wallet.id] ?? 0), wallet.currency))
+        _cash = State(initialValue: wallet.cash.map { Typed.text($0, wallet.currency) } ?? "")
+    }
+
+    var body: some View {
+        let value = Typed.value(worth, wallet.currency), part = Typed.value(cash, wallet.currency)
+        DailySheet(title: "Update value", ready: value != nil && (cash.isEmpty || (part ?? -1) >= 0)) {
+            guard let value else { return nil }
+            let id = wallet.id, sums = daily.sums
+            return { $0.value(id, worth: value, cash: part, rates: sums.rates, today: sums.today) }
+        } content: {
+            Section {
+                AmountRow(name: "Worth now", currency: wallet.currency, typed: $worth, focused: $onWorth)
+                AmountRow(name: "Cash in it", currency: wallet.currency, typed: $cash, focused: $onCash, hint: cashHint)
+            }
+        }
     }
 }
 
@@ -222,9 +373,18 @@ struct WalletForm: View {
     @FocusState private var onGoal: Bool
     @State private var cash = ""
     @FocusState private var onCash: Bool
+    /// All that was put in so far, and the same as it was opened: left alone, what is stored stays.
+    @State private var putIn: String
+    private let putShown: String
+    private let atPutIn: Bool
+    @FocusState private var onPutIn: Bool
 
-    init(wallet: DailyBook.Wallet?) {
+    init(wallet: DailyBook.Wallet?, atPutIn: Bool = false) {
         isNew = wallet == nil
+        self.atPutIn = atPutIn
+        let before = wallet.flatMap { w in DailyStore.shared.sums.investing([w]).each[w.id]?.putIn.map { Typed.text($0, w.currency) } } ?? ""
+        putShown = before
+        _putIn = State(initialValue: before)
         var start = wallet ?? DailyBook.Wallet()
         let shown = DailyStore.shared.sums
         start.country = wallet?.place ?? shown.country ?? shown.countries[0]
@@ -260,7 +420,7 @@ struct WalletForm: View {
         let changed = sharing.on && secret != sharing.private.contains(id)
         // Made private before it is saved, so the household never sees it, even for a moment.
         let keep: () async throws -> Void = { try await daily.share(on: true, hidden: secret ? sharing.private + [id] : sharing.private.filter { $0 != id }) }
-        return DailySheet(title: isNew ? "New wallet" : "Edit wallet", ready: !wallet.name.trimmingCharacters(in: .whitespaces).isEmpty, first: changed && secret ? keep : nil, after: changed && !secret ? keep : nil) {
+        return DailySheet(title: isNew ? "New wallet" : "Edit wallet", ready: !wallet.name.trimmingCharacters(in: .whitespaces).isEmpty && (!wallet.holdsCash || putIn.isEmpty || Typed.value(putIn, wallet.currency) != nil), first: changed && secret ? keep : nil, after: changed && !secret ? keep : nil) {
             var wallet = wallet
             wallet.name = String(wallet.name.trimmingCharacters(in: .whitespaces).prefix(60))
             wallet.goal = wallet.kind == .debt ? nil : Typed.value(goal, wallet.currency).flatMap { $0 > 0 ? $0 : nil }
@@ -268,16 +428,13 @@ struct WalletForm: View {
             // Empty means not tracked; only kinds that hold investments keep it.
             wallet.cash = wallet.holdsCash ? Typed.value(cash, wallet.currency).flatMap { $0 >= 0 ? $0 : nil } : nil
             let wanted = wallet.kind.wanted(Typed.value(typed, wallet.currency) ?? 0, now: given?.balance)
-            let usual = usual, isNew = isNew, sums = daily.sums
+            let usual = usual, isNew = isNew, sums = daily.sums, all = Typed.value(putIn, wallet.currency), said = putIn != putShown, valued = !isNew || !typed.isEmpty
             return { book in
                 // The first wallet somewhere new must not move the limits already set.
                 if !book.countries.contains(wallet.place), !book.wallets.isEmpty || book.settings.countries != nil { book.settle(sums.rates) }
-                if let wanted {
-                    // What was in it at the start moves, so its transactions stay as they are.
-                    let moved = isNew ? 0 : (DailySums(book, rates: sums.rates, today: sums.today).balances()[wallet.id] ?? 0) - (book.wallet(wallet.id)?.opening ?? 0)
-                    wallet.opening = wallet.currency.coins(wanted - moved)
-                } else { wallet.opening = book.wallet(wallet.id)?.opening ?? wallet.opening }
-                book.put(wallet)
+                // A new wallet with nothing in it has had nothing put in. Any other that says nothing stays unknown.
+                let putIn: Double?? = said ? .some(all) : isNew && (wanted ?? 0) == 0 ? .some(0) : .none
+                book.keep(wallet, worth: valued ? wanted : nil, putIn: putIn, rates: sums.rates, today: sums.today)
                 if usual { book.settings.wallet = wallet.id } else if book.settings.wallet == wallet.id { book.settings.wallet = nil }
             }
         } content: {
@@ -315,9 +472,13 @@ struct WalletForm: View {
                     Section("More countries") { ForEach(Land.all.filter { !mine.contains($0.code) }) { Text("\($0.flag) \($0.name)").tag($0.code) } }
                 }
                 Picker("Currency", selection: $wallet.currency) { ForEach(currencies) { Text("\($0.name) (\($0.rawValue))").tag($0) } }.disabled(used)
-                amount(wallet.kind == .debt ? "Still to pay" : isNew ? "In it today" : "Balance now", $typed, $onBalance)
+                amount(wallet.kind == .debt ? "Still to pay" : wallet.holdsCash ? "Worth now" : isNew ? "In it today" : "Balance now", $typed, $onBalance)
+                if wallet.holdsCash {
+                    amount("You put in so far", $putIn, $onPutIn, "Everything you have moved in, less what you took out. Leave empty if you don't know.")
+                        .task { if atPutIn { try? await Task.sleep(for: .milliseconds(500)); onPutIn = true } }
+                    amount("Cash in it", $cash, $onCash, cashHint)
+                }
                 if wallet.kind != .debt { amount("Goal", $goal, $onGoal) }
-                if wallet.holdsCash { amount("Cash in it", $cash, $onCash) }
                 if wallet.kind != .debt {
                     Picker("Investment", selection: $wallet.invest) {
                         Text("No").tag(String?.none)
@@ -352,9 +513,7 @@ struct WalletForm: View {
         .reports(run)
     }
 
-    private func amount(_ name: String, _ typed: Binding<String>, _ focus: FocusState<Bool>.Binding) -> some View {
-        Line { Text(name); Gap(); AmountField(label: name, currency: wallet.currency, typed: typed, focused: focus) }
-            .contentShape(.rect).onTapGesture { focus.wrappedValue = true }
-            .toolbar { if focus.wrappedValue { SumKeys(typed: typed, currency: wallet.currency) { focus.wrappedValue = false } } }
+    private func amount(_ name: String, _ typed: Binding<String>, _ focus: FocusState<Bool>.Binding, _ hint: String? = nil) -> some View {
+        AmountRow(name: name, currency: wallet.currency, typed: typed, focused: focus, hint: hint)
     }
 }
