@@ -36,6 +36,7 @@ export async function liveRates(now = Date.now()) {
 export function forgetRates() {
   [kept, next, asking] = [null, 0, null];
   [months, monthsNext, monthsAsking] = [null, 0, null];
+  yearsKept.clear();
 }
 
 const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
@@ -103,6 +104,29 @@ export async function monthRates(now = Date.now()) {
     .finally(() => { monthsAsking = null; });
   await monthsAsking;
   return months ?? {};
+}
+
+const yearsKept = new Map();
+/**
+ * A finished year's own rates, of 15 November or the last trading day before it. A currency the central bank
+ * does not publish gets today's: the Owner can type another on the Year page.
+ */
+export async function yearRates(year, now = Date.now()) {
+  const was = yearsKept.get(year);
+  if (was && now < was.until) return was.rates;
+  const day = `${year}-11-15`;
+  let bank = null;
+  if (now > Date.parse(day)) {
+    try {
+      const res = await fetch(`https://api.frankfurter.dev/v1/${day}?base=USD`, { signal: AbortSignal.timeout(4000) });
+      const data = res.ok ? await res.json() : null;
+      if (String(data?.date).startsWith(year)) bank = Object.fromEntries(Object.entries(data.rates ?? {}).filter(([code, rate]) => sensible(code, rate)));
+    } catch { /* Tried again later. */ }
+  }
+  // Without the bank's answer nothing is given: today's would look like that year's own, and stay.
+  const rates = bank ? { rates: { ...(await liveRates()), ...bank }, own: Object.keys(bank) } : null;
+  yearsKept.set(year, { rates, until: now + (rates ? DAY : PAUSE) });
+  return rates;
 }
 
 /** Whether a book uses money other than dollars. */

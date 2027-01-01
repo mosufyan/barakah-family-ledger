@@ -117,7 +117,8 @@ describe("normalizeState", () => {
   it("fills blank years and clamps role", () => {
     const state = normalizeState({ role: "hacker", years: {} });
     expect(state.role).toBe("owner");
-    expect(Object.keys(state.years).sort()).toEqual(["2024", "2025", "2026"]);
+    const year = new Date().getFullYear();
+    expect(Object.keys(state.years).sort()).toEqual([year - 2, year - 1, year].map(String));
   });
 
   it("preserves per-year fxFrozen lock", () => {

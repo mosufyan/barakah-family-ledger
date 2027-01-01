@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkDailyBook } from "../lib/dailyBook.js";
-import { countWords, freshBook, NOTE_MOST } from "../src/daily/book.js";
+import { countWords, freshBook, lively, NOTE_MOST } from "../src/daily/book.js";
 import { BEFORE, importInto, importsOf, readImport, removeImport, tableRows, wasImported, writeTable } from "../src/daily/table.js";
 
 const full = () => readImport(`Date,Type,Amount,Currency,Wallet,To wallet,Note,Wallet kind,In net worth,Archived
@@ -132,5 +132,55 @@ describe("the words beside a note as it fills up", () => {
     expect(checkDailyBook(made.book).problem).toBeUndefined();
     made.book.entries[0].note += "x";
     expect(checkDailyBook(made.book).problem).toBeTruthy();
+  });
+});
+
+describe("another app's groups and categories", () => {
+  const file = (rows) => readImport(`Date,Type,Amount,Category,Head category,Wallet\n${rows}\n`);
+  const buddy = file(`2026-12-01,Expense,-9,Uber,Transportation,Bank
+2026-12-01,Expense,-8,Meals,Food & drinks,Bank
+2026-12-01,Expense,-7,Restaurant,Food & drinks,Bank
+2026-12-01,Expense,-6,Hair cut,Miscellaneous,Bank
+2026-12-01,Expense,-5,Parcels,Miscellaneous,Bank
+2026-12-01,Income,4,Prize,Miscellaneous,Bank
+2026-12-01,Expense,-3,Vet,Pets,Bank`);
+
+  it("go into the groups already here, never into a second one beside them", () => {
+    const start = freshBook();
+    const made = importInto(buddy, start);
+    const groupOf = (name) => made.book.categories.find((c) => c.name === name)?.group;
+    expect(made.book.groups.slice(start.groups.length).map((g) => g.name)).toEqual(["Pets"]);
+    expect([groupOf("Uber"), groupOf("Meals"), groupOf("Parcels"), groupOf("Prize")]).toEqual(["transport", "food", "misc", "income"]);
+    expect(made.newCategories).toEqual(["Uber", "Meals", "Parcels", "Prize", "Vet"]);
+    expect(made.book.entries.map((e) => e.category).slice(2, 4)).toEqual(["restaurant", "haircut"]);
+    expect(made.book.categories.find((c) => c.name === "Uber").icon).toBe("car.fill");
+    expect(checkDailyBook(made.book).problem).toBeUndefined();
+  });
+
+  it("a new group gets a colour of its own, never grey", () => {
+    const { book } = importInto(buddy, freshBook());
+    const pets = book.groups.at(-1).color;
+    expect(book.groups.filter((g) => g.color === pets)).toHaveLength(1);
+    expect(pets).not.toBe("#6B7FA8");
+  });
+
+  it("draws a grey saved by an earlier version in colour", () => {
+    expect([lively("#7a868c"), lively(undefined), lively("#DDA033")]).toEqual(["#6B7FA8", "#6B7FA8", "#DDA033"]);
+  });
+
+  it("a name that only looks alike stays apart, and so does one in another script", () => {
+    const { newCategories } = importInto(file(`2026-12-01,Income,4,Subscription,Income,Bank
+2026-12-01,Expense,-4,Gift,Lifestyle,Bank
+2026-12-01,Expense,-4,زكاة,Giving,Bank`), freshBook());
+    expect(newCategories).toEqual(["Subscription", "Gift", "زكاة"]);
+  });
+
+  it("importing again after categories were tidied changes nothing", () => {
+    const { book } = importInto(buddy, freshBook());
+    for (const x of book.entries) if (x.category === book.categories.find((c) => c.name === "Uber").id) x.category = "taxi";
+    book.categories = book.categories.filter((c) => c.name !== "Uber");
+    const again = importInto(buddy, book);
+    expect(again).toMatchObject({ added: 0, newCategories: [] });
+    expect(again.book).toEqual(book);
   });
 });

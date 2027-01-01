@@ -51,7 +51,7 @@ signedIn("a file's rows arrive once, the wallet holds the file's own sum, and re
   await expect(form.locator(".d-pair", { hasText: "Will be added" })).toContainText("31");
   await expect(form).toContainText("3 left out");
   await form.locator("summary", { hasText: "left out" }).click();
-  for (const line of ["Line 33: No amount", "Line 34: No date", "Line 35: No amount"]) await expect(form).toContainText(line);
+  for (const line of ['Row 33. Amount: "1e12" is not an amount', 'Row 34. Date: "2026-02-30" is not a day', 'Row 35. Amount: "1.2.3" is not an amount']) await expect(form).toContainText(line);
   await form.locator('[type="submit"]').click();
   await expect(form).toHaveCount(0);
 
@@ -99,9 +99,10 @@ signedIn("files that are not a table say so, other encodings are read, and 5,000
   const form = page.getByRole("dialog", { name: "Import" });
   await openImport(page);
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  for (const [name, bytes] of [["empty.csv", ""], ["photo-renamed.csv", png], ["names-only.csv", "Date,Amount,Note\n"], ["words.csv", "nothing here but words\n"]]) {
+  const none = "no table of transactions";
+  for (const [name, bytes, words] of [["empty.csv", "", none], ["photo-renamed.csv", png, "A photo is for looking at only"], ["names-only.csv", "Date,Amount,Note\n", none], ["words.csv", "nothing here but words\n", none]]) {
     await choose(page, name, bytes);
-    await expect(form.locator(".d-problem:not([role])"), name).toContainText("no table of transactions");
+    await expect(form.locator(".d-problem:visible"), name).toContainText(words);
     await expect(form.locator('[type="submit"]')).toBeDisabled();
   }
   // Names Barakah does not know: nothing is added until the columns are chosen by hand.

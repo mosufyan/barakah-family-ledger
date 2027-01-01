@@ -161,7 +161,7 @@ struct ChatsView: View {
     }
 }
 
-/// Wrong passwords and authenticator codes on this household's accounts. How the whole app is doing is the App owner's.
+/// Wrong passwords and authenticator codes on this household's accounts. How the whole app is doing is the Barakah admin's.
 struct SignInsView: View {
     private struct Events: Decodable {
         struct Event: Decodable { let kind: String; let createdAt: String? }
@@ -172,7 +172,10 @@ struct SignInsView: View {
         "login_failed": "Failed sign-in", "mfa_failed": "Wrong authenticator code", "mfa_reset_by_owner": "Authenticator reset by the owner",
         "recovery_key_made": "Recovery key made", "recovery_key_used": "Recovery key used", "recovery_key_failed": "Wrong recovery key",
         "passkey_failed": "Passkey that did not match", "password_failed": "Wrong password while signed in", "passkey_added": "Passkey added", "passkey_removed": "Passkey removed",
-        "grant_given": "App owner given access", "grant_stopped": "App owner access ended",
+        "grant_given": "Barakah admin given access", "grant_stopped": "Barakah admin access ended",
+        "family_view_given": "Barakah admin may look at Family", "family_edit_given": "Barakah admin may change Family",
+        "daily_view_given": "Barakah admin may look at a Daily", "daily_edit_given": "Barakah admin may change a Daily",
+        "family_access_stopped": "Barakah admin access to Family ended", "daily_access_stopped": "Barakah admin access to a Daily ended",
     ]
     @State private var events: [Events.Event]?
     @State private var failed = false
@@ -210,14 +213,14 @@ struct AssistantSettings: View {
     @State private var policy: [String: Any] = [:]
     /// Only what was changed is sent.
     @State private var changes: [String: Any] = [:]
-    /// What the App owner allows this household: which features, the most for each limit, and which languages.
+    /// What the Barakah admin allows this household: which features, the most for each limit, and which languages.
     @State private var allowed = Allowed()
     @State private var members: [PeopleView.Person] = []
     @State private var failed = false
     @State private var leaving = false
 
     private static let features = [
-        ("enableAssistant", "Assistant", "Everything below needs this."), ("enableChatLlm", "Smart answers", "Grok or Claude words the answer. Names, emails, phone numbers and amounts are hidden from them first."),
+        ("enableAssistant", "Assistant", "Everything below needs this."), ("enableChatLlm", "Smart answers", "Grok or Claude reads most of what people ask, so Barakah understands more ways of asking. Each person must also turn it on. Amounts and the names of your household are hidden first."),
         ("enableVoicePtt", "Ask aloud", "Speak a question, hear the answer."), ("enableVoiceS2s", "Live talk", "A spoken conversation. Costs the most."),
         ("enableLiveReplyInbox", "Chats with you", "Family members can reach you, and you can reply."), ("chatShowSuggestions", "Suggested questions", ""),
         ("chatOfferLiveAgent", "Offer you when unsure", "The assistant suggests a chat with you."),
@@ -234,23 +237,26 @@ struct AssistantSettings: View {
         var resetHours: Int? = nil
         func offers(_ key: String) -> Bool { features[key] ?? true }
     }
-    /// What a household's owner still switches; the main features, limits and languages are the App owner's.
+    /// What a household's owner still switches; the main features, limits and languages are the Barakah admin's.
     private static let householdOwn: Set<String> = ["enableLiveReplyInbox", "chatShowSuggestions", "chatOfferLiveAgent"]
-    private static let notOffered = "Not available for your household. The App owner decides this."
+    private static let notOffered = "Not available for your household. The Barakah admin decides this."
     private static let alerts = [("alertEmailEnabled", "Email me"), ("alertEmailLiveAgent", "Someone asks for me"), ("alertEmailQuotaHit", "Someone reaches a limit"), ("alertEmailFailedWrite", "A change could not be saved")]
     static let abilities = [
         ("ask", "Ask questions"), ("add", "Add transactions"), ("edit", "Change transactions"), ("delete", "Delete transactions"), ("categories", "Change categories"),
-        ("escalate", "Talk to the owner"), ("ledgerOps", "Years, rate and zakat"), ("ownerAdmin", "Invites, backup and reset"),
+        ("escalate", "Ask the household owner"), ("ledgerOps", "Years, rate and zakat"), ("ownerAdmin", "Invites, backup and reset"),
     ]
 
     var body: some View {
         Form {
             if !policy.isEmpty {
                 Group {
-                    Section {} footer: { Quiet { Text("The App owner decides which assistant features your household has, how much each person can use, and its languages.") } }
+                    Section {} footer: { Quiet { Text("The Barakah admin decides which assistant features your household has, how much each person can use, and its languages.") } }
                     Section("What each role can do") {
-                        ForEach(["owner", "editor", "viewer"], id: \.self) { role in
-                            NavigationLink("\(role.capitalized)s") { Abilities(title: "\(role.capitalized)s", list: Self.abilities.filter { $0.0 != "ownerAdmin" || role == "owner" }, value: ability(role: role)) }
+                        ForEach(["owner", "editor", "contributor", "viewer"], id: \.self) { role in
+                            let its = GoodToKnow.role(role), title = role == "owner" ? its.name : its.name + "s"
+                            NavigationLink { Abilities(title: title, list: Self.abilities.filter { $0.0 != "ownerAdmin" || role == "owner" }, value: ability(role: role)) } label: {
+                                Label { Text(title) } icon: { Badge(icon: its.symbol, color: its.color, size: 34) }
+                            }
                         }
                     }
                     if !others.isEmpty {
@@ -288,7 +294,7 @@ struct AssistantSettings: View {
     private func flag(_ key: String) -> Bool { policy[key] as? Bool ?? false }
     private func set(_ key: String, _ value: Any) { policy[key] = value; changes[key] = value }
 
-    /// A feature the App owner has not allowed shows off, says why, and cannot be switched on.
+    /// A feature the Barakah admin has not allowed shows off, says why, and cannot be switched on.
     private func toggle(_ key: String, _ title: String, _ hint: String) -> some View {
         let offered = allowed.offers(key)
         return Toggle(isOn: Binding(get: { offered && flag(key) }, set: { set(key, $0) })) {
@@ -298,11 +304,11 @@ struct AssistantSettings: View {
         .disabled(!offered)
     }
 
-    /// Each limit stops at the App owner's number for this household.
+    /// Each limit stops at the Barakah admin's number for this household.
     @ViewBuilder private func limit(_ key: String, _ title: String, _ range: ClosedRange<Int>) -> some View {
         if key == "chatRateWindowHours", let hours = allowed.resetHours {
             LabeledContent(title) { Text("\(hours)").monospacedDigit().foregroundStyle(Color.soft) }
-                .accessibilityHint("Set by the App owner")
+                .accessibilityHint("Set by the Barakah admin")
         } else {
             let most = max(range.lowerBound, min(range.upperBound, allowed.caps[key] ?? range.upperBound))
             let value = Binding(get: { min(most, (policy[key] as? NSNumber)?.intValue ?? range.lowerBound) }, set: { set(key, $0) })

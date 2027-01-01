@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
 
   // Never cache same-origin API responses — they are session/cookie-specific.
   if (url.pathname.includes("/api/")) return;
-  // The App owner's console is never kept on a device.
+  // The Barakah admin's console is never kept on a device.
   if (url.pathname.endsWith("/console.html")) return;
 
   const isCode =

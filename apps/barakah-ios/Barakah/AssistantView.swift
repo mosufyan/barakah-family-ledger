@@ -9,6 +9,7 @@ struct AssistantView: View {
     @State private var typed = ""
     @State private var changing: Assistant.Draft?
     @State private var askingOwner = false
+    @ObservedObject private var smart = SmartAnswers.shared
     @State private var ownerMessage = ""
     @FocusState private var typing: Bool
 
@@ -47,7 +48,7 @@ struct AssistantView: View {
                 ToolbarItem(placement: .topBarTrailing) { languages }
                 if canAskOwner {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Talk to the owner", systemImage: "person.crop.circle.badge.questionmark") {
+                        Button("Ask the household owner", systemImage: "person.crop.circle.badge.questionmark") {
                             if let id = assistant.ownerChat { openChat = OpenChat(id: id) } else { askingOwner = true }
                         }
                     }
@@ -60,6 +61,7 @@ struct AssistantView: View {
             }
         }
         .task { await assistant.load() }
+        .task { await smart.load() }
         .task(id: assistant.asked) { await start() }
         .onChange(of: scene) { _, now in if now == .background { assistant.leave() } }
         .onDisappear { assistant.stopSound() }
@@ -67,11 +69,11 @@ struct AssistantView: View {
         .sheet(item: $changing) { DraftForm(draft: $0) }
         .sheet(item: $openChat) { chat in
             NavigationStack {
-                ChatView(sessionId: chat.id, title: "The owner", asOwner: false)
+                ChatView(sessionId: chat.id, title: "Household owner", asOwner: false)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { openChat = nil } } }
             }
         }
-        .alert("Talk to the owner", isPresented: $askingOwner) {
+        .alert("Ask the household owner", isPresented: $askingOwner) {
             TextField("Your message", text: $ownerMessage)
             Button("Send") { Task { if let id = await assistant.askOwner(ownerMessage) { ownerMessage = ""; openChat = OpenChat(id: id) } } }
             Button("Cancel", role: .cancel) {}
@@ -100,7 +102,7 @@ struct AssistantView: View {
                         .font(.title2.weight(.bold)).multilineTextAlignment(.center).contentTransition(.opacity)
                     Wave(level: assistant.recording ? assistant.level : 0.1).frame(height: 76).padding(.horizontal, -20)
                     if live || pushToTalk {
-                        HStack(spacing: 12) {
+                        Line(spacing: 12) {
                             if live, !assistant.recording { pill("Talk live", "waveform") { assistant.startCall() } }
                             if pushToTalk { pill(assistant.recording ? "Send" : "Ask aloud", assistant.recording ? "arrow.up" : "mic.fill", action: talk) }
                         }
@@ -113,10 +115,19 @@ struct AssistantView: View {
                 // Pulling the page down shows more of the same colour, not a gap.
                 .background(alignment: .bottom) { Theme.assistant.frame(height: 900).offset(y: -60) }
                 VStack(spacing: 16) {
+                    if smart.offers(to: store.member?.id) {
+                        UnderstandOffer {
+                            smart.answered(store.member?.id)
+                            store.asking = false
+                            store.tryOut("page/understand")
+                        } dismiss: {
+                            withAnimation(Motion.or(.snappy)) { smart.answered(store.member?.id) }
+                        }
+                    }
                     if !assistant.suggestions.isEmpty {
                         tiles("Ask", assistant.suggestions.prefix(4).map { Idea(title: $0, icon: Self.icon($0).0, color: Self.icon($0).1) }) { assistant.ask($0.title) }
                     }
-                    if store.member?.canEdit == true {
+                    if store.member?.canEdit == true, assistant.status?.changes == true {
                         tiles("Do", Self.actions) { idea in typed = idea.start; typing = true }
                         Text("You always see what will change, and confirm it, before anything is saved.").font(.footnote).foregroundStyle(Color.soft)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,7 +266,7 @@ struct AssistantView: View {
                 Text("Starting the microphone").foregroundStyle(Color.soft).frame(maxWidth: .infinity, minHeight: 44)
                 ProgressView().frame(width: 44, height: 44)
             } else {
-                TextField(store.member?.canEdit == true ? "Ask, or say what to add" : "Ask about your family's money", text: $typed, axis: .vertical)
+                TextField(store.member?.canEdit == true && assistant.status?.changes == true ? "Ask, or say what to add" : "Ask about your family's money", text: $typed, axis: .vertical)
                     .font(.callout)
                     .lineLimit(1...5)
                     .focused($typing)
@@ -479,7 +490,7 @@ struct DraftCard: View {
                         Text(row.label).foregroundStyle(Color.soft)
                         Gap(least: 16)
                         VStack(alignment: .trailing, spacing: 1) {
-                            Text(row.value).multilineTextAlignment(.trailing)
+                            Text(row.value).multilineTextAlignment(.trailing).lineLimit(row.value.count < 20 ? 1 : nil).minimumScaleFactor(0.5)
                             if let was = row.was { Text(was).strikethrough().font(.footnote).foregroundStyle(Color.soft).accessibilityLabel("was \(was)") }
                         }
                     }

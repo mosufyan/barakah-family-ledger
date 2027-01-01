@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { JSON_BODY_MAX_LEDGER_BYTES } from "./http.js";
+import { JSON_BODY_MAX_BYTES } from "./http.js";
 import {
   alertFailure,
   logEvent,
@@ -65,8 +65,8 @@ export function createApiMiddleware(root, options = {}) {
         return;
       }
 
-      // Shared files may be larger than any other body; their handler says so.
-      const most = Math.max(JSON_BODY_MAX_LEDGER_BYTES, Number(mod.BODY_MAX_BYTES) || 0);
+      // The body is held in memory before the handler checks who sent it, so a route that needs more says so.
+      const most = Math.max(JSON_BODY_MAX_BYTES, Number(mod.BODY_MAX_BYTES) || 0);
       const declared = Number(req.headers["content-length"] || 0);
       if (Number.isFinite(declared) && declared > most) {
         res.statusCode = 413;
@@ -75,19 +75,6 @@ export function createApiMiddleware(root, options = {}) {
         return;
       }
 
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of req) {
-        size += chunk.length;
-        if (size > most) {
-          res.statusCode = 413;
-          res.setHeader("content-type", "application/json");
-          res.end(JSON.stringify({ ok: false, error: "That is too big to send. Try something smaller." }));
-          return;
-        }
-        chunks.push(chunk);
-      }
-      const bodyBuf = Buffer.concat(chunks);
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) {
         if (v == null) continue;
@@ -104,7 +91,37 @@ export function createApiMiddleware(root, options = {}) {
       });
       if (!headers.get("x-request-id")) headers.set("x-request-id", requestId);
 
-      const request = new Request(`${proto}://${host}${url.pathname}${url.search}`, {
+      const address = `${proto}://${host}${url.pathname}${url.search}`;
+
+      // Past the usual size, a route that takes very large bodies first looks at who is sending this one.
+      let known = typeof mod.BEFORE_LARGE_BODY !== "function";
+      const stopped = async () => {
+        if (known) return false;
+        known = true;
+        const answer = await runWithObs({ requestId, path: url.pathname, method }, () => mod.BEFORE_LARGE_BODY(new Request(address, { headers })));
+        if (answer.ok) return false;
+        res.statusCode = answer.status;
+        answer.headers.forEach((value, key) => res.setHeader(key, value));
+        res.end(await answer.text());
+        return true;
+      };
+      if (declared > JSON_BODY_MAX_BYTES && (await stopped())) return;
+
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > most) {
+          res.statusCode = 413;
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({ ok: false, error: "That is too big to send. Try something smaller." }));
+          return;
+        }
+        if (size > JSON_BODY_MAX_BYTES && (await stopped())) return;
+        chunks.push(chunk);
+      }
+      const bodyBuf = Buffer.concat(chunks);
+      const request = new Request(address, {
         method,
         headers,
         body: ["GET", "HEAD"].includes(method) ? undefined : bodyBuf,

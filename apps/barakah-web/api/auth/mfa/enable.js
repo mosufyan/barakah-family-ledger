@@ -1,3 +1,4 @@
+import { memberPlace, readSecret, secretToStore } from "../../../lib/authenticatorSecret.js";
 import { requireMember } from "../../../lib/auth.js";
 import { household, sql } from "../../../lib/db.js";
 import { rejectCrossOrigin } from "../../../lib/csrf.js";
@@ -12,8 +13,6 @@ import {
   matchTotpStep,
 } from "../../../lib/totp.js";
 import {
-  decryptTotpSecret,
-  encryptTotpSecret,
   totpEncryptionConfigured,
 } from "../../../lib/totpCrypto.js";
 import { wrapApi } from "../../../lib/apiRoute.js";
@@ -43,7 +42,7 @@ async function postHandler(request) {
 
     if (!totpEncryptionConfigured()) {
       return applyCookies(
-        error(503, "This isn't available yet. Ask the App owner."),
+        error(503, "This isn't available yet. Ask the Barakah admin."),
         rlCookie
       );
     }
@@ -83,7 +82,7 @@ async function postHandler(request) {
 
     let pendingSecret;
     try {
-      pendingSecret = decryptTotpSecret(row.totp_pending_cipher);
+      pendingSecret = readSecret(memberPlace(auth.member), row.totp_pending_cipher);
     } catch {
       return applyCookies(error(500, "Could not read pending authenticator setup"), rlCookie);
     }
@@ -109,7 +108,7 @@ async function postHandler(request) {
     }
 
     const recoveryCodes = generateRecoveryCodes(8);
-    const storedSecret = encryptTotpSecret(pendingSecret);
+    const storedSecret = await secretToStore(memberPlace(auth.member), pendingSecret, auth.member.household_id);
     await sql(
       `update household_members
        set totp_secret = $1,

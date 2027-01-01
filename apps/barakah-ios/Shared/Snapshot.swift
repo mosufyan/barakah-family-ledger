@@ -50,6 +50,10 @@ struct Snapshot: Codable, Equatable {
         /// Net worth and the first wallets that count toward it, in their own money. Missing in a file from an earlier version.
         var worth: String?
         var wallets: [Kept]?
+        /// When the month these figures are for is over. Missing in a file from an earlier version.
+        var until: Date?
+        /// A finished month's figures are never shown as this month's.
+        func isOver(_ date: Date) -> Bool { until.map { date >= $0 } ?? false }
     }
 
     /// A category of Daily this person uses a lot.

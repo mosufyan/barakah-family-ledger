@@ -1,3 +1,4 @@
+import { LIMITS } from "../src/limits.js";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { sanitizeAvatarDataUrl } from "./avatarSanitize.js";
 import { adoptHousehold, household, lockFor, sql, withTransaction } from "./db.js";
@@ -5,6 +6,8 @@ import { getCookie, setCookie } from "./http.js";
 import { columns, emailMatch, findMemberByEmail, normalizeEmail, read, seal, withDetails, withDetailsOrLocked } from "./personal.js";
 import { openAvatar } from "./vault.js";
 import { isHosted } from "./hosting.js";
+import { editsFamily, feedsFamily } from "../src/roles.js";
+import { saidYes } from "./smartAnswers.js";
 
 /** OWASP-aligned scrypt cost for new hashes. Legacy records stay on Node defaults. */
 export const SCRYPT_N = 32768;
@@ -119,7 +122,8 @@ export function publicMember(row) {
     email: who.email,
     name: who.name,
     role: row.role,
-    canEdit: row.role === "owner" || row.role === "editor",
+    canEdit: editsFamily(row.role),
+    feedsFamily: feedsFamily(row.role),
     isOwner: row.role === "owner",
     mfaEnabled: memberHasMfa(row),
     recoveryCodesLeft: memberHasMfa(row) && Array.isArray(row.totp_recovery_hashes) ? row.totp_recovery_hashes.length : 0,
@@ -173,7 +177,9 @@ export async function getSessionMember(request) {
      limit 1`,
     [hashToken(token)]
   );
-  const member = rows[0] ? withDetailsOrLocked("member", rows[0]) : null;
+  const found = rows[0] ? withDetailsOrLocked("member", rows[0]) : null;
+  // This person's own yes to an AI service reading a question's words (lib/smartAnswers.js): true or false, never unset.
+  const member = found && { ...found, smartAnswers: saidYes(found) };
   // From here on, every query in this request belongs to the member's own household.
   if (member) adoptHousehold(member.household_id);
   return member;
@@ -181,8 +187,8 @@ export async function getSessionMember(request) {
 
 /** Why a member may not use the app right now, or null. */
 export function pausedReason(member) {
-  if (member?.household_status === "paused") return "This household is paused. Ask the App owner.";
-  if (member?.status === "paused") return "Your account is paused. Ask the App owner.";
+  if (member?.household_status === "paused") return "This household is paused. Ask the Barakah admin.";
+  if (member?.status === "paused") return "Your account is paused. Ask the Barakah admin.";
   return null;
 }
 
@@ -203,9 +209,15 @@ export async function destroySession(request) {
   await sql("delete from household_sessions where token_hash = $1", [hashToken(token)]);
 }
 
-/** Sign out every device for a member (self or owner-admin). */
-export async function destroyAllSessionsForMember(memberId) {
-  await sql("delete from household_sessions where member_id = $1", [memberId]);
+/**
+ * Sign out every device for a member, and end everything else that could let someone in without signing in.
+ * @param {string} memberId
+ * @param {{ keepSession?: string | null }} [options] the one sign-in to leave, when a person signs out their other devices
+ */
+export async function destroyAllSessionsForMember(memberId, { keepSession = null } = {}) {
+  // First of all, reset links sent earlier: one could still set another password.
+  await sql("update household_password_resets set used_at = now() where member_id = $1 and used_at is null", [memberId]);
+  await sql("delete from household_sessions where member_id = $1 and ($2::text is null or id <> $2)", [memberId, keepSession]);
   // Pending MFA step-up tokens must not survive a forced sign-out.
   await sql("delete from mfa_challenges where member_id = $1", [memberId]);
   // Nor a passkey that was being added. Passkeys already added stay: each needs its own device and person.
@@ -273,7 +285,7 @@ export async function requireMember(request, { roles, allowOwnerMfaSetup = false
   const paused = pausedReason(member);
   if (paused) return { error: { status: 423, message: paused } };
   if (roles && !roles.includes(member.role)) {
-    return { error: { status: 403, message: "Your role cannot do that. Ask the Owner." } };
+    return { error: { status: 403, message: "Your role cannot do that. Ask the household owner." } };
   }
   if (!allowOwnerMfaSetup && ownerMfaSetupRequired(member)) {
     return {
@@ -294,6 +306,14 @@ export function inviteExpiryIso() {
  * A new invite for this email, in place of any open one: one email has one invite that works.
  * Two at once wait for each other, so they cannot both stay open.
  */
+export const HOUSEHOLD_FULL = `A household can have ${LIMITS.people} people, with open invites. Remove someone or cancel an invite first.`;
+
+/** For a caller of `createInvite`: a full household is an answer, anything else is still a failure. */
+export const whenFull = (reason) => {
+  if (reason?.full) return { full: reason.full };
+  throw reason;
+};
+
 export async function createInvite({ email, role, name, invitedBy }) {
   const token = randomBytes(24).toString("hex");
   const id = newId();
@@ -304,6 +324,14 @@ export async function createInvite({ email, role, name, invitedBy }) {
   await withTransaction(async (query) => {
     await lockFor(query, `invite:${home}:${sealed.index}`);
     const same = await emailMatch("invite", "household_invites", address, 2, query);
+    // Counted one invite at a time, so two sent together cannot both take the last place.
+    await lockFor(query, `people:${home}`);
+    const [{ people }] = await query(
+      `select (select count(*) from household_members where household_id = $1)::int
+            + (select count(*) from household_invites where household_id = $1 and accepted_at is null and revoked_at is null and expires_at > now() and not (${same.where}))::int as people`,
+      [home, ...same.params]
+    );
+    if (people >= LIMITS.people) throw Object.assign(new Error("household_full"), { full: HOUSEHOLD_FULL });
     await query(
       `update household_invites set revoked_at = now()
        where household_id = $1 and ${same.where} and accepted_at is null and revoked_at is null`,

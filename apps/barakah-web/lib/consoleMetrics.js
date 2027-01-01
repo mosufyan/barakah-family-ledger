@@ -1,7 +1,8 @@
 /**
- * Everything the App owner needs to see how the app is used and how it is doing, across every
+ * Everything the Barakah admin needs to see how the app is used and how it is doing, across every
  * household. Counts only: never a household's money, entries, notes or the words anyone typed.
  */
+import { householdName } from "./households.js";
 import { withEveryHousehold, sql } from "./db.js";
 
 const n = (value) => Number(value) || 0;
@@ -16,6 +17,7 @@ export async function appMetrics() {
         (select count(*)::int from household_members) as members,
         (select count(*)::int from household_members where role = 'owner') as owners,
         (select count(*)::int from household_members where role = 'editor') as editors,
+        (select count(*)::int from household_members where role = 'contributor') as contributors,
         (select count(*)::int from household_members where role = 'viewer') as viewers,
         (select count(*)::int from household_members where created_at > now() - interval '30 days') as members_new_30,
         (select count(*)::int from household_members where totp_enabled_at is not null) as with_mfa,
@@ -59,7 +61,7 @@ export async function appMetrics() {
     return {
       households: { total: n(row.households), paused: n(row.households_paused), newLast30: n(row.households_new_30) },
       people: {
-        total: n(row.members), owners: n(row.owners), editors: n(row.editors), viewers: n(row.viewers),
+        total: n(row.members), owners: n(row.owners), editors: n(row.editors), contributors: n(row.contributors), viewers: n(row.viewers),
         newLast30: n(row.members_new_30), withAuthenticator: n(row.with_mfa), activeLast7: n(row.active_7), activeLast30: n(row.active_30),
       },
       signIns: { today: n(row.sign_ins_1), last7: n(row.sign_ins_7), last30: n(row.sign_ins_30), failedToday: n(row.failed_1), failedLast7: n(row.failed_7) },
@@ -67,7 +69,7 @@ export async function appMetrics() {
       daily: { people: n(row.daily_people), activeLast7: n(row.daily_active_7), receipts: n(row.receipts) },
       other: { alertDevices: n(row.push_devices), openShares: n(row.shares_open), openInvites: n(row.invites_open), pendingRequests: n(row.requests_pending) },
       byHousehold: homes.map((h) => ({
-        id: h.id, name: h.name || "", paused: h.status === "paused" || Boolean(h.paused_at), members: n(h.members), signInsLast7: n(h.sign_ins_7),
+        id: h.id, name: householdName(h.id, h.name), paused: h.status === "paused" || Boolean(h.paused_at), members: n(h.members), signInsLast7: n(h.sign_ins_7),
         lastSeen: h.last_seen ? new Date(h.last_seen).toISOString() : null, assistantLast30: n(h.assistant_30), dailyPeople: n(h.daily_people), failedLast7: n(h.failed_7),
       })),
     };

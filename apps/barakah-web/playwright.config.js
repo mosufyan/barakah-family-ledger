@@ -50,6 +50,8 @@ export default defineConfig({
     env: {
       // Empty values keep a developer's real secrets out of the test server.
       DATABASE_URL: "",
+      // The server makes cards here, so their tests keep running. e2e/assistant-off.spec.js sees the page people get.
+      ASSISTANT_CHANGES: "on",
       RESEND_API_KEY: "",
       GMAIL_USER: "",
       GMAIL_APP_PASSWORD: "",

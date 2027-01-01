@@ -1,3 +1,4 @@
+import { editsFamily } from "./roles.js";
 /**
  * Activity in five kinds, the same on the website and the iPhone.
  * Ledger changes come from the ledger's own list. Sign-ins, security and sharing
@@ -23,7 +24,7 @@ export function activityKind(message) {
 
 /** Which kinds a role is shown. Viewers see money and Daily, and their own sign-ins and sharing. */
 export function kindsFor(role) {
-  return ACTIVITY_KINDS.map(([id]) => id).filter((id) => role !== "viewer" || id !== "settings");
+  return ACTIVITY_KINDS.map(([id]) => id).filter((id) => editsFamily(role) || id !== "settings");
 }
 
 const at = (value) => {
@@ -43,7 +44,7 @@ export function activityList({ audit = [], server = [], role = "", me = "", kind
     const message = String(entry?.message || "");
     const kindOf = activityKind(message);
     // Owner-only changes, such as the owner PIN, are not a viewer's business.
-    if (role === "viewer" && kindOf === "security") return null;
+    if (role && !editsFamily(role) && kindOf === "security") return null;
     const mine = Boolean(me) && entry.member === me;
     return { kind: kindOf, at: entry?.at, message, by: mine ? "You" : String(entry?.by || ""), mine, ledger: true };
   });

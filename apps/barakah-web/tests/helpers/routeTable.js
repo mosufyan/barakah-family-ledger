@@ -9,8 +9,8 @@ import { join, relative } from "node:path";
  *   member  anyone signed in to a household: owner, editor or viewer
  *   write   the household's owner or an editor
  *   owner   the household's owner only
- *   founder the first household's owner, to become the App owner
- *   app     the App owner, signed in to the console (a household sign-in never counts)
+ *   founder the first household's owner, to become the Barakah admin
+ *   app     the Barakah admin, signed in to the console (a household sign-in never counts)
  */
 export const ROUTES = {
   "api/access-request.js": { GET: "owner", POST: "public" },
@@ -68,10 +68,14 @@ export const ROUTES = {
   "api/console/logout.js": { POST: "public" },
   "api/console/me.js": { GET: "app" },
   "api/console/money.js": { GET: "app" },
+  "api/console/access.js": { GET: "app", POST: "app" },
+  "api/console/family.js": { GET: "app", POST: "app" },
+  "api/console/daily.js": { GET: "app", POST: "app" },
   "api/console/requests.js": { GET: "app", POST: "app" },
   "api/console/starts.js": { GET: "app", POST: "app", DELETE: "app" },
   "api/console/totals.js": { GET: "app" },
   "api/daily.js": { GET: "member", PUT: "member", POST: "member" },
+  // Family, unless the request says Daily: then each person's own (tests/grantTimes.test.js).
   "api/grant.js": { GET: "member", POST: "owner", DELETE: "owner" },
   "api/handover.js": { GET: "member", DELETE: "owner" },
   "api/health.js": { GET: "public" },
@@ -92,6 +96,7 @@ export const ROUTES = {
   "api/session.js": { GET: "public" },
   "api/share.js": { POST: "public" },
   "api/shares.js": { GET: "owner", POST: "owner" },
+  "api/smart-answers.js": { GET: "member", PUT: "member" },
   "api/start.js": { GET: "public", POST: "public" },
   "api/uptime.js": { GET: "public" },
 };

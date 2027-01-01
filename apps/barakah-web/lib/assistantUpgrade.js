@@ -1,12 +1,12 @@
 /**
- * One time, when the assistant's features, limits and languages became the App owner's alone.
- * Before, a household's owner could narrow what the App owner allowed. This copies what each
- * household actually had into the App owner's settings, so nothing changes for anyone that day.
+ * One time, when the assistant's features, limits and languages became the Barakah admin's alone.
+ * Before, a household's owner could narrow what the Barakah admin allowed. This copies what each
+ * household actually had into the Barakah admin's settings, so nothing changes for anyone that day.
  */
 import { DEFAULT_ASSISTANT_POLICY as D, CHAT_VOICE_LOCALES, sanitizeAssistantPolicy } from "./assistant/policy.js";
 import { FEATURES, LIMITS, cleanAllowance, differences } from "./householdControls.js";
 
-/** What a household had under the old rule: its own choices inside the App owner's allowance. */
+/** What a household had under the old rule: its own choices inside the Barakah admin's allowance. */
 function hadBefore(stored, settings) {
   const own = sanitizeAssistantPolicy({ ...D, ...(stored || {}) });
   const features = {};
@@ -26,7 +26,7 @@ function hadBefore(stored, settings) {
  * @param {{ defaults: object, households: { id: string, own: object, stored: object }[] }} input
  * @returns {{ defaults: object, own: Record<string, object> }} the new defaults, and each household's own part
  */
-/** Under the old rule a feature the App owner never set was allowed. */
+/** Under the old rule a feature the Barakah admin never set was allowed. */
 const oldRule = (allowance) => Object.fromEntries(Object.keys(FEATURES).map((name) => [name, allowance?.[name] !== false]));
 
 export function upgradedAllowances({ defaults, households }) {

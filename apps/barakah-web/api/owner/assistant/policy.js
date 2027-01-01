@@ -41,14 +41,14 @@ function loadEffectivePolicy(stored) {
   );
 }
 
-/** The household's settings as its owner may see them: inside what the App owner allows, without the App owner's own. */
+/** The household's settings as its owner may see them: inside what the Barakah admin allows, without the Barakah admin's own. */
 function forOwner(policy, settings) {
   const shown = sanitizeAssistantPolicy(withinAppOwner(policy, settings, DEFAULT_ASSISTANT_POLICY));
   for (const key of APP_ONLY_KEYS) delete shown[key];
   return shown;
 }
 
-/** What the App owner allows this household, in the words the settings screen needs. */
+/** What the Barakah admin allows this household, in the words the settings screen needs. */
 function allowedFor(settings) {
   return {
     features: Object.fromEntries(Object.entries(FEATURES).map(([name, key]) => [key, settings[name] !== false])),
@@ -117,7 +117,7 @@ async function putHandler(request) {
     const kept = await withTransaction(async (query) => {
       await lockFor(query, `${POLICY_KEY}:${home}`);
       const current = loadEffectivePolicy(await loadStoredPolicy(query));
-      // The App owner's settings are not the household's to change, and nothing goes past what they allow.
+      // The Barakah admin's settings are not the household's to change, and nothing goes past what they allow.
       const asked = sanitizeAssistantPolicy(mergeAssistantPolicyPartial(current, householdPart(body)));
       const next = sanitizeAssistantPolicy(withinAppOwner(asked, settings, DEFAULT_ASSISTANT_POLICY));
       for (const key of APP_ONLY_KEYS) next[key] = current[key];

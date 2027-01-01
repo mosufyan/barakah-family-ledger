@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "../lib/db.js";
 import { confirmAssistantAdminDraft, confirmAssistantWriteDraft } from "../lib/assistant/draftFlow.js";
 import { parseOwnerRequest } from "../lib/assistant/ownerParse.js";
@@ -9,6 +9,10 @@ import { intentWithEdits } from "../src/assistant/confirmCard.js";
 import { emptyYear } from "../src/seed.js";
 import { asOwner } from "./helpers/owner.js";
 import { putLedger, savedLedger } from "./helpers/ledger.js";
+
+// The made-up household lives in December 2026, so the server's clock stands there too, whatever today is.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T18:00:00Z") }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const owner = { id: "own-req", role: "owner", email: "own-req@test.local", name: "Olive Owner" };
 const members = [
@@ -75,8 +79,8 @@ describe("owner requests in plain language", () => {
     ["give me a PDF report", "export_trigger", { format: "pdf", yearId: "2026" }],
     ["download the ledger as CSV", "export_trigger", { format: "csv" }],
     ["invite Zoya at zoya@test.local as an editor", "invite_create", { name: "Zoya", email: "zoya@test.local", role: "editor" }],
-    ["Invite Zoya Gallery at zoya.gallery@example.test", "invite_create", { name: "Zoya Gallery", email: "zoya.gallery@example.test", role: "viewer" }],
-    ["Invite Omar, omar dot k at test dot com", "invite_create", { name: "Omar", email: "omar.k@test.com", role: "viewer" }],
+    ["Invite Zoya Gallery at zoya.gallery@example.test", "invite_create", { name: "Zoya Gallery", email: "zoya.gallery@example.test", role: "contributor" }],
+    ["Invite Omar, omar dot k at test dot com", "invite_create", { name: "Omar", email: "omar.k@test.com", role: "contributor" }],
     ["make Sara an editor", "member_set_role", { id: "sara", role: "editor" }],
     ["change Ali Khan's role to viewer", "member_set_role", { id: "ali1", role: "viewer" }],
     ["remove member Sara", "member_remove", { id: "sara" }],
@@ -123,7 +127,7 @@ describe("owner requests in plain language", () => {
   it.each(["reset the ledger", "restore my backup", "delete everything", "delete all transactions"])("refuses: %s", async (message) => {
     const res = await ask(message);
     expect(res.draft).toBeUndefined();
-    expect(res.answer).toMatch(/use Settings/);
+    expect(res.answer).toMatch(/Only the Household owner can clear Family.*Start over/);
   });
 
   it.each(["invite zoya@test.local", "remove member Sara", "download a backup", "make Sara an editor"])(
@@ -172,7 +176,7 @@ describe("owner requests happen only after Confirm", () => {
   it("access requests by name, or the only one waiting", async () => {
     await request("req-1", "Noor", "noor@test.local");
     const only = await ask("approve the access request");
-    expect(only.draft.intent).toEqual({ action: "access_approve", payload: { id: "req-1", role: "viewer" } });
+    expect(only.draft.intent).toEqual({ action: "access_approve", payload: { id: "req-1", role: "contributor" } });
     await request("req-2", "Hana", "hana@test.local");
     expect((await ask("approve the access request")).answer).toMatch(/Who do you mean/);
     const deny = await ask("deny Hana's access request");

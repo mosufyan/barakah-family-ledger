@@ -7,6 +7,8 @@ import { EMAIL_COLOURS, EMAIL_ICONS, emailIconPath } from "./emailIcons.js";
 import { alertFailure, logEvent } from "./observability.js";
 import { defaultOrigin, isKnownHost } from "./hosting.js";
 import { withoutEmails } from "./validate.js";
+import { LIMIT_LINES, RULE_LINES } from "../src/limits.js";
+import { roleChart, ROLES } from "../src/roles.js";
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 
@@ -471,6 +473,8 @@ export function emailThemePalette(theme) {
         footerBg: "#0d282c",
         footerBorder: "#2f5559",
         rowBorder: "#2f5559",
+        yes: "#6fe0a8",
+        no: "#ffab91",
         strong: "#6bd3c5",
         link: "#6bd3c5",
       }
@@ -487,6 +491,8 @@ export function emailThemePalette(theme) {
         footerBg: "#f7faf9",
         footerBorder: "#e3ebe9",
         rowBorder: "#e3ebe9",
+        yes: "#1b7a4b",
+        no: "#b4412a",
         strong: "#0c3d42",
         link: "#145c5f",
       };
@@ -621,14 +627,26 @@ const insideRow = (p) => `<table role="presentation" width="100%" cellspacing="0
   .map(([icon, name, line]) => `<td width="33%" style="width:33%;vertical-align:top;padding-right:8px">${iconImage(icon, 36)}<div style="margin-top:8px;font-size:15px;font-weight:700;color:${p.ink}">${name}</div><div style="font-size:13px;line-height:1.4;color:${p.muted}">${line}</div></td>`)
   .join("")}</tr></table>`;
 
+/** What a role can and cannot do, one line each, with a coloured mark and the word itself. */
+function rolePicture(p, role) {
+  const its = ROLES[role] || ROLES.viewer;
+  const cell = `padding:10px 0;border-top:1px solid ${p.rowBorder};font-size:15px;line-height:1.4;vertical-align:middle`;
+  const rows = roleChart(role).map((x) => `<tr><td width="34" style="${cell};width:34px;font-size:18px">${x.icon}</td><td style="${cell};color:${p.ink}">${escHtml(x.title)}</td><td width="58" align="right" style="${cell};width:58px;white-space:nowrap;font-weight:700;color:${x.can ? p.yes : p.no}">${x.can ? "✓ Yes" : "✕ No"}</td></tr>`).join("");
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:22px 0 0;border-bottom:1px solid ${p.rowBorder}"><tr><td colspan="3" style="padding:0 0 12px;font-size:17px;font-weight:700;color:${p.ink}"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${its.color};color:#fff">${its.icon}&nbsp; ${escHtml(its.name)}</span></td></tr>${rows}</table>`;
+}
+
+/** The household's rules and limits, from the same list the app and the website show. */
+function rulesPicture(p) {
+  const cell = `padding:8px 0;border-top:1px solid ${p.rowBorder};font-size:14px;line-height:1.4;vertical-align:middle`;
+  const rows = [...RULE_LINES, ...LIMIT_LINES].map((x) => `<tr><td width="34" style="${cell};width:34px;font-size:18px">${x.icon}</td><td style="${cell};color:${p.ink}"><strong>${escHtml(x.title)}</strong><br /><span style="color:${p.muted}">${escHtml(x.detail)}</span></td></tr>`).join("");
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:26px 0 0;border-bottom:1px solid ${p.rowBorder}"><tr><td colspan="2" style="padding:0 0 12px;font-size:15px;font-weight:700;color:${p.ink}">Good to know</td></tr>${rows}</table>`;
+}
+
 export function inviteEmailTemplate({ toName, toEmail, role, link, invitedByName, expiresAt, theme = "light" }) {
   const p = emailThemePalette(theme);
   const who = oneLine(invitedByName) || "Your family";
   const name = oneLine(toName) || "there";
-  const roleName = role === "editor" ? "an Editor" : "a Viewer";
-  const may = role === "editor"
-    ? "you can see and change your family’s shared money pages."
-    : "you can see your family’s shared money pages, but not change them.";
+  const its = ROLES[role] || ROLES.viewer;
   const expiry = plainTime(expiresAt);
   const until = expiry ? `Works until ${expiry}.` : "";
   const why = `Sent to ${toEmail} because ${who} invited you. Not expecting it? Ignore this email: nothing happens until you accept.`;
@@ -637,9 +655,11 @@ export function inviteEmailTemplate({ toName, toEmail, role, link, invitedByName
     subject: "You are invited to Barakah Family Ledger",
     text: emailText([
       `${who} invited you to the family’s Barakah.`,
-      `Hi ${name}, you’ll join as ${roleName}: ${may}`,
+      `Hi ${name}, you’ll join as ${its.a}. ${its.about}`,
+      roleChart(role).map((x) => `${x.can ? "Yes" : "No"}: ${x.title}`).join("\n"),
       `Accept the invite:\n${link}`,
       until,
+      `Good to know:\n${[...RULE_LINES, ...LIMIT_LINES].map((x) => `- ${x.title}: ${x.detail}`).join("\n")}`,
     ], { why }),
     html: emailShellHtml({
       theme: p.theme,
@@ -647,10 +667,12 @@ export function inviteEmailTemplate({ toName, toEmail, role, link, invitedByName
       title: "You’re invited",
       subtitle: `${who} invited you to the family’s Barakah.`,
       why,
-      bodyHtml: `${paragraph(p, `Hi ${escHtml(name)}, you’ll join as ${roleName.replace(/(\w+)$/, "<strong>$1</strong>")}: ${may}`)}
+      bodyHtml: `${paragraph(p, `Hi ${escHtml(name)}, you’ll join as ${escHtml(its.a.split(" ")[0])} <strong>${escHtml(its.name)}</strong>. ${escHtml(its.about)}`)}
+            ${rolePicture(p, role)}
             ${ctaButton(p, link, "Accept invite")}
             ${pasteLink(p, link)}
             ${until ? smallPrint(p, escHtml(until)) : ""}
+            ${rulesPicture(p)}
             ${insideRow(p)}`,
     }),
   };
@@ -743,14 +765,14 @@ export function bootstrapSetupEmailTemplate({ toEmail, link, expiresAt, theme = 
 
 /**
  * Tells whoever runs Barakah that someone asked for access on the public page. Those requests are answered in the
- * App console. Intentionally omits what the visitor typed (name, email, reason) so AI mail readers cannot be
+ * Admin console. Intentionally omits what the visitor typed (name, email, reason) so AI mail readers cannot be
  * prompt-injected; that is only shown in the console.
  */
 export function accessRequestEmailTemplate({ when, reviewUrl, theme = "light" }) {
   const p = emailThemePalette(theme);
   const asked = oneLine(when) || "Just now";
-  const what = "Someone asked for access on your Barakah website. To keep it private, who they are and why is only shown in the App console.";
-  const where = "Sign in to the App console and open Requests. There you can send them a start link or dismiss the request.";
+  const what = "Someone asked for access on your Barakah website. To keep it private, who they are and why is only shown in the Admin console.";
+  const where = "Sign in to the Admin console and open Requests. There you can send them a start link or dismiss the request.";
   const why = "Sent to you because you run Barakah.";
   return {
     subject: "Barakah Family Ledger: new access request",
@@ -824,12 +846,12 @@ export function assistantLimitEmailTemplate({ who, kind, max, freeAt, theme = "l
   const what = `${name} reached a daily limit of the assistant.`;
   const again = plainTime(freeAt);
   const facts = [["Person", name], ["Limit", `${LIMITS[kind] || "Assistant"}${Number(max) > 0 ? `, ${Number(max)} a day` : ""}`], ...(again ? [["Works again", again]] : [])];
-  const how = "Nothing is broken, and the rest of Barakah works as usual. To allow more, open the household in the App console, then Features and limits.";
+  const how = "Nothing is broken, and the rest of Barakah works as usual. To allow more, open the household in the Admin console, then Features and limits.";
   const why = "Sent to you because you run Barakah. It comes once for each limit, not for every question after it.";
   const link = `${publicAppOrigin()}/console`;
   return {
     subject: "Barakah assistant: a daily limit was reached",
-    text: emailText([what, facts.map(([key, value]) => `${key}: ${value}`).join("\n"), how, `Open the App console:\n${link}`], { why }),
+    text: emailText([what, facts.map(([key, value]) => `${key}: ${value}`).join("\n"), how, `Open the Admin console:\n${link}`], { why }),
     html: emailShellHtml({
       theme: p.theme,
       icon: "limit",
@@ -838,7 +860,7 @@ export function assistantLimitEmailTemplate({ who, kind, max, freeAt, theme = "l
       why,
       bodyHtml: `${factRows(p, facts)}
             ${paragraph(p, how)}
-            ${ctaButton(p, link, "Open the App console")}`,
+            ${ctaButton(p, link, "Open the Admin console")}`,
     }),
   };
 }
@@ -879,7 +901,7 @@ export function changeNotSavedEmailTemplate({ who, at = Date.now(), theme = "lig
   const link = `${publicAppOrigin()}/console`;
   return {
     subject: "Barakah assistant: a change could not be saved",
-    text: emailText([what, `When: ${when}`, how, `Open the App console:\n${link}`], { why }),
+    text: emailText([what, `When: ${when}`, how, `Open the Admin console:\n${link}`], { why }),
     html: emailShellHtml({
       theme: p.theme,
       icon: "unsaved",
@@ -888,7 +910,41 @@ export function changeNotSavedEmailTemplate({ who, at = Date.now(), theme = "lig
       why,
       bodyHtml: `${factRows(p, [["Person", name], ["When", when]])}
             ${paragraph(p, how)}
-            ${ctaButton(p, link, "Open the App console")}`,
+            ${ctaButton(p, link, "Open the Admin console")}`,
+    }),
+  };
+}
+
+/**
+ * The monthly reminder that the Barakah admin can still look, for access without an end. It says which part, never
+ * what is in it. No button: like the passkey email, it tells people to open Barakah themselves.
+ */
+export function adminAccessEmailTemplate({ toName, toEmail, what, since, theme = "light" }) {
+  const p = emailThemePalette(theme);
+  const name = oneLine(toName) || "there";
+  const part = what === "daily" ? "your Daily, without your private wallets" : "your household’s Family and Zakat";
+  const said = "The Barakah admin can still look at what you shared, because you chose “Until I turn it off”.";
+  const from = plainTime(since);
+  const how = "Open Barakah yourself and press Stop on the banner at the top. It works at once.";
+  const why = `Sent${toEmail ? ` to ${toEmail}` : ""} once a month while this is on.`;
+  return {
+    subject: "The Barakah admin can still see what you shared",
+    text: emailText([
+      `Hi ${name},`,
+      said,
+      `They can see: ${part}\nThey can change: Nothing\nOn since: ${from}`,
+      "Still want this? There’s nothing to do.",
+      `Want to stop it? ${how}`,
+    ], { why }),
+    html: emailShellHtml({
+      theme: p.theme,
+      icon: "family",
+      title: "The Barakah admin can still look",
+      subtitle: `Hi ${name}. ${said}`,
+      why,
+      bodyHtml: `${factRows(p, [["They can see", part], ["They can change", "Nothing"], ["On since", from]])}
+            ${paragraph(p, "<strong>Still want this?</strong> There’s nothing to do.")}
+            ${paragraph(p, `<strong>Want to stop it?</strong> ${how}`)}`,
     }),
   };
 }

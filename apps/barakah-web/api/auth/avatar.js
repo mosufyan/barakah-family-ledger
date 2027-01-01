@@ -10,7 +10,8 @@ import { sealedText } from "../../lib/vault.js";
 import { wrapApi } from "../../lib/apiRoute.js";
 
 /** Body must fit JSON wrapper around a ≤96KiB data URL. */
-const AVATAR_JSON_MAX = AVATAR_MAX_CHARS + 4096;
+/** The most this route is sent. The router takes little from everyone else, as it reads before the sign-in is checked. */
+export const BODY_MAX_BYTES = AVATAR_MAX_CHARS + 4096;
 
 async function postHandler(request) {
   let rlCookie = "";
@@ -34,7 +35,7 @@ async function postHandler(request) {
       );
     }
 
-    const body = await readJson(request, { maxBytes: AVATAR_JSON_MAX });
+    const body = await readJson(request, { maxBytes: BODY_MAX_BYTES });
     if (!body) return applyCookies(error(400, "That photo is too big. Choose a smaller one."), rlCookie);
     const avatarData = sanitizeAvatarDataUrl(body.avatarData);
     if (!avatarData) {

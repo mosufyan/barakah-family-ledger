@@ -51,13 +51,16 @@ final class DailyFilms: FilmTests {
     }
 
     func testDailyShare() {
+        // Off to begin with, also when this is a second take.
+        go("page/tools"); find("Sharing"); tap("Sharing"); tap("Only me"); tap("Save"); pause(1)
         go("more")
         film("daily-share") {
             tap("Daily tools"); find("Sharing"); tap("Sharing")
-            step(); flip("Share my Daily with the household"); pause(1.4)
-            step(); down(0.35); pause(1); tap("Save"); pause(1)
-            step(); bar("Daily"); pause(1.8)
+            step(); tap("People I choose"); find("Share with Yusuf Rahman"); tap("Share with Yusuf Rahman"); find("Can view and edit"); tap("Can view and edit"); pause(1)
+            step(); find("Rainy Day Savings"); flip("Rainy Day Savings"); pause(0.6); tap("Save"); pause(1)
+            step(); bar("Daily"); tap("Whose Daily"); pause(0.6); tap("Yusuf Rahman's Daily"); pause(1.8)
         }
+        tap("Whose Daily"); tap("My Daily")
     }
 
     func flip(_ words: String) {
@@ -139,7 +142,7 @@ final class DailyFilms: FilmTests {
         go("more")
         film("daily-export") {
             tap("Daily tools"); find("Export"); tap("Export")
-            step(); pause(0.6); down(0.3); pause(0.8); up(0.3)
+            step(); pause(0.6); down(0.35); pause(0.6); find("Net worth"); app.switches["Net worth"].firstMatch.switches.firstMatch.tap(); pause(1); up(0.3)
             step(); app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Make'")).firstMatch.tap(); pause(4)
         }
     }

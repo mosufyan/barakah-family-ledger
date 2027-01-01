@@ -4,6 +4,7 @@
  * another household's ids find nothing, broken values are refused, and saves at the same moment
  * end in one whole version with nothing lost without a word.
  */
+import { LIMITS } from "../src/limits.js";
 import { randomBytes } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GET as getDaily, PUT as putDaily } from "../api/daily.js";
@@ -161,12 +162,12 @@ describe("the ledger", () => {
 
   it("refuses a ledger over the size limit with 413 and keeps the stored one", async () => {
     const before = await load();
-    // Over the 1.5 MB the ledger may hold, under the 2 MB a request may carry.
-    const full = () => year(Array.from({ length: 2000 }, (_, i) => item(`h${i}`, "x".repeat(200), 1)));
+    // Over what the ledger may hold, under what a request may carry.
+    const full = () => year(Array.from({ length: 29_500 }, (_, i) => item(`h${i}`, "x".repeat(200), 1)));
     const huge = { years: { 2024: full(), 2025: full(), 2026: full() } };
     const size = JSON.stringify({ ledger: huge, expectedUpdatedAt: before.updatedAt }).length;
-    expect(size).toBeGreaterThan(1_500_000);
-    expect(size).toBeLessThan(1_990_000);
+    expect(size).toBeGreaterThan(LIMITS.familyBytes);
+    expect(size).toBeLessThan(25_000_000);
     const r = await save("owner", huge, before.updatedAt);
     expect(r.status).toBe(413);
     plain(r);
@@ -175,14 +176,14 @@ describe("the ledger", () => {
 
   it("refuses a list longer than a year keeps with 413, instead of dropping the lines past it", async () => {
     const before = await load();
-    const long = { years: { 2026: year(Array.from({ length: 2001 }, (_, i) => item(`l${i}`, "Line", 1))) } };
+    const long = { years: { 2026: year(Array.from({ length: LIMITS.familyLines + 1 }, (_, i) => item(`l${i}`, "Line", 1))) } };
     const r = await save("owner", long, before.updatedAt);
     expect(r.status).toBe(413);
     plain(r);
     expect(await load()).toEqual(before);
-    const most = { years: { 2026: year(Array.from({ length: 2000 }, (_, i) => item(`l${i}`, "Line", 1))) } };
+    const most = { years: { 2026: year(Array.from({ length: LIMITS.familyLines }, (_, i) => item(`l${i}`, "Line", 1))) } };
     expect((await save("owner", most, before.updatedAt)).status).toBe(200);
-    expect((await load()).ledger.years["2026"].items).toHaveLength(2000);
+    expect((await load()).ledger.years["2026"].items).toHaveLength(LIMITS.familyLines);
   });
 
   it("never stores an amount that is not a finite number", async () => {
@@ -236,6 +237,8 @@ describe("each person's Daily", () => {
   });
 
   it("refuses bad amounts, dates and kinds with 400 and keeps the stored book", async () => {
+    // The first visit brings Family up to date; from then on nothing changes.
+    await load("owner");
     const start = await load("owner");
     const cases = [
       { amount: -1 }, { amount: "12" }, { amount: null }, { amount: 1e308 }, { amount: [1] },

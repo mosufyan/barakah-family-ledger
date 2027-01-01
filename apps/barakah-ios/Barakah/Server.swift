@@ -158,7 +158,7 @@ enum Server {
             old = true
         }
 
-        /// The App console's sign-in, in memory only: it never reaches the web pages or the disk.
+        /// The Admin console's sign-in, in memory only: it never reaches the web pages or the disk.
         private static var consoleCookie: HTTPCookie?
 
         static func console() -> [HTTPCookie] {

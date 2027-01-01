@@ -12,6 +12,15 @@ signedIn.describe("signed-in pages", () => {
     });
   }
 
+  signedIn("the header fits at every common computer width", async ({ page }) => {
+    signedIn.skip(test.info().project.name !== "desktop", "sets its own screen sizes");
+    await openApp(page);
+    for (const width of [900, 1024, 1180, 1280, 1366, 1380, 1440, 1460, 1499, 1500, 1536, 1680, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectNoSidewaysScroll(page);
+    }
+  });
+
   signedIn("amounts put the minus sign first", async ({ page }) => {
     await openApp(page);
     await expect(page.locator(".b-hero")).toBeVisible();
@@ -30,6 +39,17 @@ signedIn.describe("signed-in pages", () => {
     await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await expect(more).toBeFocused();
+  });
+
+  signedIn("the Assistant button keeps its name when scrolling shrinks it to an icon", async ({ page }) => {
+    await openApp(page);
+    signedIn.skip(test.info().project.name !== "phone", "only phones have this button");
+    const ask = page.locator('[data-action="open-assistant"]');
+    await expect(ask).toBeVisible();
+    // What scrolling down does: the words go and the icon stays.
+    await page.evaluate(() => document.documentElement.classList.add("is-reading"));
+    await expect(ask.locator("span")).toBeHidden();
+    await expect(ask).toHaveAccessibleName("Ask Barakah");
   });
 
   signedIn("text fields are at least 16px on touch screens", async ({ page, hasTouch }) => {
@@ -178,8 +198,10 @@ signedIn("assistant gives the same zakat as the Zakat page", async ({ page }) =>
     await openApp(page);
     await openTab(page, "zakat");
     const due = await page.locator(".zakat-due-row .num").innerText();
+    // The page stays on the year last looked at, and the assistant means this year: ask about the one shown.
+    const year = await page.locator(".b-pager .d-pager-name").first().innerText();
     await openAssistant(page);
-    await page.getByLabel("Message", { exact: true }).fill("How much zakat is due?");
+    await page.getByLabel("Message", { exact: true }).fill(`How much zakat is due for ${year.trim()}?`);
     await page.locator('[data-assistant-send="1"]').click();
     await expect(page.locator(".assistant-msg--assistant").last()).toContainText(due.trim(), { timeout: 5000 });
   }).toPass();
@@ -189,7 +211,7 @@ for (const theme of ["light", "dark"]) {
   signedIn(`assistant chart legend is readable in ${theme} mode`, async ({ page, problems }) => {
     await openApp(page, theme);
     await openAssistant(page);
-    await page.getByLabel("Message", { exact: true }).fill("What are our top spending categories?");
+    await page.getByLabel("Message", { exact: true }).fill("What are our top spending categories in 2026?");
     await page.locator('[data-assistant-send="1"]').click();
     const rows = page.locator(".assistant-chart-legend li");
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });

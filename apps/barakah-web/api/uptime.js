@@ -1,5 +1,6 @@
 import { wrapApi } from "../lib/apiRoute.js";
 import { json } from "../lib/http.js";
+import { maybeRunGrantReminders } from "../lib/grants.js";
 import { maybeRunHandovers } from "../lib/handover.js";
 import { noteUptimeProbe } from "../lib/opsStatus.js";
 import { VERSION } from "../lib/version.js";
@@ -15,6 +16,7 @@ async function getUptime() {
     markedAt = now;
     await noteUptimeProbe();
     await maybeRunHandovers();
+    await maybeRunGrantReminders();
   }
   return json({ ok: true, service: "barakah", version: VERSION, ts: new Date().toISOString() });
 }

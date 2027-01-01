@@ -60,7 +60,7 @@ async function postHandler(request) {
     // Bot check before rate-limit buckets so failed checks do not burn the
     // household-setup email budget.
     if (turnstileRequired() && !turnstileConfigured()) {
-      return finish(error(503, "This isn't available yet. Ask the App owner."));
+      return finish(error(503, "This isn't available yet. Ask the Barakah admin."));
     }
     if (turnstileConfigured()) {
       const bot = await verifyTurnstileToken(body.turnstileToken, {

@@ -15,6 +15,7 @@ struct DailyTab<Page: View>: View {
                     Label { Text("Can't open Daily") } icon: { Image(systemName: "wifi.slash").foregroundStyle(Color(hex: "#E0664C").gradient) }
                 } description: { Text(words) } actions: {
                     Button("Try again") { Task { await daily.refresh() } }.buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
+                    if !daily.isOwn { Button("My Daily") { Task { await daily.visit(nil) } }.buttonStyle(.bordered) }
                 }
             case .ready: page
             }
@@ -95,6 +96,11 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
             } content: {
                 VStack(spacing: 16) {
                     hero.hero(color)
+                    if let note = daily.familyNote {
+                        Label { Text(note).foregroundStyle(.primary) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                            .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                            .background(Color.orange.opacity(0.14), in: .rect(cornerRadius: 14)).padding(.horizontal, 16)
+                    }
                     VStack(spacing: 16) { VisitNote(); content; RatesNote() }.padding(.horizontal, 16).frame(maxWidth: 720)
                 }
                 .padding(.bottom, 16)
@@ -132,7 +138,7 @@ struct WhoseBar: View {
                     .accessibilityLabel("Whose Daily, \(daily.whose?.name ?? "mine")")
                 }
                 if daily.isOwn {
-                    Button { sharing = true } label: { chip(daily.sharing.on ? "Household can see" : "Only you", daily.sharing.on ? "person.2.fill" : "lock.fill") }
+                    Button { sharing = true } label: { chip("\(daily.seenBy)\(daily.sharing.on ? " can see" : "")", daily.sharing.on ? "person.2.fill" : "lock.fill") }
                         .accessibilityHint("Opens sharing")
                 }
             }
@@ -155,9 +161,21 @@ struct VisitNote: View {
 
     var body: some View {
         if let words = daily.notice ?? daily.whose.map({ "You're looking at \($0.name)'s Daily. " + ($0.canEdit ? "You can add and change transactions. Each change shows your name." : "You can look, not change.") }) {
-            Label(words, systemImage: daily.notice == nil ? "person.2.fill" : "info.circle.fill")
-                .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: 18, style: .continuous))
+            HStack(spacing: 12) {
+                Badge(icon: daily.notice == nil ? "person.2.fill" : "info.circle.fill", color: "#8C6BB8", size: 34)
+                Text(words).font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            .background(Color(hex: "#8C6BB8").opacity(0.14), in: .rect(cornerRadius: 18, style: .continuous))
+            .accessibilityElement(children: .combine)
+        } else if daily.myRole == "viewer" {
+            HStack(spacing: 12) {
+                Badge(icon: "lock.fill", color: "#2F8F83", size: 34)
+                Text("This Daily is just for you. It isn't counted in Family.").font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            .background(Color(hex: "#2F8F83").opacity(0.14), in: .rect(cornerRadius: 18, style: .continuous))
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -198,37 +216,60 @@ struct ChangesList: View {
     }
 }
 
-/// Who else can see this Daily, and what stays private. Off until its person turns it on.
+/// Who else can see this Daily, and what stays private. Off until its person shares it.
 struct DailySharing: View {
+    private enum Sees: String, CaseIterable, Identifiable {
+        case me, people, everyone
+        var id: Self { self }
+        var look: (icon: String, color: String, name: String, about: String) {
+            switch self {
+            case .me: ("lock.fill", "#7A5BB5", "Only me", "Nobody else can open it")
+            case .people: ("person.2.fill", "#2F8F83", "People I choose", "You pick each person")
+            case .everyone: ("house.fill", "#C27A2C", "Everyone", "The whole household, and people who join later")
+            }
+        }
+    }
+    /// More people than this get a search field.
+    private static let few = 8
+
     @EnvironmentObject private var daily: DailyStore
     @Environment(\.dismiss) private var dismiss
-    @State private var on = DailyStore.shared.sharing.on
-    @State private var hidden = Set(DailyStore.shared.sharing.private)
+    @Environment(\.dynamicTypeSize) private var size
+    // What is chosen here. `daily.sharing` is what holds now.
+    @State private var sees: Sees
+    @State private var every: Bool
+    @State private var chosen: [String: Bool]
+    @State private var hidden: Set<String>
+    @State private var search = ""
+    @State private var said: String?
     @State private var busy = false
     @State private var problem: String?
 
-    private static let roles = ["owner": "Owner, can add and change transactions", "editor": "Editor, can add and change transactions", "viewer": "Viewer, can only look"]
+    init() {
+        let now = DailyStore.shared.sharing
+        _sees = State(initialValue: !now.on ? .me : now.everyone != nil ? .everyone : .people)
+        _every = State(initialValue: now.everyone?.edit == true || now.isOld)
+        _chosen = State(initialValue: Dictionary((now.people ?? []).map { ($0.id, $0.edit) }) { first, _ in first })
+        _hidden = State(initialValue: Set(now.private))
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack { ScrollViewReader { page in
             Form {
                 SwiftUI.Group {
-                    if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad")) }
+                    if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad")).id("told") }
+                    if let said { Label { Text(said) } icon: { Badge(icon: "lock.fill", color: "#7A5BB5", size: 30) }.id("told") }
                     Section {
-                        Toggle("Share my Daily with the household", isOn: $on)
-                    } footer: { Quiet {
-                        Text(on ? "Everyone below can open your Daily. Wallets, categories, the budget and settings stay yours to change." : "Off. Only you can see your Daily.")
-                    } }
-                    if on {
-                        Section("Who will see it") {
-                            if daily.everyoneElse.isEmpty { Text("Nobody else is in the household yet.").foregroundStyle(Color.soft) }
-                            ForEach(daily.everyoneElse) { person in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(person.name)
-                                    Text(Self.roles[person.role ?? ""] ?? "").font(.footnote).foregroundStyle(Color.soft)
-                                }
-                            }
-                        }
+                        ForEach(Sees.allCases.filter { $0 != .people || !daily.sharing.isOld }) { choice($0) }
+                    } header: { Text("Who can see my Daily") } footer: {
+                        if daily.sharing.isOld { Quiet { Text("Choosing single people, or view only, needs the newest Barakah website. Try again after it is updated.") } }
+                    }
+                    switch sees {
+                    case .me: EmptyView()
+                    case .people: peoplePart
+                    case .everyone: everyonePart
+                    }
+                    if sees != .me {
                         Section {
                             ForEach(daily.book.wallets) { wallet in
                                 Toggle(isOn: Binding(get: { hidden.contains(wallet.id) }, set: { if $0 { hidden.insert(wallet.id) } else { hidden.remove(wallet.id) } })) {
@@ -236,7 +277,7 @@ struct DailySharing: View {
                                 }
                             }
                         } header: { Text("Private wallets").foregroundStyle(Color.soft) } footer: { Quiet {
-                            Text("Nobody else sees a private wallet or anything in it, and nothing says it is there.")
+                            Text("Nobody else can open a private wallet or see its transactions. If your Daily counts in Family, its money is still part of Family's totals.")
                         } }
                     }
                     ChangesList(log: daily.sharing.log)
@@ -249,17 +290,183 @@ struct DailySharing: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
                 ToolbarItem(placement: .confirmationAction) {
                     if busy { ProgressView() } else {
-                        Button("Save") {
-                            busy = true
-                            Task {
-                                do { try await daily.share(on: on, hidden: daily.book.wallets.map(\.id).filter(hidden.contains)); dismiss() } catch { problem = error.localizedDescription }
-                                busy = false
-                            }
-                        }
-                        .fontWeight(.semibold)
+                        Button("Save", action: save).fontWeight(.semibold).disabled(sees == .people && chosen.isEmpty)
                     }
                 }
             }
+            .sensoryFeedback(.selection, trigger: sees)
+            // What happened is said at the top, so the page goes there.
+            .onChange(of: "\(said ?? "")\(problem ?? "")") { _, words in
+                guard !words.isEmpty else { return }
+                Task { try? await Task.sleep(for: .milliseconds(60)); withAnimation(Motion.or(.snappy)) { page.scrollTo("told", anchor: .top) } }
+            }
+        } }
+    }
+
+    private func choice(_ one: Sees) -> some View {
+        Button { withAnimation(.snappy) { (sees, said) = (one, nil) } } label: {
+            Line(spacing: 12) {
+                HStack {
+                    Badge(icon: one.look.icon, color: one.look.color)
+                    if size.isAccessibilitySize { Spacer(); tick(one) }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(one.look.name).fontWeight(.semibold)
+                    Text(one.look.about).font(.footnote).foregroundStyle(Color.soft)
+                }
+                Gap(least: 0)
+                if !size.isAccessibilitySize { tick(one) }
+            }
+            .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(sees == one ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func tick(_ one: Sees) -> some View {
+        Image(systemName: sees == one ? "checkmark.circle.fill" : "circle").font(.title2)
+            .foregroundStyle(Color(hex: one.look.color)).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var peoplePart: some View {
+        let all = daily.everyoneElse, words = all.count > Self.few ? search.trimmingCharacters(in: .whitespaces) : ""
+        let found = all.filter { words.isEmpty || "\($0.name) \(role($0).name)".localizedCaseInsensitiveContains(words) }
+        let on = found.filter { chosen[$0.id] != nil }, off = found.filter { chosen[$0.id] == nil }
+        if all.isEmpty {
+            Section { Text("Nobody else is in the household yet.").foregroundStyle(Color.soft) }
+        } else {
+            if all.count > Self.few {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color(hex: "#2F8F83")).accessibilityHidden(true)
+                        TextField("Search people", text: $search).autocorrectionDisabled().frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    if found.isEmpty { Text("No one by that name.").foregroundStyle(Color.soft) }
+                }
+            }
+            if !on.isEmpty || words.isEmpty {
+                Section {
+                    if on.isEmpty { Text("Add at least one person below.").foregroundStyle(Color.soft) }
+                    ForEach(on) { person in
+                        VStack(alignment: .leading, spacing: 10) {
+                            row(person) { pill("Stop", "Stop sharing with \(person.name)", "#B4412A") { stop(person.id) } }
+                            if person.role == "viewer" {
+                                Text("Can view. A Viewer never changes a Daily shared with them.").font(.footnote).foregroundStyle(Color.soft)
+                            } else {
+                                rights("What \(person.name) can do", Binding(get: { chosen[person.id] ?? false }, set: { chosen[person.id] = $0 }))
+                            }
+                        }
+                    }
+                } header: { Text("Can see it (\(chosen.count))").foregroundStyle(Color.soft) } footer: { whatEditing }
+            }
+            if !off.isEmpty {
+                Section("Add people") {
+                    ForEach(off) { person in
+                        row(person) { pill("Add", "Share with \(person.name)", "#1B7A4B") { withAnimation(.snappy) { (chosen[person.id], said) = (false, nil) } } }
+                    }
+                }
+            }
+        }
+    }
+
+    private var everyonePart: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Line(spacing: 12) {
+                    Badge(icon: "house.fill", color: "#C27A2C")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Everyone").fontWeight(.semibold)
+                        Text("People who join later too").font(.footnote).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Gap(least: 0)
+                    if daily.sharing.everyone != nil { pill("Stop", "Stop sharing with everyone", "#B4412A") { stop(nil) } }
+                }
+                if daily.sharing.isOld { Text("Everyone can view and edit.").font(.subheadline.weight(.semibold)) } else { rights("What everyone can do", $every) }
+                if every { Text("Viewers can only view.").font(.footnote).foregroundStyle(Color.soft) }
+            }
+        } header: { Text("Can see it").foregroundStyle(Color.soft) } footer: { whatEditing }
+    }
+
+    private var whatEditing: some View {
+        Quiet { Text("Someone who can edit may add and change transactions, and each change shows their name. Wallets, categories, the budget and settings stay yours to change.") }
+    }
+
+    private func role(_ person: DailyStore.Person) -> GoodToKnow.Role { GoodToKnow.role(person.role ?? "") }
+
+    private func row(_ person: DailyStore.Person, @ViewBuilder button: () -> some View) -> some View {
+        Line(spacing: 12) {
+            Badge(icon: role(person).symbol, color: role(person).color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(person.name).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                Text(role(person).name).font(.footnote).foregroundStyle(Color.soft)
+            }
+            .accessibilityElement(children: .combine)
+            Gap(least: 0)
+            button()
+        }
+    }
+
+    /// Borderless, so a tap elsewhere on its row never presses it.
+    private func pill(_ words: String, _ label: String, _ color: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(words).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                .padding(.horizontal, 16).frame(minWidth: 64, minHeight: 44).background(Color(hex: color), in: .capsule)
+        }
+        .buttonStyle(.borderless).accessibilityLabel(label)
+    }
+
+    private func rights(_ label: String, _ edit: Binding<Bool>) -> some View {
+        let big = size.isAccessibilitySize
+        let layout = big ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            ForEach([false, true], id: \.self) { one in
+                Button { withAnimation(.snappy) { edit.wrappedValue = one } } label: {
+                    Text(one ? "Can view and edit" : "Can view").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                        .foregroundStyle(edit.wrappedValue == one ? .white : .primary)
+                        .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
+                        .background(edit.wrappedValue == one ? Color(hex: "#1F6F66") : .clear, in: .capsule).contentShape(.capsule)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(edit.wrappedValue == one ? .isSelected : [])
+            }
+        }
+        .padding(3).background(Color(hex: "#2F8F83").opacity(0.18), in: .rect(cornerRadius: big ? 30 : 100, style: .continuous))
+        .sensoryFeedback(.selection, trigger: edit.wrappedValue)
+        .accessibilityElement(children: .contain).accessibilityLabel(label)
+    }
+
+    private func save() {
+        let who = DailyStore.Who(everyone: sees == .everyone ? .init(edit: every) : nil, people: sees == .people ? chosen.sorted { $0.key < $1.key }.map { .init(id: $0.key, edit: $0.value) } : [])
+        (busy, problem) = (true, nil)
+        Task {
+            do { try await daily.share(on: sees != .me, hidden: daily.book.wallets.map(\.id).filter(hidden.contains), who: who); dismiss() } catch { problem = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    /// Takes effect at once, whatever else is still being chosen here. Nobody named means everyone.
+    private func stop(_ id: String?) {
+        let now = daily.sharing, people = now.people ?? []
+        (said, problem) = (nil, nil)
+        guard id == nil ? now.everyone != nil : people.contains(where: { $0.id == id }) else { return drop(id) }
+        busy = true
+        Task {
+            let left = id == nil ? [] : people.filter { $0.id != id }
+            do {
+                try await daily.share(on: !left.isEmpty, hidden: now.private, who: .init(people: left))
+                drop(id)
+                let words = id.map { "Stopped. \(daily.name($0)) can't see your Daily any more." } ?? "Stopped. Nobody else can see your Daily now."
+                said = words
+                AccessibilityNotification.Announcement(words).post()
+            } catch { problem = error.localizedDescription }
+            busy = false
+        }
+    }
+    private func drop(_ id: String?) {
+        withAnimation(.snappy) {
+            if let id { chosen[id] = nil }
+            if id == nil || chosen.isEmpty { sees = .me }
         }
     }
 }
@@ -336,6 +543,7 @@ struct EntryRow: View {
                     Gap()
                     VStack(alignment: .trailing, spacing: 2) {
                         AmountText(entry: entry)
+                        if !daily.sums.hasCounted(entry) { Text("Scheduled").font(.caption2).foregroundStyle(Color.soft) }
                         if entry.off == true { Text("Not in budget").font(.caption2).foregroundStyle(Color.soft) }
                     }
                 }

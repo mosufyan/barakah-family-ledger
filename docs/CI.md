@@ -78,11 +78,11 @@ Each is a check of its own on the pull request.
 | `auth`, `account-security`, `recovery`, `security` | Sign-in, authenticator, backup codes, recovery key; other websites refused, security headers, no private files or keys served, typed text never runs as code |
 | `passkey-app` | The page the iPhone app opens for a passkey: adding, signing in, a hostile app that opens it, closing the window, opened without the app, six screen sizes in light and dark |
 | `passkeys` | Adding, using, renaming and removing a passkey with a pretend device, cancelling, the suggestion in the email box, a browser without passkeys; the whole process on 11 screens from 320 px to a 4K television |
-| `daily`, `daily-forms`, `daily-import`, `daily-share`, `sync` | Daily, its forms, import, sharing, and Family following it |
-| `family-faults`, `invest`, `large-amounts`, `export-contents` | Family, investments, amounts, what an export holds |
-| `settings`, `households`, `console`, `activity`, `inbox`, `push`, `share`, `secureShare` | Settings, separate households, the App console, Activity, chats with the owner, alerts, shared files |
+| `daily`, `daily-forms`, `daily-import`, `daily-share`, `sync` | Daily, its forms, import, sharing with one person and stopping, what a Viewer is told, and Family following it |
+| `family-faults`, `fixed`, `invest`, `large-amounts`, `export-contents` | Family, fixed costs, investments, amounts, what an export holds |
+| `settings`, `households`, `console`, `activity`, `inbox`, `push`, `share`, `secureShare` | Settings, separate households, the Admin console, Activity, chats with the owner, alerts, shared files |
 | `guides`, `features` | How to use Barakah; the home page and How it works |
-| `assistant-write`, `assistant-chart-pane` | Cards to confirm; charts |
+| `assistant-write`, `assistant-chart-pane`, `assistant-faces` | Cards to confirm; charts; who is speaking in the chat |
 | `assistant-gallery` | Pictures of the assistant, only with `GALLERY=1` |
 
 First time only:
@@ -103,7 +103,7 @@ npm run test:e2e
 
 ### Safari and Firefox
 
-The specs that matter most also run on Safari's engine (WebKit) and Firefox, at desktop and phone sizes, as four jobs side by side. `playwright.browsers.config.js` names them: every page's layout and accessibility, keyboard focus, sign-in and passkeys, Daily, Family, Settings, the App console and sharing. `passkey-app` runs on WebKit only, because the iPhone app opens that page in Safari's window. Reports made into a real PDF and alerts delivered to the background worker stay on Chromium, because Playwright can do neither elsewhere.
+The specs that matter most also run on Safari's engine (WebKit) and Firefox, at desktop and phone sizes, as four jobs side by side. `playwright.browsers.config.js` names them: every page's layout and accessibility, keyboard focus, sign-in and passkeys, Daily, Family, Settings, the Admin console and sharing. `passkey-app` runs on WebKit only, because the iPhone app opens that page in Safari's window. Reports made into a real PDF and alerts delivered to the background worker stay on Chromium, because Playwright can do neither elsewhere.
 
 After `npm run build`:
 
@@ -143,4 +143,6 @@ Raise the last part for a fix, the middle for something new, the first for a cha
 
 - **Deploy:** on `main`, after every check passes, the `deploy` job publishes the image that was scanned to Cloud Run, then checks the live site: its version, database, security headers, and private data refused. If anything is wrong it goes back to the last version. The image carries its commit, so error reports from the browser and the server name the same version. It runs only while the repository variable `DEPLOY_ON_MERGE` is `true`. See [HOSTING.md](../apps/barakah-web/HOSTING.md#deploying).
 - **Uptime:** UptimeRobot asks the live site for `/api/uptime` and `/api/health` every 5 minutes. It is not part of this repository.
-- Docs-only changes under `docs/` or root `README.md` do **not** trigger this workflow unless `apps/barakah-web/**` also changes.
+- A pull request runs every check, also when only documents changed. After a merge, a change only under `docs/`, in the root `README.md` or in `apps/barakah-ios` does **not** run them on `main`, so nothing is published.
+- **The assistant's questions:** `npm test` asks a fixed sample of the large set in `tests/assistantManyAsk.js`, because all of them take long. To ask them all, from `apps/barakah-web`: `MANY=all npx vitest run tests/assistantMany`. GitHub runs the sample only.
+- **The iPhone app** is not built or tested on GitHub. Its checks run on a Mac by hand.

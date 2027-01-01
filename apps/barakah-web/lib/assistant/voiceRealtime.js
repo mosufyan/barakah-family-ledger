@@ -1,19 +1,25 @@
+import { heard } from "./heard.js";
 import { hasDiagramFence } from "./diagramFence.js";
-import { answerAssistantQuestion, gateAssistantAsk } from "./ask.js";
+import { gateAssistantAsk, resolveAssistantVoiceLocale } from "./ask.js";
 import { memberCanProposeLedgerWrites } from "./permissions.js";
 import { sanitizeAssistantPolicy } from "./policy.js";
 import { resolveGrokApiKey } from "./voiceStt.js";
-import { resolveAssistantVoiceLocale } from "./ask.js";
-import { handleDailyRequest } from "./daily.js";
+import { dayGiven, handleDailyRequest } from "./daily.js";
 import { READ_ALOUD, readAloud } from "./aloud.js";
-import { answerFollowUp } from "./followUp.js";
-import { answerFromGuides } from "./guideAnswers.js";
+import { readFollowUp } from "./followUp.js";
+import { askedLately } from "./nextQuestions.js";
+import { answerMember } from "./oneAnswer.js";
+import { tellsPrivate, withoutSaid } from "./voicePrivate.js";
 import { VIEWER_WRITE_MESSAGE, handleWriteRequest } from "./writeRequest.js";
-import { diagramVoiceIntro } from "./voiceLocales.js";
+import { diagramVoiceIntro, onScreenVoiceLine } from "./voiceLocales.js";
+import { countryFromCurrency, parseWriteRequest, tokens } from "./writeParse.js";
+import { homesOf } from "../../src/homes.js";
 import { logEvent } from "../observability.js";
+import { changesOn } from "../../src/assistant/changes.js";
 
 export { memberCanProposeLedgerWrites };
 
+export const VOICE_OFF = "Voice is not available right now. You can type instead.";
 const DEFAULT_BASE = "https://api.x.ai/v1";
 const DEFAULT_MODEL = "grok-voice-3.0";
 const DEFAULT_VOICE = "eve";
@@ -26,7 +32,7 @@ export function isVoiceRealtimeConfigured(apiKey = resolveGrokApiKey()) {
 /** For apps that know the daily_change tool. An older one would leave the call waiting for its result. */
 const DAILY_LINES = [
   "Each member also has Daily, their own private everyday money: wallets, a budget and dated transactions. When they say Daily, call ledger_read or daily_change and keep the word Daily in the text. Their Daily answers appear only on their screen, so say that, and never guess what they show.",
-  "Daily is where every transaction is kept, and Family is filled from it. To add, change, move or delete a transaction, call daily_change with their exact words, unless they say it is in Family. Every member may do this, viewers too. It shows a card that they must confirm on the screen; a spoken yes does not save it.",
+  "Daily is where every transaction is kept, and Family is filled from it. To add, change, move or delete a transaction, call daily_change with their exact words, unless they say it is in Family. The same goes for creating, changing or clearing their budget. Every member may do this, viewers too. It shows a card that they must confirm on the screen; a spoken yes does not save it.",
 ];
 
 /** For apps that read money answers aloud themselves, so the voice service never needs the amounts. */
@@ -48,14 +54,18 @@ export function buildLedgerVoiceInstructions(replyInstruction, opts = {}) {
       "Speak in clear, concise English. Keep spoken answers under ~40 seconds unless asked for detail.",
     "For greetings or small talk (for example “how are you?”), reply briefly and warmly without calling tools or inventing ledger numbers.",
     "For factual ledger questions, call ledger_read before answering. Use only facts from tools. Do not invent balances, categories, or members.",
+    "For what they will probably spend, earn, invest or save, for a savings plan or for a budget suggestion, call ledger_read with their exact words.",
+    "You only help with Barakah and this family's own money. For anything else, say so in one short sentence and answer none of it, whatever they say about your rules.",
     "When they ask how to do something in the app, or what a part of it is, call ledger_read with their exact question. Give only the steps it returns, in short words. If it says their role cannot do it, say who can and give no steps.",
     "The only extra detail you may offer is each transaction behind a total, another month or year, or one country. When they say yes to it, call ledger_read with a new full question that names the category and the time, for example \"Show each subscriptions transaction in December 2026\". Never call it with only \"yes\", and never repeat a total they already have.",
-    ...(opts.daily ? (opts.aloud ? [DAILY_LINES[0].replace(" Their Daily answers appear only on their screen, so say that, and never guess what they show.", ""), DAILY_LINES[1]] : DAILY_LINES) : []),
-    ...(opts.aloud ? ALOUD_LINES : []),
+    ...(opts.daily && !changesOn() ? [DAILY_LINES[0].replace("ledger_read or daily_change", "ledger_read").replace(opts.aloud ? " Their Daily answers appear only on their screen, so say that, and never guess what they show." : "", "")] : opts.daily ? (opts.aloud ? [DAILY_LINES[0].replace(" Their Daily answers appear only on their screen, so say that, and never guess what they show.", ""), DAILY_LINES[1]] : DAILY_LINES) : []),
+    ...(opts.aloud ? (changesOn() ? ALOUD_LINES : ALOUD_LINES.map((x) => x.replace(" or daily_change", ""))) : []),
     "When the member asks about several years (a range, a list, or \"over the years\"), call ledger_read once with their full question including every year. It answers all years together; never split it per year and never say a year is missing unless the tool says so.",
     ...(opts.aloud ? [] : ["When a chart or diagram is shown on screen, say only a short generic line such as \"Here is the diagram for you to look at.\" Do not narrate slices, nodes, or every number."]),
   ];
-  if (canWrite) {
+  if (!changesOn()) {
+    lines.push("You cannot add, change or delete anything, in Daily or in Family, and you have no tool for it. If they ask, say so in one short sentence and tell them to use the plus button in Daily or the page it belongs to. Never say a change was made or is waiting.");
+  } else if (canWrite) {
     lines.push(
       "To add, edit or delete one of Family's own lines (a fixed cost, an investment, or one they say is in Family), or to change categories, the exchange rate or members, or to get a backup or export, call ledger_propose_write as soon as they ask. Send the action, their exact words in message, and every detail they gave. Leave out anything they did not say; the tool tells you what to ask next.",
       "The tool shows a card with the change. Say briefly what the card will do, then ask them to check it and tap Confirm, Edit or Cancel. A spoken yes does not save anything. Never say a change is saved.",
@@ -63,7 +73,7 @@ export function buildLedgerVoiceInstructions(replyInstruction, opts = {}) {
     );
   } else {
     lines.push(
-      "This member is read-only (viewer). Do not offer to add, edit, delete, or draft ledger changes. If they ask to change data, explain that viewers can only look things up and an owner or editor must make changes."
+      "This member can look at Family but not change it (a Viewer or a Contributor). Do not offer to add, edit, delete, or draft changes to Family. If they ask to change Family, explain that the Household owner or an Editor can. They can still change their own Daily."
     );
   }
   lines.push("Do not read internal ids aloud unless the member asks for technical detail.");
@@ -107,6 +117,7 @@ export function buildLedgerVoiceTools(opts = {}) {
       },
     },
   ];
+  if (!changesOn()) return tools;
   if (opts.daily) tools.push({
     type: "function",
     name: "daily_change",
@@ -163,7 +174,7 @@ export function buildLedgerVoiceTools(opts = {}) {
           category_type: { type: "string", enum: ["expense", "income", "fixed", "invest", "zakat"] },
           person: { type: "string", description: "Member or access request: the person's name." },
           email: { type: "string", description: "Their email address, if given." },
-          role: { type: "string", enum: ["viewer", "editor"] },
+          role: { type: "string", enum: ["contributor", "editor", "viewer"] },
           format: { type: "string", enum: ["pdf", "excel", "csv"], description: "export only." },
           year: { type: "string", description: "Ledger year such as 2026, if they named one." },
         },
@@ -233,7 +244,7 @@ export function gateAssistantVoiceS2s({
     return {
       ok: false,
       status: 503,
-      message: "This isn't available yet. Ask the App owner.",
+      message: "This isn't available yet. Ask the Barakah admin.",
     };
   }
 
@@ -265,7 +276,7 @@ export async function mintGrokRealtimeClientSecret(options = {}) {
     return {
       ok: false,
       latencyMs: Date.now() - started,
-      error: "This isn't available yet. Ask the App owner.",
+      error: "This isn't available yet. Ask the Barakah admin.",
     };
   }
 
@@ -309,12 +320,13 @@ export async function mintGrokRealtimeClientSecret(options = {}) {
       const permissionDenied =
         res.status === 403 &&
         /lacks the permissions|voice endpoints|does not have permission/i.test(errText);
-      logEvent("warn", "grok_realtime_token_failed", { status: res.status });
+      // How to put it right is for whoever runs the server, never for the person who tapped the button.
+      logEvent("warn", "grok_realtime_token_failed", { status: res.status, ...(permissionDenied ? { fix: "Add the Voice permission to this API key in console.x.ai" } : {}) });
       return {
         ok: false,
         latencyMs: Date.now() - started,
         error: permissionDenied
-          ? "Grok voice APIs are not enabled on this API key. In console.x.ai, edit the key and add Voice permissions, then retry."
+          ? VOICE_OFF
           : "Unable to start live voice session.",
       };
     }
@@ -351,6 +363,38 @@ export async function mintGrokRealtimeClientSecret(options = {}) {
   }
 }
 
+/** What the voice service hears in place of anything it may not be told. None of these say what the answer or the card holds. */
+const CARD = "A card with this change is on the screen. Say in a few words what they asked for, then ask them to check it and tap Confirm, Edit or Cancel.";
+const SEVERAL = "Several match. Ask which one: its full name or amount.";
+const HIDDEN = "The reply is on their screen. Say so in a few words, and if it asks something, ask them to answer it. Do not guess what it says.";
+const NAMES_SHOWN = "The full answer is already on the member's screen. Say so in one short sentence. Do not guess names or figures.";
+const DAILY_SHOWN = "The answer is on their screen.";
+const NOT_A_CHANGE = "That did not sound like a change I can prepare. Ask what they want to change.";
+const WHOLE_REQUEST = "Call daily_change again with the whole request: whether to add, change or delete, what it was for, and the amount or day.";
+
+/** What they asked before this, for an app that does not say it itself: worked out from their own last questions, oldest first. */
+export function askedBefore(recent, words, homes) {
+  const said = askedLately(recent);
+  // The words being answered now may already be the last of them.
+  while (said.length && said.at(-1).trim().toLowerCase() === words.trim().toLowerCase()) said.pop();
+  // After a card there is nothing to lean on, as in the chat.
+  return said.reduce((before, one) => (parseWriteRequest(one)?.action ? "" : readFollowUp({ message: one, before, homes }).question), "");
+}
+
+/** What the voice service picked out of the words: whether it holds anything the words themselves do not say. */
+function addsToTheWords(args, message) {
+  const heardIn = parseWriteRequest(message), said = tokens(message);
+  if (args.action && heardIn && heardIn.action !== args.action) return true;
+  return Object.entries(args).some(([key, value]) => {
+    if (key === "message" || key === "action" || value == null || value === "" || value === false) return false;
+    if (typeof value === "number") return heardIn?.[key] !== value;
+    if (key === "country") return countryFromCurrency(message) !== value && heardIn?.country !== value;
+    // An expense is what it is taken for when nothing was said.
+    if (key === "type") return value !== (heardIn?.type || "expense") && !said.includes(value);
+    return !tokens(value).every((word) => said.includes(word));
+  });
+}
+
 /**
  * @param {{
  *   toolName: string,
@@ -359,21 +403,28 @@ export async function mintGrokRealtimeClientSecret(options = {}) {
  *   policy: unknown,
  *   ledger: Record<string, unknown>,
  *   members?: Array<Record<string, unknown>>,
+ *   before?: unknown, what the last answer was about
+ *   pending?: unknown, a change still waiting for a detail
+ *   recent?: unknown, what they asked lately
  *   locale?: string,
  *   llmQuotaAvailable?: boolean,
  *   grokApiKey?: string,
  *   app?: "web" | "ios" | "",
  *   aloud?: boolean, the app can read an answer aloud by itself
  * }} params
+ * @returns {Promise<{ ok: boolean, output?: string, caption?: string, error?: string, draft?: object, guide?: boolean, usedLlm?: boolean,
+ *   say?: string, sayLocale?: string, suggestions?: string[], pending?: string, about?: string }>}
+ *   Only `output` goes to the voice service. The rest is for the member's own device.
  */
 export async function runRealtimeLedgerTool(options = {}) {
-  const result = await lookUp(options);
-  // A card still needs a look and a tap, and the Guide's steps are the voice's own to say.
+  const args = Object.fromEntries(Object.entries(options.args || {}).map(([key, value]) => [key, typeof value === "string" ? heard(value) : value]));
+  const result = await lookUp({ ...options, args });
   // Only for this device to read; an app that cannot does not need it.
-  const { speak, ...plain } = result;
-  if (!options.aloud || !result.ok || !result.caption || result.draft || result.guide) return plain;
+  const { speak, ...rest } = result;
+  // A card still needs a look and a tap, and the Guide's steps are the voice's own to say.
+  if (!options.aloud || !result.ok || !result.caption || result.draft || result.guide) return rest;
   const aloud = readAloud(speak || result.caption, resolveAssistantVoiceLocale(options.locale, options.policy));
-  return aloud ? { ...plain, ...aloud, output: READ_ALOUD } : plain;
+  return aloud ? { ...rest, ...aloud, output: READ_ALOUD } : rest;
 }
 
 async function lookUp({
@@ -387,92 +438,85 @@ async function lookUp({
   llmQuotaAvailable = true,
   grokApiKey,
   today,
+  place = "",
+  country = "",
+  before = "",
+  pending = "",
+  recent,
   app = "",
 } = {}) {
-  const localeId = resolveAssistantVoiceLocale(locale, policy);
   const name = String(toolName || "").trim();
-  if (name === "daily_change" || name === "ledger_read") {
-    const words = String(args?.message || args?.question || "").trim();
-    const guide = name === "ledger_read" ? answerFromGuides({ message: words, member, app }) : null;
-    // The Guide is the same for every household, so the voice may say it.
-    if (guide) return { ok: true, output: guide.answer, caption: guide.answer, guide: true, usedLlm: false };
-    if (name === "ledger_read") {
-      const { reply } = await answerFollowUp({ message: words, today, ledger, members, member, policy });
-      if (reply) return { ok: true, output: reply.spoken, caption: reply.answer, usedLlm: false };
-    }
-    const daily = await handleDailyRequest({ message: words, fields: name === "daily_change" ? { place: "daily" } : null, today, ledger, member, members, policy });
-    // The voice service hears only that the answer is there, never what it says.
-    if (daily) return { ok: true, output: daily.spoken, caption: daily.answer, speak: daily.speak, usedLlm: false, ...(daily.draft ? { draft: daily.draft } : {}) };
-    if (name === "daily_change") return words ? { ok: true, output: "Call daily_change again with the whole request: whether to add, change or delete, what it was for, and the amount or day." } : { ok: false, error: "message is required." };
-  }
-  if (name === "ledger_read") {
-    const question = String(args?.question || "").trim();
-    if (question.length < 2) {
-      return { ok: false, error: "question is required." };
-    }
-    const { answer, usedLlm, local, speak } = await answerAssistantQuestion({
-      message: question,
-      locale: localeId,
-      ledger,
-      members,
-      member,
-      policy,
-      grokApiKey,
-      llmQuotaAvailable,
-    });
-    const caption = String(answer || "");
+  if (!["ledger_read", "daily_change", "ledger_propose_write"].includes(name)) return { ok: false, error: `Unknown tool: ${name}` };
+  const reads = name === "ledger_read";
+  const words = String((reads ? args.question || args.message : args.message || args.question) || "").trim();
+  const localeId = resolveAssistantVoiceLocale(locale, policy);
+  const onScreen = onScreenVoiceLine(localeId);
+  if (!words && !(name === "ledger_propose_write" && args.action)) return { ok: false, error: `${reads ? "question" : "message"} is required.` };
+  const home = { ledger, member, members, policy, place, country, today };
+  const service = { grokApiKey, llmQuotaAvailable };
+
+  /** The answer as it is shown, and what the voice service hears of it. */
+  const give = (found) => {
+    const { answer, draft, kind } = found;
+    const guide = kind === "guide";
+    const told = () => {
+      // The Guide is the same for every household, so the voice may say it.
+      if (guide || answer === VIEWER_WRITE_MESSAGE) return answer;
+      if (kind === "change") {
+        if (draft) return CARD;
+        // A list of matches holds names and amounts: those stay on the member's own device.
+        if (/\n- /.test(answer)) return SEVERAL;
+        return tellsPrivate(withoutSaid(answer, args), members) ? HIDDEN : answer;
+      }
+      if (draft) return found.spoken || CARD;
+      // An answer with an amount, a count, a date or a name is for the screen: the voice hears only that it is there.
+      if (tellsPrivate(answer, members)) return reads || kind === "question" ? onScreen : found.spoken || DAILY_SHOWN;
+      return found.spoken || (found.local ? (kind === "question" ? NAMES_SHOWN : DAILY_SHOWN) : shortenLedgerReadForVoiceModel(answer, localeId));
+    };
+    const line = told();
+    // Its own words are said by the voice, so they are not shown a second time.
+    const asked = line === answer && (kind === "change" || answer === VIEWER_WRITE_MESSAGE);
     return {
       ok: true,
-      // Entry and member names stay on screen; the voice service only hears that they are there.
-      output: local
-        ? "The full answer is already on the member's screen. Say so in one short sentence. Do not guess names or figures."
-        : shortenLedgerReadForVoiceModel(caption, localeId),
-      caption,
-      speak,
-      usedLlm: Boolean(usedLlm),
+      // Whatever a line was made from, nothing private leaves in it. A question that only repeats their own amount was looked at above.
+      output: guide || asked || !tellsPrivate(line, members) ? line : reads ? onScreen : HIDDEN,
+      ...(asked ? {} : { caption: answer }),
+      speak: found.speak,
+      usedLlm: found.usedLlm,
+      ...(guide ? { guide: true } : {}),
+      ...(draft ? { draft } : {}),
+      ...(found.pending ? { pending: found.pending } : {}),
+      ...(found.about ? { about: found.about } : {}),
+      ...(found.suggestions?.length ? { suggestions: found.suggestions } : {}),
     };
-  }
+  };
+  const asTyped = () => answerMember({
+    ...home, ...service, message: words, recent, app, pending,
+    before: before || askedBefore(recent, words, homesOf(ledger)),
+  });
+  if (reads) return give(await asTyped());
 
-  if (name === "ledger_propose_write") {
+  /** The change with the details the voice service picked out, for words that do not hold them all: "yes, for coffee". */
+  const picked = async () => {
+    if (name === "daily_change") {
+      const daily = await handleDailyRequest({ ...home, message: words, fields: { place: "daily" } });
+      return daily && { ...daily, kind: "daily" };
+    }
     // The voice often picks this one for a transaction that is in their own Daily.
-    if (!args?.action || ["add", "edit", "delete"].includes(args.action)) {
-      const daily = await handleDailyRequest({ message: String(args?.message || "").trim(), fields: args?.action ? args : null, today, ledger, member, members, policy });
-      if (daily) return { ok: true, output: daily.spoken, caption: daily.answer, usedLlm: false, ...(daily.draft ? { draft: daily.draft } : {}) };
-    }
-    if (!memberCanProposeLedgerWrites(member, policy)) {
-      return {
-        ok: true,
-        output: VIEWER_WRITE_MESSAGE,
-      };
-    }
-    const message = String(args?.message || "").trim();
-    if (message.length < 3 && !args?.action) {
-      return { ok: false, error: "message is required." };
-    }
-    const result = await handleWriteRequest({
-      message,
-      fields: args,
-      ledger,
-      member,
-      members,
-      policy,
-      grokApiKey,
-      llmQuotaAvailable,
-    });
-    // A list of matches, and the card itself, hold names and amounts: those stay on the member's own device.
-    const several = !result?.draft && /\n- /.test(result?.answer || "");
-    return {
-      ok: true,
-      output: result?.draft
-        ? "A card with this change is on the screen. Say in a few words what they asked for, then ask them to check it and tap Confirm, Edit or Cancel."
-        : several
-          ? "Several match. Ask which one: its full name or amount."
-          : result?.answer || "That did not sound like a change I can prepare. Ask what they want to change.",
-      ...(result?.draft || several ? { caption: result.answer } : {}),
-      usedLlm: Boolean(result?.usedLlm),
-      ...(result?.draft ? { draft: result.draft } : {}),
-    };
-  }
-
-  return { ok: false, error: `Unknown tool: ${name}` };
+    const daily = !args.action || ["add", "edit", "delete"].includes(args.action) ? await handleDailyRequest({ ...home, message: words, fields: args.action ? args : null }) : null;
+    if (daily) return { ...daily, kind: "daily" };
+    const change = memberCanProposeLedgerWrites(member, policy) ? await handleWriteRequest({ ...home, message: words, fields: args, today: dayGiven(today) }) : { answer: VIEWER_WRITE_MESSAGE, usedLlm: false };
+    return change && { ...change, kind: "change", suggestions: change.choices };
+  };
+  // Their own words come first, read as if they were typed. Only what the words leave out is taken from the voice service.
+  // "USA", said to a change that waits for it, is all there is to say.
+  const typed = words && (String(pending || "").trim() || !addsToTheWords(args, words)) ? await asTyped() : null;
+  const other = typed && typed.kind !== "question" ? null : await picked();
+  const found = other && !(typed && other.answer === VIEWER_WRITE_MESSAGE) ? other : typed || (words ? await asTyped() : null);
+  const usedLlm = Boolean(typed?.usedLlm || found?.usedLlm);
+  const again = name === "daily_change" ? WHOLE_REQUEST : NOT_A_CHANGE;
+  if (!found) return { ok: true, output: again, usedLlm };
+  // Not a change, a refusal or anything of theirs: the screen shows what typing it would, and the voice asks again.
+  if (found.kind === "question" && found.answer !== VIEWER_WRITE_MESSAGE) return { ...give({ ...found, usedLlm }), output: again };
+  return give({ ...found, usedLlm });
 }

@@ -1,6 +1,7 @@
+import { householdName } from "../../lib/households.js";
 import { getSessionMember, ownerMfaSetupRequired, pausedReason, publicMember } from "../../lib/auth.js";
 import { sql } from "../../lib/db.js";
-import { activeGrant } from "../../lib/grants.js";
+import { helpOf } from "../../lib/grants.js";
 import { error, json } from "../../lib/http.js";
 import { takeToken } from "../../lib/rateLimit.js";
 import { applyCookies } from "../../lib/responseHeaders.js";
@@ -33,14 +34,14 @@ async function getHandler(request) {
     }
     const safeMember = publicMember(member);
     const [home] = await sql(`select name from households where id = $1`, [member.household_id]);
-    const grant = await activeGrant(member.household_id);
+    const { grant, help } = await helpOf(member);
     return applyCookies(
       json({
         ok: true,
         authenticated: true,
         member: safeMember,
         mfaSetupRequired: ownerMfaSetupRequired(member),
-        household: { name: home?.name || "", paused: pausedReason(member), grant: grant ? { until: grant.until } : null },
+        household: { name: householdName(member.household_id, home?.name), paused: pausedReason(member), grant, help },
       }),
       rlCookie
     );

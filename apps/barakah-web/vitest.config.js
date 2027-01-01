@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.js"],
+    // The tests of cards run with them on. What people get while they are off has its own test, tests/assistantChangesOff.test.js.
+    env: { ASSISTANT_CHANGES: "on" },
     setupFiles: ["tests/helpers/foundingHousehold.js"],
     // Each database test file starts its own in-memory Postgres; slow on a busy machine.
     // Long enough for GitHub's slower machines; tests with a speed limit hold it themselves.

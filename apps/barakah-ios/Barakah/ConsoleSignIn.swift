@@ -101,7 +101,7 @@ struct ConsoleSignInPage: View {
                 TextField("6-digit code", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).monospacedDigit().frame(minHeight: 44)
                 PasteCode(code: $code)
             }
-        } footer: { Quiet { Text("The code the new authenticator shows for Barakah App console.") } }
+        } footer: { Quiet { Text("The code the new authenticator shows for Barakah Admin console.") } }
         Section {
             Button("Confirm") {
                 run {

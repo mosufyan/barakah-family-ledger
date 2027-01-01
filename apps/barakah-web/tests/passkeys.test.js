@@ -342,7 +342,7 @@ describe("signing in with a passkey", () => {
     try {
       await sql(`update households set status = 'paused' where id = $1`, [a.id]);
       const { got } = await signedInWith(passkey);
-      expect(await call(me, { method: "GET", cookie: got.session })).toMatchObject({ household: { paused: "This household is paused. Ask the App owner." } });
+      expect(await call(me, { method: "GET", cookie: got.session })).toMatchObject({ household: { paused: "This household is paused. Ask the Barakah admin." } });
       for (const [handler, method] of [[list, "GET"], [add, "POST"], [activity, "GET"], [remove, "DELETE"]]) expect((await call(handler, { method, cookie: got.session, body: proof })).status).toBe(423);
     } finally {
       await sql(`update households set status = 'active' where id = $1`, [a.id]);
@@ -441,7 +441,7 @@ describe("looking after passkeys", () => {
     expect((await signedInWith(passkey)).got.status).toBe(200);
   });
 
-  it("go when the owner or the App owner sets someone's sign-in up afresh", async () => {
+  it("go when the owner or the Barakah admin sets someone's sign-in up afresh", async () => {
     const one = await someone();
     const two = await someone();
     const { passkey: first } = await added(one.cookie);

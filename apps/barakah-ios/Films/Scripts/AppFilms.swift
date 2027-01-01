@@ -43,6 +43,16 @@ final class AppFilms: FilmTests {
         clear()
     }
 
+    func testPlanAhead() {
+        go("assistant")
+        film("plan-ahead") {
+            say("How am I doing with my money?"); pause(2)
+            step(); say("I want to save 12000 for Hajj in 2 years"); pause(2.4)
+            step(); say("Create a budget from my last 6 months"); pause(1); tap("In the USA"); touched(); pause(2.6)
+        }
+        clear()
+    }
+
     func testBackup() {
         go("more")
         film("backup") {
@@ -125,7 +135,7 @@ final class AppFilms: FilmTests {
         go("more")
         film("invite") {
             find("People"); tap("People"); tap("Invite someone")
-            step(); app.textFields["Email"].tap(); type("bilal\(dark ? "2" : "")@example.test"); pause(0.6); tap("They can"); pause(0.8); tap("Read and change"); pause(0.6)
+            step(); app.textFields["Email"].tap(); type("bilal\(dark ? "2" : "")@example.test\n"); pause(0.8); find("Editor"); tap("Editor"); pause(1.2)
             step(); tap("Send"); pause(2.2)
         }
     }
@@ -134,10 +144,10 @@ final class AppFilms: FilmTests {
         go("more")
         film("manage-people") {
             find("People"); tap("People"); tap("Options for Yusuf Rahman")
-            step(); tap("Make viewer"); pause(1); need(app.alerts.buttons["Make viewer"]).tap(); touched(); pause(2)
+            step(); tap("Make Viewer"); pause(1); need(app.alerts.buttons["Make Viewer"]).tap(); touched(); pause(2)
             step(); tap("Options for Maryam Rahman"); pause(1.4); tap("Sign out their devices"); pause(1.8); need(app.alerts.buttons["Back"]).tap(); pause(0.6)
         }
-        tap("Options for Yusuf Rahman"); tap("Make editor"); app.alerts.buttons["Make editor"].tap(); pause(1)
+        tap("Options for Yusuf Rahman"); tap("Make Editor"); app.alerts.buttons["Make Editor"].tap(); pause(1)
     }
 
     func testSecureShare() {
@@ -160,9 +170,10 @@ final class AppFilms: FilmTests {
     func testAppOwnerHelp() {
         go("more")
         film("app-owner-help") {
-            find("App owner"); tap("App owner")
-            step(); tap("For 1 hour"); pause(1); app.alerts.buttons["Allow"].tap(); pause(1.4)
-            step(); pause(1.8); tap("Stop now"); pause(1.4)
+            find("Barakah admin"); tap("Barakah admin")
+            tap("Give access"); pause(1)
+            step(); tap("Next"); pause(1); tap("Allow"); pause(1.6)
+            step(); pause(1.8); tap("Stop"); pause(1.4)
         }
     }
 

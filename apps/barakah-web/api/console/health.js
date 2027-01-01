@@ -9,7 +9,7 @@ import { takeToken } from "../../lib/rateLimit.js";
 
 const fresh = { "cache-control": "no-store" };
 
-/** How the app is doing and how it is used, across every household. The App owner's alone. */
+/** How the app is doing and how it is used, across every household. The Barakah admin's alone. */
 async function getHandler(request) {
   try {
     const auth = await requireAppOwner(request);
@@ -34,11 +34,11 @@ async function postHandler(request) {
     const limit = await takeToken(request, { label: "console-alert-test", max: 5, windowMs: 60 * 60 * 1000, extra: "app-owner" });
     if (!limit.ok) return rateLimited(limit.retryAfterSec);
     await alertFailure({
-      message: "Test alert from the App console",
+      message: "Test alert from the Admin console",
       status: 500,
       path: "/api/console/health",
       requestId: `smoke-${Date.now()}`,
-      detail: "Sent from the App console to check alerts work (safe to resolve).",
+      detail: "Sent from the Admin console to check alerts work (safe to resolve).",
     });
     await noteAlertSmoke();
     await logConsole({ action: "alert-test" });

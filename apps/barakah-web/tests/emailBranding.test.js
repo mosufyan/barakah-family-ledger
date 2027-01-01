@@ -1,3 +1,4 @@
+import { GIVEN_ROLES, ROLES, roleChart } from "../src/roles.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as email from "../lib/email.js";
@@ -24,6 +25,7 @@ const all = (theme = "light", word = "Amina Rahman") => ({
   limit: email.assistantLimitEmailTemplate({ who: word, kind: "question", max: 40, freeAt: at, theme }),
   chat: email.chatRequestEmailTemplate({ who: word, at, theme }),
   unsaved: email.changeNotSavedEmailTemplate({ who: word, at, theme }),
+  access: email.adminAccessEmailTemplate({ toName: word, toEmail: "maryam@example.test", what: "family", since: at, theme }),
 });
 const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 const pictures = (html) => [...html.matchAll(/<img [^>]*src="([^"]*)"/g)].map((m) => m[1]);
@@ -31,8 +33,8 @@ const pictures = (html) => [...html.matchAll(/<img [^>]*src="([^"]*)"/g)].map((m
 describe("every email", () => {
   it("covers every template there is", () => {
     const templates = Object.keys(email).filter((name) => name.endsWith("EmailTemplate"));
-    expect(templates).toHaveLength(10); // The passkey one is sent two ways.
-    expect(Object.keys(all())).toHaveLength(11);
+    expect(templates).toHaveLength(11); // The passkey one is sent two ways.
+    expect(Object.keys(all())).toHaveLength(12);
   });
 
   it("is written in lib/email.js, so nothing can send one without the design", () => {
@@ -99,7 +101,7 @@ describe("links", () => {
   /** The button of each, which is the only other link. A passkey or code email has none: a fake one works by getting a click. */
   const buttons = {
     invite: link("invite"), setup: link("bootstrap"), request: `${SITE}/console`, reset: link("reset"), added: null, removed: null,
-    file: link("share"), code: null, limit: `${SITE}/console`, chat: `${SITE}/`, unsaved: `${SITE}/console`,
+    file: link("share"), code: null, limit: `${SITE}/console`, chat: `${SITE}/`, unsaved: `${SITE}/console`, access: null,
   };
   it("are the same four pages in every email, and its own button", () => {
     const mails = all();
@@ -111,7 +113,7 @@ describe("links", () => {
     }
     expect(hrefs(email.accessRequestEmailTemplate({ when: "", reviewUrl: "" }).html)).toEqual(more);
   });
-  it("an access request leads to the App console, the only place that shows it", () => {
+  it("an access request leads to the Admin console, the only place that shows it", () => {
     expect(readFileSync(new URL("../api/access-request.js", import.meta.url), "utf8")).toContain("const reviewUrl = `${origin}/console`;");
     const { request } = all();
     for (const words of [request.html, request.text]) expect(words).toContain("open Requests");
@@ -157,9 +159,15 @@ describe("what each one says", () => {
     expect(bare.text).toContain("Someone reached");
   });
   it("says what a role can do", () => {
-    const viewer = email.inviteEmailTemplate({ toEmail: "a@example.test", role: "viewer", link: link("invite") });
-    expect(viewer.html).toContain("but not change them");
-    expect(viewer.text).toContain("but not change them");
+    for (const role of GIVEN_ROLES) for (const theme of ["light", "dark"]) {
+      const said = email.inviteEmailTemplate({ toEmail: "a@example.test", role, link: link("invite"), theme });
+      expect(said.html).toContain(`<strong>${ROLES[role].name}</strong>`);
+      expect(said.html).not.toContain("undefined");
+      for (const line of roleChart(role)) {
+        expect(said.html).toContain(line.title);
+        expect(said.text).toContain(`${line.can ? "Yes" : "No"}: ${line.title}`);
+      }
+    }
   });
 });
 

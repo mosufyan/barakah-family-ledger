@@ -14,6 +14,9 @@ import { consumeQuota, peekQuota, refundQuota } from "../../../lib/assistant/quo
 import { resolveGrokApiKey } from "../../../lib/assistant/voiceStt.js";
 import { isVoiceTtsConfigured } from "../../../lib/assistant/voiceTts.js";
 import { gateAssistantVoice, runVoiceTurn } from "../../../lib/assistant/voiceTurn.js";
+import { countingMissed } from "../../../lib/assistant/reword.js";
+import { VOICE_OFF } from "../../../lib/assistant/voiceRealtime.js";
+import { logEvent } from "../../../lib/observability.js";
 import { rejectCrossOrigin } from "../../../lib/csrf.js";
 import { household, sql } from "../../../lib/db.js";
 import { sanitizeLedgerForCloud } from "../../../lib/ledgerCloud.js";
@@ -23,6 +26,9 @@ import { columns, withDetails } from "../../../lib/personal.js";
 import { takeToken } from "../../../lib/rateLimit.js";
 import { applyCookies } from "../../../lib/responseHeaders.js";
 import { wrapApi } from "../../../lib/apiRoute.js";
+
+/** The most this route is sent. The router takes little from everyone else, as it reads before the sign-in is checked. */
+export const BODY_MAX_BYTES = VOICE_AUDIO_MAX_BYTES + 64 * 1024;
 
 async function loadLedgerPayload() {
   return sanitizeLedgerForCloud((await readLedgerRow()).payload || {});
@@ -140,7 +146,7 @@ async function postHandler(request) {
       const llmPeek = await peekQuota({
         memberId: auth.member.id,
         kind: "llm",
-        policy,
+        policy: askGate.policy,
       });
       llmQuotaAvailable = llmPeek.remaining > 0;
     }
@@ -149,11 +155,11 @@ async function postHandler(request) {
     const voiceQuota = await consumeQuota({
       memberId: auth.member.id,
       kind: "voice",
-      policy,
+      policy: askGate.policy,
     });
     if (!voiceQuota.ok) {
       void maybeAlertQuotaHit({
-        policy,
+        policy: askGate.policy,
         member: auth.member,
         kind: "voice",
         quota: voiceQuota,
@@ -167,9 +173,9 @@ async function postHandler(request) {
       );
     }
 
-    const giveBack = () => refundQuota({ memberId: auth.member.id, kind: "voice", policy }).catch(() => {});
+    const giveBack = () => refundQuota({ memberId: auth.member.id, kind: "voice", policy: askGate.policy }).catch(() => {});
 
-    const turn = await runVoiceTurn({
+    const { result: turn, missed } = await countingMissed(() => runVoiceTurn({
       audio: parsed.buffer,
       mimeType: parsed.mimeType,
       filename: parsed.filename,
@@ -184,7 +190,9 @@ async function postHandler(request) {
       place: parsed.fields.place,
       country: parsed.fields.country,
       today: parsed.fields.today,
-      policy,
+      recent: parsed.fields.recent,
+      aloud: parsed.fields.aloud === "1",
+      policy: askGate.policy,
       grokApiKey,
       llmQuotaAvailable,
       enableCloudTts: isVoiceTtsConfigured(grokApiKey),
@@ -196,15 +204,18 @@ async function postHandler(request) {
         apiKey: grokApiKey,
         ...(askGate.policy.voiceTtsVoiceId ? { voiceId: askGate.policy.voiceTtsVoiceId } : {}),
       },
-    }).catch(async (reason) => {
+    })).catch(async (reason) => {
       await giveBack();
       throw reason;
     });
 
     if (!turn.ok || !turn.answer || !turn.transcript) {
+      // What the voice service said is for the server log. The person reads a plain sentence.
+      const service = /^Grok\b/.test(turn.error || "") && !/empty transcript/i.test(turn.error);
+      if (service) logEvent("warn", "voice_turn_service_failed", { detail: turn.error });
       await giveBack();
       return applyCookies(
-        error(400, turn.error || "Unable to process voice turn.", {
+        error(service ? 502 : 400, service ? VOICE_OFF : turn.error || "Unable to process voice turn.", {
           transcript: turn.transcript,
         }),
         rlCookie
@@ -214,11 +225,11 @@ async function postHandler(request) {
     const questionQuota = await consumeQuota({
       memberId: auth.member.id,
       kind: "question",
-      policy,
+      policy: askGate.policy,
     });
     if (!questionQuota.ok) {
       void maybeAlertQuotaHit({
-        policy,
+        policy: askGate.policy,
         member: auth.member,
         kind: "question",
         quota: questionQuota,
@@ -233,11 +244,11 @@ async function postHandler(request) {
     }
 
     let llmRemaining = null;
-    if (turn.usedLlm) {
+    for (let n = missed + (turn.usedLlm ? 1 : 0); n > 0; n--) {
       const llmQuota = await consumeQuota({
         memberId: auth.member.id,
         kind: "llm",
-        policy,
+        policy: askGate.policy,
       });
       llmRemaining = llmQuota.remaining;
     }
@@ -251,6 +262,8 @@ async function postHandler(request) {
         ...(turn.pendingWrite ? { pendingWrite: turn.pendingWrite } : {}),
         ...(turn.about ? { about: turn.about } : {}),
         ...(turn.suggestions ? { suggestions: turn.suggestions } : {}),
+        // For the member's own device to read aloud.
+        ...(turn.say ? { say: turn.say, sayLocale: turn.sayLocale } : {}),
         ttsProvider: turn.ttsProvider || "none",
         audioBase64: turn.audioBase64,
         audioMimeType: turn.audioMimeType,

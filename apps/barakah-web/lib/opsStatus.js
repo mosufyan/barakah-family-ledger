@@ -3,6 +3,7 @@
  * Never stores emails, tokens, DSNs, or webhook URLs.
  */
 
+import { householdName } from "./households.js";
 import { newId } from "./auth.js";
 import { sql } from "./db.js";
 import { alertFailure, logEvent } from "./observability.js";
@@ -185,7 +186,7 @@ export async function maybeAlertSilentUptime() {
 
 /**
  * Recent security events, newest first. With `household`, only that household's; without, every
- * household's with its name, for the App owner. Who an event was about is never sent, only its kind.
+ * household's with its name, for the Barakah admin. Who an event was about is never sent, only its kind.
  */
 export async function listOwnerSecurityEvents({ limit = 40, household = null, hours = 24 } = {}) {
   const cap = Math.min(Math.max(Number(limit) || 40, 1), 200);
@@ -204,7 +205,7 @@ export async function listOwnerSecurityEvents({ limit = 40, household = null, ho
       kind: String(row.kind || ""),
       memberId: row.member_id || null,
       createdAt: iso(row.created_at),
-      ...(household ? {} : { householdId: row.household_id || null, householdName: row.household_name || "" }),
+      ...(household ? {} : { householdId: row.household_id || null, householdName: householdName(row.household_id, row.household_name) }),
     }));
   } catch (err) {
     logEvent("warn", "security_event_list_failed", {

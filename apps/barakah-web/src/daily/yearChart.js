@@ -43,5 +43,5 @@ export function shareStrip(parts) {
   const shown = parts.filter((s) => s.amount / all >= 0.02);
   const rest = 1 - shown.reduce((sum, s) => sum + s.amount, 0) / all;
   const piece = (share, color) => `<i data-css="--share:${(share * 100).toFixed(2)};--tint:${e(color)}"></i>`;
-  return `<div class="d-strip" aria-hidden="true">${shown.map((s) => piece(s.amount / all, colourful(s.color))).join("")}${rest > 0.001 ? piece(rest, "#CDB8FF") : ""}</div>`;
+  return `<div class="d-shares" aria-hidden="true">${shown.map((s) => piece(s.amount / all, colourful(s.color))).join("")}${rest > 0.001 ? piece(rest, "#CDB8FF") : ""}</div>`;
 }

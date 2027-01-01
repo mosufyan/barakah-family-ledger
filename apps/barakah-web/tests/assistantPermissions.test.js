@@ -59,18 +59,24 @@ describe("effectiveAssistantCaps", () => {
   it("never gives anyone more than the owner allowed, in 1,000 random settings", () => {
     const keys = ["ask", "add", "edit", "delete", "categories", "escalate", "ledgerOps"];
     const some = () => Object.fromEntries(keys.filter(() => Math.random() < 0.5).map((key) => [key, Math.random() < 0.5]));
-    const roles = ["viewer", "editor", "owner", "admin", "", "OWNER", undefined];
+    const roles = ["viewer", "contributor", "editor", "owner", "admin", "", "OWNER", undefined];
     for (let round = 0; round < 1000; round++) {
-      const defaults = { viewer: some(), editor: some(), owner: some() };
+      const defaults = { viewer: some(), contributor: some(), editor: some(), owner: some() };
       const theirs = { ...some(), ownerAdmin: true };
-      const policy = { ...DEFAULT_ASSISTANT_POLICY, roleDefaults: { viewer: { ...defaults.viewer, ownerAdmin: true }, editor: { ...defaults.editor, ownerAdmin: true }, owner: defaults.owner }, memberOverrides: { m1: theirs } };
+      const policy = { ...DEFAULT_ASSISTANT_POLICY, roleDefaults: { viewer: { ...defaults.viewer, ownerAdmin: true }, contributor: { ...defaults.contributor, ownerAdmin: true }, editor: { ...defaults.editor, ownerAdmin: true }, owner: defaults.owner }, memberOverrides: { m1: theirs } };
       const role = roles[round % roles.length];
-      const known = ["viewer", "editor", "owner"].includes(role) ? role : "viewer";
+      const writes = ["add", "edit", "delete", "categories", "ledgerOps"];
+      const known = ["viewer", "contributor", "editor", "owner"].includes(role) ? role : "viewer";
       const plain = effectiveAssistantCaps({ id: "someone-else", role }, policy);
       const own = effectiveAssistantCaps({ id: "m1", role }, policy);
       expect([plain.ownerAdmin, own.ownerAdmin]).toEqual([role === "owner", role === "owner"]);
       const clean = effectiveAssistantCaps({ role: known }, policy);
       for (const key of keys) {
+        // Looking only means looking only, whatever the settings say.
+        if (["viewer", "contributor"].includes(known) && writes.includes(key)) {
+          expect([plain[key], own[key]], `${known} ${key}`).toEqual([false, false]);
+          continue;
+        }
         if (key in defaults[known]) expect(plain[key], `${known} ${key}`).toBe(defaults[known][key]);
         expect(own[key]).toBe(key in theirs ? theirs[key] : clean[key]);
       }

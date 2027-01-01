@@ -9,10 +9,10 @@ async function expectAccessible(page) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`the App owner sees each household's facts, never its money (${theme})`, async ({ page }, testInfo) => {
+  test(`the Barakah admin sees each household's facts, never its money (${theme})`, async ({ page }, testInfo) => {
     await page.addInitScript((t) => localStorage.setItem("family-ledger-theme", t), theme);
     await page.goto("/console.html");
-    await expect(page.getByRole("heading", { name: "App console" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Admin console" })).toBeVisible();
     await expectAccessible(page);
 
     await signInToConsole(page);
@@ -135,6 +135,6 @@ for (const theme of ["light", "dark"]) {
 
 test("a household sign-in does not open the console", async ({ page, request }) => {
   await page.goto("/console.html");
-  await expect(page.getByRole("heading", { name: "App console" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Admin console" })).toBeVisible();
   expect((await request.get("/api/console/households")).status()).toBe(401);
 });

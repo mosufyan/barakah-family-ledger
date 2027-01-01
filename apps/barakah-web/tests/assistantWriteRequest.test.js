@@ -58,6 +58,49 @@ describe("spoken numbers", () => {
   ])("%s", (said, want) => {
     expect(digitsFromSpokenNumbers(said)).toBe(want);
   });
+
+  it.each([
+    ["a 25k car", "a 25000 car"],
+    ["25k", "25000"],
+    ["A 2.5k laptop", "A 2500 laptop"],
+    ["2.5k", "2500"],
+    ["an 8k phone", "an 8000 phone"],
+    ["a $25k car", "a $25000 car"],
+    ["1.2m", "1200000"],
+    ["a 1.2m house", "a 1200000 house"],
+    ["$1.2m", "$1200000"],
+    ["paid $1.2m for it", "paid $1200000 for it"],
+    ["five k", "5000"],
+    ["a five k loan", "a 5000 loan"],
+    ["3 lakh", "300000"],
+    ["a 3 lakh car", "a 300000 car"],
+    ["1 crore", "10000000"],
+    ["a 1 crore house", "a 10000000 house"],
+    ["a 25 thousand car", "a 25000 car"],
+    ["a house and a 25k car", "a house and a 25000 car"],
+    ["a twenty-five thousand car", "a 25000 car"],
+    ["An 1.5 lakh bike and a 40k phone", "An 150000 bike and a 40000 phone"],
+  ])("reads the short amount in %s", (said, want) => {
+    expect(digitsFromSpokenNumbers(said)).toBe(want);
+  });
+
+  it.each([
+    ["a 10-15k car", "a 00 car"],
+    ["a couple of thousand", "00"],
+    ["half a lakh", "50000"],
+    ["a lakh", "100000"],
+    ["a 1.2m cable", "a 1.2m cable"],
+    ["a 5m rope", "a 5m rope"],
+    ["my 401k", "my 401k"],
+    ["a 5 star hotel", "a 5 star hotel"],
+  ])("does not guess at %s", (said, want) => {
+    expect(digitsFromSpokenNumbers(said)).toBe(want);
+  });
+
+  it("adds a 25k car as 25,000", () => {
+    expect(parseWriteRequest("add a 25k car to my USA expenses").amount).toBe(25000);
+    expect(parseWriteRequest("I bought a 3 lakh car").amount).toBe(300000);
+  });
 });
 
 describe("plain-language requests", () => {
@@ -136,17 +179,19 @@ describe("plain-language requests", () => {
     const editor = await ask("delete Netflix", { member: { id: "e", role: "editor" } });
     expect(editor.answer).toMatch(/can't delete/);
     const viewer = await ask("add 500 rupees for tea", { member: { id: "v", role: "viewer" } });
-    expect(viewer.answer).toMatch(/Viewer/);
+    expect(viewer.answer).toMatch(/not change it/);
     expect(viewer.draft).toBeUndefined();
   });
 
-  it("reads other languages with the chat model, and still only drafts", async () => {
-    const grok = vi.fn(async () => '```json\n{"action":"add","country":"india","amount":500,"description":"किराना"}\n```');
-    const res = await ask("किराना के लिए 500 रुपये जोड़ो", {
-      policy: { ...policy, enableChatLlm: true }, grokApiKey: "grok_api_key_ok", grok,
-    });
-    expect(res.usedLlm).toBe(true);
-    expect(res.draft.intent).toMatchObject({ kind: "expense", payload: { label: "किराना", amount: 500 } });
+  it("is read by Barakah alone: no words of a change go to an AI service, in any language", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    vi.stubEnv("GROK_API_KEY", "made-up-key-for-tests");
+    const yes = { member: { ...owner, smartAnswers: true }, policy: { ...policy, enableChatLlm: true } };
+    for (const said of ["किराना के लिए 500 रुपये जोड़ो", "أضف خمسة وعشرين درهم للشاي", "add 500 rupees for tea", "delete Netflix"]) await ask(said, yes);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it.each([

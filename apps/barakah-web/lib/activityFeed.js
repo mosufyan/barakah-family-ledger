@@ -5,7 +5,7 @@ import { hashExtra } from "./rateLimit.js";
 export const ACTIVITY_DAYS = 90;
 export const ACTIVITY_MOST = 200;
 
-const ROLE_WORD = { owner: "owner", editor: "editor", viewer: "viewer" };
+const ROLE_WORD = { owner: "owner", editor: "editor", contributor: "contributor", viewer: "viewer" };
 
 // "You" in the middle of a sentence reads as "you", and its possessive is "your".
 const them = (name) => (name === "You" ? "you" : name);
@@ -24,28 +24,53 @@ const SECURITY_WORDS = {
   recovery_key_failed: (name) => `A wrong recovery key was tried by ${them(name)}`,
 };
 
-/** What the App owner did in this household. Everyone here sees these, whatever their role. */
+/** What the Barakah admin did in this household. Everyone here sees these, whatever their role. */
 const APP_OWNER_WORDS = {
-  pause: () => "The App owner paused the household",
-  resume: () => "The App owner resumed the household",
-  "pause-member": (name) => `The App owner paused ${them(name)}`,
-  "resume-member": (name) => `The App owner resumed ${them(name)}`,
-  "sign-out": (name) => (name ? `The App owner signed ${them(name)} out everywhere` : "The App owner signed everyone out"),
-  "require-setup": (name) => `The App owner asked ${them(name)} to set up a new authenticator`,
-  features: () => "The App owner changed what this household can use",
-  "assistant-limits": () => "The App owner changed the assistant's daily limit",
-  handover: (name) => `The App owner arranged for ${them(name)} to become the owner in 7 days`,
-  "stop-handover": () => "The App owner stopped the handover",
+  pause: () => "The Barakah admin paused the household",
+  resume: () => "The Barakah admin resumed the household",
+  "pause-member": (name) => `The Barakah admin paused ${them(name)}`,
+  "resume-member": (name) => `The Barakah admin resumed ${them(name)}`,
+  "sign-out": (name) => (name ? `The Barakah admin signed ${them(name)} out everywhere` : "The Barakah admin signed everyone out"),
+  "require-setup": (name) => `The Barakah admin asked ${them(name)} to set up a new authenticator`,
+  features: () => "The Barakah admin changed what this household can use",
+  "assistant-limits": () => "The Barakah admin changed the assistant's daily limit",
+  handover: (name) => `The Barakah admin arranged for ${them(name)} to become the owner in 7 days`,
+  "stop-handover": () => "The Barakah admin stopped the handover",
   handover_done: (name) => `${name} became the owner`,
   handover_stopped_by_owner: (name) => `${name} stopped the handover`,
   handover_stopped_member_left: () => "The handover stopped because the new owner left",
-  money_viewed: () => "The App owner looked at the yearly totals",
-  became_app_owner: (name) => `${name} became the App owner`,
+  money_viewed: () => "The Barakah admin looked at the yearly totals",
+  // Changes to Family and Zakat are in the household's own list of changes, saved with the change itself.
+  family_viewed: () => "The Barakah admin looked at Family",
+  zakat_viewed: () => "The Barakah admin looked at Zakat",
+  family_asked: () => "The Barakah admin asked to see Family and Zakat",
+  became_app_owner: (name) => `${name} became the Barakah admin`,
+};
+
+/** What the person named did, or became, themselves: theirs in the list, not the Barakah admin's. */
+const THEIR_OWN = new Set(["became_app_owner", "handover_done", "handover_stopped_by_owner"]);
+
+/** The same in one person's Daily: told to that person and the owner only. */
+const APP_OWNER_DAILY_WORDS = {
+  daily_viewed: (name) => `The Barakah admin looked at ${theirs(name)} Daily`,
+  daily_added: (name) => `The Barakah admin added a transaction in ${theirs(name)} Daily`,
+  daily_changed: (name) => `The Barakah admin changed a transaction in ${theirs(name)} Daily`,
+  daily_removed: (name) => `The Barakah admin deleted a transaction in ${theirs(name)} Daily`,
+  daily_asked: (name) => `The Barakah admin asked to see ${theirs(name)} Daily`,
 };
 
 const GRANT_WORDS = {
-  grant_given: (name) => `${name} let the App owner see the yearly totals for a while`,
-  grant_stopped: (name) => `${name} stopped the App owner seeing the yearly totals`,
+  family_view_given: (name) => `${name} let the Barakah admin look at Family and Zakat`,
+  family_edit_given: (name) => `${name} let the Barakah admin look at and change Family and Zakat`,
+  family_access_stopped: (name) => `${name} stopped the Barakah admin's access to Family and Zakat`,
+  grant_given: (name) => `${name} let the Barakah admin see the yearly totals for a while`,
+  grant_stopped: (name) => `${name} stopped the Barakah admin seeing the yearly totals`,
+};
+
+const DAILY_GRANT_WORDS = {
+  daily_view_given: (name) => `${name} let the Barakah admin look at ${name === "You" ? "your" : "their"} Daily`,
+  daily_edit_given: (name) => `${name} let the Barakah admin look at and change ${name === "You" ? "your" : "their"} Daily`,
+  daily_access_stopped: (name) => `${name} stopped the Barakah admin's access to ${name === "You" ? "your" : "their"} Daily`,
 };
 
 const when = (value) => {
@@ -102,9 +127,13 @@ export function buildActivity({ me, members = [], sessions = [], events = [], in
   for (const e of events) {
     if (e.kind === "app_owner_action") {
       const words = APP_OWNER_WORDS[e.subject_hash];
-      if (words) add("security", e.created_at, words(e.member_id ? name(e.member_id) : ""), "");
+      if (words) add("security", e.created_at, words(e.member_id ? name(e.member_id) : ""), THEIR_OWN.has(e.subject_hash) ? e.member_id : "");
+      const daily = APP_OWNER_DAILY_WORDS[e.subject_hash];
+      if (daily && sees(e.member_id)) add("security", e.created_at, daily(name(e.member_id)), "");
     } else if (GRANT_WORDS[e.kind]) {
       add("sharing", e.created_at, GRANT_WORDS[e.kind](name(e.member_id)), e.member_id);
+    } else if (DAILY_GRANT_WORDS[e.kind] && sees(e.member_id)) {
+      add("sharing", e.created_at, DAILY_GRANT_WORDS[e.kind](name(e.member_id)), e.member_id);
     }
   }
 

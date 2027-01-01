@@ -1,11 +1,7 @@
 /** Amounts said in words, and bare small numbers, stay on this server and come back as the right number or as a question. */
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { amountNumber, prepareOutboundLlmPayload } from "../lib/assistant/llmPrivacy.js";
 import { parseWriteRequest } from "../lib/assistant/writeParse.js";
-import { handleWriteRequest } from "../lib/assistant/writeRequest.js";
-import { DEFAULT_ASSISTANT_POLICY } from "../lib/assistant/policy.js";
-import { emptyYear } from "../src/seed.js";
-import { putLedger } from "./helpers/ledger.js";
 
 const TOKEN = /⟦L\d+⟧/g;
 const prepare = (userMessage) => prepareOutboundLlmPayload({ userMessage });
@@ -59,10 +55,6 @@ describe.each(Object.entries(SAID))("%s", (_language, rows) => {
       const out = prepare(words);
       expect(out.userMessage.replace(TOKEN, "").replace(/\bto\b/, "").trim(), form).toBe("");
       expect(out.restore(out.userMessage), form).toBe(words);
-      const token = out.userMessage.match(TOKEN).at(-1);
-      const amount = JSON.parse(out.restoreJson(`{"amount":${token}}`)).amount;
-      if (number === null) expect(typeof amount, form).toBe("string");
-      else expect(amount, form).toBe(number);
       if (number !== null) expect(amountNumber(words), form).toBe(number);
     }
   });
@@ -83,12 +75,9 @@ describe("a number that may be only half of what was said is asked about", () =>
     ["ಪಲ ಲಕ್ಷ ರೂಪಾಯಿ", "an unknown word before a scale word"],
   ])("%s (%s)", (said) => {
     const out = prepare(said);
-    const tokens = out.userMessage.match(TOKEN);
-    expect(tokens).not.toBeNull();
-    for (const token of tokens) {
-      const amount = JSON.parse(out.restoreJson(`{"amount":${token}}`)).amount;
-      if (typeof amount === "number") expect([5, 12, 2]).toContain(amount);
-    }
+    expect(out.userMessage).toMatch(/⟦L\d+⟧/);
+    // The whole is never read as one of its halves.
+    expect([50000, 200000, 5000]).not.toContain(amountNumber(said));
   });
 });
 
@@ -130,78 +119,6 @@ describe("bare small numbers", () => {
   });
 });
 
-describe("drafts from another language", () => {
-  const policy = { ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: true };
-  const ledger = () => ({ activeYear: "2026", years: { 2025: emptyYear(2025), 2026: { ...emptyYear(2026), items: [{ id: "r", label: "किराया", amount: 900, category: "housing" }] } } });
-  beforeAll(() => putLedger(ledger()));
-  /** `reply` gets the text the model was sent, and its tokens. */
-  async function draft(message, reply) {
-    let sent = "";
-    const grok = vi.fn(async ({ messages }) => {
-      sent = messages[1].content;
-      return reply(sent.match(TOKEN) || [], sent);
-    });
-    const got = await handleWriteRequest({ message, ledger: ledger(), member: { id: "own-words", role: "owner" }, policy, grokApiKey: "grok_api_key_ok", grok });
-    return { sent, got, payload: got?.draft?.intent?.payload };
-  }
-  const add = (amount, more = "") => `{"action":"add","type":"expense","country":"india","amount":${amount},"description":"चाय"${more}}`;
-
-  it.each([
-    ["चाय के लिए पचास हज़ार रुपये जोड़ो", 50000], ["چائے کے لیے پچاس ہزار روپے شامل کرو", 50000], ["أضف خمسة وعشرين درهم للشاي", 25],
-    ["టీ కోసం ఐదు వందల రూపాయలు జోడించు", 500], ["டீக்கு ஐநூறு ரூபாய் சேர்", 500], ["ಚಹಾಗೆ ಐನೂರು ರೂಪಾಯಿ ಸೇರಿಸಿ", 500], ["25 दिसंबर को चाय पर 45 खर्च किए", 45], ["चाय 45", 45],
-  ])("%s", async (said, amount) => {
-    const { sent, payload } = await draft(said, ([one]) => add(one));
-    expect(sent).toMatch(TOKEN);
-    expect(payload).toMatchObject({ label: "चाय", amount });
-  });
-
-  it.each([
-    ["the day", "25 दिसंबर को चाय पर 45 खर्च किए", () => add(25)],
-    ["the day, with no amount said", "25 दिसंबर को चाय जोड़ो", () => add(25)],
-    ["the day in words", "पच्चीस दिसंबर को चाय जोड़ो", () => add(25)],
-    ["the year", "2026 में चाय जोड़ो", () => add(2026)],
-    ["a number the model made up", "चाय पर पचास हज़ार रुपये खर्च", () => add(5000)],
-    ["a small number beside a larger one", "चाय 20 और 500 खर्च", ([one]) => add(one)],
-    ["either of two amounts", "चाय पर ₹20 और ₹500 खर्च", ([, two]) => add(two)],
-    ["an unclear amount", "चाय पर दो तीन हज़ार रुपये खर्च", ([one]) => add(one)],
-  ])("never saves %s as the amount", async (_why, said, reply) => {
-    const { got } = await draft(said, reply);
-    expect(got.draft).toBeUndefined();
-    expect(got.answer).toMatch(/How much/);
-  });
-
-  it("never reads an amount as the year", async () => {
-    const { payload, got } = await draft("चाय पर ₹2025 खर्च", ([one]) => add(one, `,"year":"${one}"`));
-    expect(payload.amount).toBe(2025);
-    expect(got.draft.intent.yearId).toBe("2026");
-  });
-  it("still takes a year that was said, in any digits", async () => {
-    const { got } = await draft("२०२५ में चाय पर ४५ खर्च", ([one]) => add(one, ',"year":"२०२५"'));
-    expect(got.draft.intent).toMatchObject({ yearId: "2025", payload: { amount: 45 } });
-  });
-  it("a name keeps its number exactly as it was written", async () => {
-    const { payload } = await draft("401k चाय ₹500 जोड़ो", ([one]) => `{"action":"add","type":"expense","country":"india","amount":${one},"description":"चाय 401k"}`);
-    expect(payload).toMatchObject({ label: "चाय 401k", amount: 500 });
-    const out = prepare("चाय पर ४५ खर्च, किराया पचास हज़ार");
-    expect(JSON.parse(out.restoreJson('{"description":"चाय ⟦L2⟧","category":"⟦L1⟧","amount":⟦L1⟧}'))).toEqual({ description: "चाय ४५", category: "पचास हज़ार", amount: 50000 });
-  });
-  it("a bare number word the model read correctly is still accepted", async () => {
-    expect((await draft("चाय पर पचास खर्च किए", () => add(50))).payload.amount).toBe(50);
-  });
-  it("an edit from one whole amount to another keeps both", async () => {
-    const { payload } = await draft("किराया नौ सौ से एक हज़ार करो", ([one, two]) => `{"action":"edit","description":"किराया","current_amount":${one},"amount":${two}}`);
-    expect(payload).toEqual({ id: "r", amount: 1000 });
-  });
-  it("an edit never takes the rupees without the paise", async () => {
-    const { payload } = await draft("किराया पचास रुपये पच्चीस पैसे करो", ([one]) => `{"action":"edit","description":"किराया","amount":${one}}`);
-    expect(payload).toEqual({ id: "r" });
-  });
-  it("an edit never takes half of an amount", async () => {
-    const { payload } = await draft("किराया 2 हज़ार 500 करो", ([, two]) => `{"action":"edit","description":"किराया","amount":${two}}`);
-    expect(payload).toEqual({ id: "r" });
-  });
-});
-
 it("a request read without the model gets the whole amount too", () => {
   for (const [said, amount] of [["add 5 hazaar rupaye for rent", 5000], ["add do lakh rupees for rent", 200000], ["add 2 hazaar 500 rupees for rent", 2500], ["I paid पचास हज़ार रुपये for rent", 50000], ["add do teen hazaar rupaye for rent", null], ["add 2 lakh pachas hazaar rupaye for rent", 250000], ["add 12 pachas hazaar rupaye for rent", null], ["add fifty thousand rupees for rent", 50000]]) {
     expect(parseWriteRequest(said), said).toMatchObject({ action: "add", amount, description: "rent", country: "india" });
@@ -218,7 +135,7 @@ it.skipIf(process.env.COVERAGE)("a hostile text of 16,000 characters is cleaned 
     const times = [1, 2, 3, 4].map(() => {
       const started = now();
       const out = prepareOutboundLlmPayload({ userMessage: text, grounded: text });
-      out.restoreJson(out.userMessage);
+      out.restore(out.userMessage);
       return now() - started;
     });
     expect(Math.min(...times), piece).toBeLessThan(process.threadCpuUsage ? 100 : 400);

@@ -5,6 +5,7 @@
 
 import { assistantIcons } from "./icons.js";
 import { plural } from "../words.js";
+import { canReadAloud, ownVoice } from "./voiceS2s.js";
 import { paintVoiceWaveform } from "./voiceStage.js";
 
 /**
@@ -35,11 +36,22 @@ function pickRecorderMime() {
   return "";
 }
 
-function speakWithBrowserTts(text) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  const utter = new SpeechSynthesisUtterance(String(text || "").slice(0, 600));
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utter);
+/** Reads on this device alone, until it ends or is cut off. Without a voice of its own it stays silent. */
+function speakOnDevice(text, locale) {
+  const voice = ownVoice(locale);
+  if (!voice || typeof window === "undefined") return Promise.resolve();
+  const words = String(text || "").slice(0, 600);
+  return new Promise((done) => {
+    const utter = new SpeechSynthesisUtterance(words);
+    utter.voice = voice;
+    utter.lang = voice.lang;
+    utter.onend = done;
+    utter.onerror = done;
+    // Some browsers never say that they finished.
+    setTimeout(done, 4000 + words.length * 120);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+  });
 }
 
 /**
@@ -274,6 +286,7 @@ export function wireVoicePtt(opts) {
       const res = await opts.submitTurn({
         audio: blob,
         locale: opts.getLocale(),
+        aloud: canReadAloud(opts.getLocale()),
         signal: abort.signal,
       });
       if (myGen !== turnGen || abort.signal.aborted) return;
@@ -292,9 +305,8 @@ export function wireVoicePtt(opts) {
               playbackAudio = audio;
             },
           });
-        } else if (res?.answer) {
-          speakWithBrowserTts(res.answer);
-          await new Promise((r) => setTimeout(r, Math.min(8000, String(res.answer).length * 40)));
+        } else if (res?.say) {
+          await speakOnDevice(res.say, res.sayLocale);
         }
       }
       if (myGen !== turnGen) return;

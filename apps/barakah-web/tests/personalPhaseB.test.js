@@ -164,7 +164,7 @@ describe("after the columns are gone", () => {
     expect(invites.invites.find((i) => i.email === old.request.email)).toMatchObject({ name: `${old.request.first} ${old.request.last}` });
   });
 
-  it("a stranger asks to join, the App owner reads it and starts their household", async () => {
+  it("a stranger asks to join, the Barakah admin reads it and starts their household", async () => {
     const asker = { firstName: "Sami", lastName: "Stranger", email: "sami-stranger@example.test", reason: "A made-up reason that is long enough" };
     expect((await askToJoin(asker)).status).toBe(200);
     const waiting = await get(consoleRequests, "/api/console/requests", appCookie);
@@ -191,7 +191,7 @@ describe("after the columns are gone", () => {
     expect((await call(useStart, "/api/start", { body: { token: other.start.token, email: other.start.email, name: "Stella", password: PASSWORD } })).status).toBe(201);
   });
 
-  it("the App owner is still the App owner, and sees households by their owner's name only", async () => {
+  it("the Barakah admin is still the Barakah admin, and sees households by their owner's name only", async () => {
     const auth = await requireAppOwner(new Request("http://localhost/api/console/me", { headers: { cookie: appCookie } }));
     expect(auth.owner).toEqual({ email: APP_OWNER });
     const facts = await householdFacts();

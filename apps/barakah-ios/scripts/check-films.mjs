@@ -1,6 +1,7 @@
 /** Every film must mark each step its guide has now, so the words change with the picture. Run after recording. */
 import { readFileSync, readdirSync } from "node:fs";
 import { guidesFor } from "../../barakah-web/src/guides.js";
+import { CHANGE_GUIDES, changesOn } from "../../barakah-web/src/assistant/changes.js";
 
 const here = new URL("..", import.meta.url);
 const guides = new Map(["owner", "editor", "viewer"].flatMap((role) => guidesFor("ios", role)).map((g) => [g.id, g]));
@@ -19,6 +20,7 @@ for (const [id, guide] of guides) {
     else if (marks[name]?.length !== want) wrong.push(`${name}: recorded with ${(marks[name]?.length ?? 0) + 1} steps, the guide has ${want + 1}`);
   }
 }
-for (const name of films) if (!guides.has(name.replace(/-dark$/, ""))) wrong.push(`${name}: no such guide`);
+// Those of guides that are switched off for now are kept for the day they are back (src/assistant/changes.js).
+for (const name of films) if (!guides.has(name.replace(/-dark$/, "")) && !(!changesOn() && CHANGE_GUIDES.has(name.replace(/-dark$/, "")))) wrong.push(`${name}: no such guide`);
 console.log(`${guides.size} guides, ${films.size} films. No script: ${none.join(", ") || "none"}`);
 if (wrong.length) { console.log(wrong.join("\n")); process.exitCode = 1; }

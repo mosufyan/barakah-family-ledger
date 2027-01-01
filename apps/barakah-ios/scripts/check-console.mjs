@@ -1,4 +1,4 @@
-// The iPhone's App console says and allows the same as the website's: words, features, limits, languages and calls.
+// The iPhone's Admin console says and allows the same as the website's: words, features, limits, languages and calls.
 //   node scripts/check-console.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import { FEATURE_WORDS, LIMIT_WORDS, SERVICES, useWords } from "../../barakah-web/src/console/assistantPage.js";
@@ -27,12 +27,12 @@ same("Longest model name and message", [...rules.match(/modelLength = (\d+), mes
 // Every part of the console the server offers is used by the iPhone, and nothing it does not offer.
 const swift = readdirSync(here).filter((f) => f.startsWith("Console") && f.endsWith(".swift")).map((f) => readFileSync(new URL(f, here), "utf8")).join("\n");
 const used = new Set([...swift.matchAll(/session\.(?:get|send)\("([a-z]+)"/g), ...swift.matchAll(/"api\/console\/([a-z]+)"/g)].map((m) => m[1]));
-// Becoming the App owner is done once, on the website.
+// Becoming the Barakah admin is done once, on the website.
 const offered = readdirSync(new URL("api/console/", web)).map((f) => f.replace(/\.js$/, "")).filter((f) => f !== "become");
 same("Parts of the console", [...used].sort(), offered.sort());
 // "features" and "assistant-limits" are the older, narrower forms of "allowance".
 const actions = page && [...readFileSync(new URL("api/console/household.js", web), "utf8").match(/ACTIONS = new Set\(\[([^\]]+)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((a) => !["features", "assistant-limits"].includes(a));
 for (const action of actions) if (!swift.includes(`"${action}"`)) wrong.push(`The iPhone cannot do "${action}" to a household`);
 
-console.log(wrong.length ? wrong.join("\n") : "The App console is the same on the iPhone and the website");
+console.log(wrong.length ? wrong.join("\n") : "The Admin console is the same on the iPhone and the website");
 process.exitCode = wrong.length ? 1 : 0;

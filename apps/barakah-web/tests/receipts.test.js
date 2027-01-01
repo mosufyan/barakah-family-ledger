@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PUT as SAVE_DAILY } from "../api/daily.js";
-import { GET, POST } from "../api/receipts.js";
+import { BODY_MAX_BYTES, GET, POST } from "../api/receipts.js";
 import { createSession } from "../lib/auth.js";
 import { sql, withHousehold } from "../lib/db.js";
-import { JSON_BODY_MAX_LEDGER_BYTES } from "../lib/http.js";
 import { checkReceipt, cleanName, keepReceiptsOf, kindOf, RECEIPT_MAX_BODY, RECEIPT_MAX_BYTES, RECEIPTS_PER_ENTRY } from "../lib/receipts.js";
 import { protectAll } from "../lib/vault.js";
 
@@ -62,7 +61,7 @@ describe("what a receipt may be", () => {
 
   it("fits the largest receipt inside what the server accepts at all", () => {
     // Base64 makes a file about a third larger; the server refuses any request over its cap first.
-    expect(RECEIPT_MAX_BODY + 1024).toBeLessThanOrEqual(JSON_BODY_MAX_LEDGER_BYTES);
+    expect(RECEIPT_MAX_BODY + 1024).toBeLessThanOrEqual(BODY_MAX_BYTES);
     expect(Math.ceil(RECEIPT_MAX_BYTES / 3) * 4 + 1024).toBeLessThanOrEqual(RECEIPT_MAX_BODY);
   });
 

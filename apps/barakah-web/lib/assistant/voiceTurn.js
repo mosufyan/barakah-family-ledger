@@ -1,18 +1,16 @@
+import { heard } from "./heard.js";
 import { hasDiagramFence } from "./diagramFence.js";
-import { handleDailyRequest } from "./daily.js";
-import { answerFollowUp } from "./followUp.js";
-import { answerFromGuides } from "./guideAnswers.js";
-import { handleWriteRequest } from "./writeRequest.js";
-import { answerAssistantQuestion, gateAssistantAsk } from "./ask.js";
+import { readAloud } from "./aloud.js";
+import { gateAssistantAsk, resolveAssistantVoiceLocale } from "./ask.js";
+import { answerMember } from "./oneAnswer.js";
 import { sanitizeAssistantPolicy } from "./policy.js";
 import {
   isVoiceSttConfigured,
   resolveGrokApiKey,
   transcribeAudioWithGrok,
 } from "./voiceStt.js";
-import { getVoiceLocale, onScreenVoiceLine } from "./voiceLocales.js";
-import { resolveAssistantVoiceLocale } from "./ask.js";
-import { diagramVoiceIntro } from "./voiceLocales.js";
+import { diagramVoiceIntro, getVoiceLocale, onScreenVoiceLine } from "./voiceLocales.js";
+import { tellsPrivate } from "./voicePrivate.js";
 import {
   isVoiceTtsConfigured,
   synthesizeSpeechWithGrok,
@@ -90,7 +88,7 @@ export function gateAssistantVoice({
     return {
       ok: false,
       status: 503,
-      message: "This isn't available yet. Ask the App owner.",
+      message: "This isn't available yet. Ask the Barakah admin.",
     };
   }
 
@@ -117,6 +115,7 @@ export function gateAssistantVoice({
  *   member?: { id?: string, role?: string },
  *   pendingWrite?: string,
  *   before?: string,
+ *   recent?: unknown, what they asked lately, never offered again
  *   policy: unknown,
  *   app?: "web" | "ios" | "",
  *   enableCloudTts?: boolean,
@@ -129,7 +128,7 @@ export function gateAssistantVoice({
 export async function runVoiceTurn(options) {
   const grokKey = resolveGrokApiKey(options.grokApiKey);
   if (!isVoiceSttConfigured(options.stt?.apiKey ?? grokKey)) {
-    return { ok: false, error: "This isn't available yet. Ask the App owner." };
+    return { ok: false, error: "This isn't available yet. Ask the Barakah admin." };
   }
 
   const localeId = resolveAssistantVoiceLocale(options.locale, options.policy);
@@ -149,8 +148,9 @@ export async function runVoiceTurn(options) {
     };
   }
 
-  const transcript = stt.transcript.trim();
-  if (transcript.length < 3) {
+  const transcript = heard(stt.transcript);
+  // "UK" and "5" are whole answers to a question that is waiting for one.
+  if (transcript.length < (String(options.pendingWrite || "").trim() ? 1 : 3)) {
     return {
       ok: false,
       transcript,
@@ -159,44 +159,31 @@ export async function runVoiceTurn(options) {
     };
   }
 
-  const guide = answerFromGuides({ message: transcript, member: options.member, app: options.app });
-  const { question, about, reply } = guide
-    ? { question: transcript, about: "", reply: null }
-    : await answerFollowUp({
-      message: transcript, before: options.before, pending: options.pendingWrite, place: options.place, country: options.country, today: options.today,
-      ledger: options.ledger, members: options.members || [], member: options.member || null, policy: options.policy,
-    });
-  const daily = guide ? null : reply || await handleDailyRequest({
-    message: question, pending: options.pendingWrite, place: options.place, country: options.country, today: options.today,
-    ledger: options.ledger, member: options.member || null, members: options.members || [], policy: options.policy,
-  });
-  const write = guide || daily || await handleWriteRequest({
-    message: question,
+  const said = await answerMember({
+    message: transcript,
+    before: options.before,
     pending: options.pendingWrite,
+    recent: options.recent,
+    place: options.place,
+    country: options.country,
+    today: options.today,
+    app: options.app,
     ledger: options.ledger,
-    member: options.member || null,
     members: options.members || [],
+    member: options.member || null,
     policy: options.policy,
     grokApiKey: grokKey,
     llmQuotaAvailable: options.llmQuotaAvailable !== false,
   });
-  const said =
-    write ||
-    (await answerAssistantQuestion({
-      message: question,
-      locale: localeId,
-      ledger: options.ledger,
-      members: options.members || [],
-      member: options.member || null,
-      policy: options.policy,
-      grokApiKey: grokKey,
-      llmQuotaAvailable: options.llmQuotaAvailable !== false,
-    }));
-  const { answer: rawAnswer, usedLlm, local } = said;
 
   // Keep structured markdown/mermaid for captions + chat; flatten only for TTS.
-  const answer = String(rawAnswer || "").trim();
-  const spokenAnswer = local ? onScreenVoiceLine(localeId) : makeVoiceFriendlyAnswer(answer, localeId);
+  const answer = String(said.answer || "").trim(), guide = said.kind === "guide";
+  // A guide is the same for every household. Of anything else the voice service gets no amount, name or change.
+  const onScreen = said.local || (!guide && (said.draft || tellsPrivate(answer, options.members)));
+  const spokenAnswer = onScreen ? onScreenVoiceLine(localeId) : makeVoiceFriendlyAnswer(answer, localeId);
+
+  // An app that can read by itself does: then no amount or name goes to a voice service.
+  const own = options.aloud && !guide ? readAloud(said.speak || answer, localeId) : null;
 
   let audioBase64;
   let audioMimeType;
@@ -204,6 +191,7 @@ export async function runVoiceTurn(options) {
   let ttsLatencyMs;
 
   if (
+    !own &&
     options.enableCloudTts !== false &&
     isVoiceTtsConfigured(options.tts?.apiKey ?? grokKey)
   ) {
@@ -225,11 +213,12 @@ export async function runVoiceTurn(options) {
     transcript,
     answer,
     spokenAnswer,
-    usedLlm,
-    ...(write?.draft ? { draft: write.draft } : {}),
-    ...(write?.pending ? { pendingWrite: write.pending } : {}),
-    ...((write?.about || about) && !write?.draft && !write?.pending ? { about: write?.about || about } : {}),
-    ...(said.choices?.length ? { suggestions: said.choices } : {}),
+    ...(own || {}),
+    usedLlm: said.usedLlm,
+    ...(said.draft ? { draft: said.draft } : {}),
+    ...(said.pending ? { pendingWrite: said.pending } : {}),
+    ...(said.about ? { about: said.about } : {}),
+    ...(said.suggestions.length ? { suggestions: said.suggestions } : {}),
     audioBase64,
     audioMimeType,
     ttsProvider,

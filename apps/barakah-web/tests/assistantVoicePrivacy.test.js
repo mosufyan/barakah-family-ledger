@@ -4,6 +4,19 @@ import { DEFAULT_ASSISTANT_POLICY, sanitizeAssistantPolicy } from "../lib/assist
 import { runRealtimeLedgerTool } from "../lib/assistant/voiceRealtime.js";
 import { runVoiceTurn } from "../lib/assistant/voiceTurn.js";
 
+const PEOPLE = [{ id: "o", name: "Zubaida Trial", role: "owner" }, { id: "w", name: "Wexford Plimpton", role: "editor" }];
+
+describe("what a live call hears about people", () => {
+  it.each(["make Wexford an editor"])("%s: the surname stays on screen", async (message) => {
+    const { output, caption } = await runRealtimeLedgerTool({
+      toolName: "ledger_propose_write", args: { message }, member: PEOPLE[0], members: PEOPLE, ledger: LEDGER,
+      policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: false }),
+    });
+    expect(caption).toMatch(/Plimpton/);
+    expect(output).not.toMatch(/Plimpton|Wexford/);
+  });
+});
+
 describe("what a live call hears", () => {
   const members = [{ id: "o", name: "Zubaida Trial", role: "owner" }];
   it.each([
@@ -21,15 +34,19 @@ describe("what a live call hears", () => {
 });
 
 describe("what push to talk reads aloud", () => {
-  const ask = async (question) => {
+  const ask = async (question, aloud = false) => {
     const ttsFetch = vi.fn(async () => new Response(Buffer.from([1]), { status: 200 }));
     const turn = await runVoiceTurn({
-      audio: Buffer.from("x"), mimeType: "audio/webm", ledger: LEDGER, members: [], member: { id: "o", role: "owner" },
+      audio: Buffer.from("x"), mimeType: "audio/webm", ledger: LEDGER, members: PEOPLE, member: PEOPLE[0],
       policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: false }),
-      enableCloudTts: true, grokApiKey: "grok_api_key_ok",
+      aloud, enableCloudTts: true, grokApiKey: "grok_api_key_ok",
       stt: { apiKey: "grok_api_key_ok", fetchImpl: async () => new Response(JSON.stringify({ text: question }), { status: 200, headers: { "Content-Type": "application/json" } }) },
       tts: { apiKey: "grok_api_key_ok", fetchImpl: ttsFetch },
     });
+    if (aloud) {
+      expect(ttsFetch).not.toHaveBeenCalled();
+      return { answer: turn.answer, said: turn.say };
+    }
     expect(ttsFetch).toHaveBeenCalledTimes(1);
     return { answer: turn.answer, said: JSON.parse(ttsFetch.mock.calls[0][1].body).text };
   };
@@ -40,8 +57,18 @@ describe("what push to talk reads aloud", () => {
     expect(said).toBe("The answer is on your screen.");
   });
 
-  it("still reads out a plain total", async () => {
-    const { said } = await ask("How much did we spend in the USA this year?");
-    expect(said).toMatch(/\$/);
+  it("sends nothing to a voice service when the device reads by itself", async () => {
+    expect((await ask("List my USA expenses", true)).said).toMatch(/Groceries/);
+    expect((await ask("How much did we spend in the USA this year?", true)).said).toMatch(/\$/);
+    expect((await ask("What will we spend next month?", true)).said).toMatch(/estimate|need/);
+  });
+
+  it.each(["How much did we spend in the USA this year?", "Add 45 dollars to groceries in Family", "make Wexford an editor"])("%s: no amount, name or change goes to a voice service", async (question) => {
+    const { answer, said } = await ask(question);
+    expect(answer).toMatch(/\d|Wexford/);
+    expect(said).toBe("The answer is on your screen.");
+  });
+  it("still reads out how to do something", async () => {
+    expect((await ask("How do I add a wallet?")).said).not.toBe("The answer is on your screen.");
   });
 });

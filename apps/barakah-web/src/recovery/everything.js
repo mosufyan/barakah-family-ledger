@@ -3,7 +3,7 @@
  * brings back any file Barakah makes. A locked Excel file is the usual choice: Excel, Numbers and
  * Google Sheets open it with the password, and so does Barakah.
  */
-import { cloudDaily, cloudSaveDaily } from "../cloud.js";
+import { cloudDaily, cloudRates, cloudSaveDaily } from "../cloud.js";
 import { BACKUP_PASSWORD_LENGTH, lockBackup } from "../backupLock.js";
 import { bringYears, importPlan, readData } from "../barakahData.js";
 import { freshBook } from "../daily/book.js";
@@ -35,7 +35,7 @@ export function wholeWorkbook(state, book) {
  * @param {{ state: object, signedIn: boolean, done: () => void }} o
  */
 export function saveEverything({ state, signedIn, done }) {
-  const dialog = openDialog("Export everything", `<form class="secure-share-form" novalidate>${head("Export everything", signedIn ? "Every year and your own Daily, in one file." : "Every year, in one file.")}
+  const dialog = openDialog("Export everything", `<form class="secure-share-form" novalidate>${head("Export everything", signedIn ? "Every year and your own Daily, in one file. Receipt photos are not in it: they stay with your account." : "Every year, in one file.")}
     <fieldset class="secure-share-how"><legend>Kind of file</legend>
       <label><input type="radio" name="kind" value="locked-excel" checked /><span><strong>Locked Excel</strong><small>Opens in Excel, Numbers or Google Sheets with the password. Barakah can bring it back.</small></span></label>
       <label><input type="radio" name="kind" value="backup" /><span><strong>Locked Barakah file</strong><small>Opens only in Barakah. The strongest lock.</small></span></label>
@@ -77,6 +77,19 @@ export function saveEverything({ state, signedIn, done }) {
 }
 
 /**
+ * Adds a file's own Daily to the one here. The file keeps each transaction's own id, so ones already here,
+ * typed or imported, are not added twice, and taking out earlier imports leaves every one the file has.
+ * Wallets already here stay as they are.
+ */
+export function addToDaily(theirs, mine, { name, replace = false, rates } = {}) {
+  const have = new Set(mine.entries.map((x) => x.id));
+  const fresh = theirs.entries.filter((x) => !have.has(x.id));
+  const rows = tableRows(theirs, fresh, { wallets: theirs.wallets ?? [] });
+  if (rows.length < 2) return { book: mine, added: 0, removed: 0, setUp: [], full: "" };
+  return importInto(Object.assign(readImport(pageAsCsv(rows)), { name, replace }), mine, undefined, { rates, keep: theirs.entries.map((x) => x.id) });
+}
+
+/**
  * Opens an Excel file that Barakah made, asks for its password if it is locked, then shows what is
  * in it with a tick for each part. A file with no Barakah data goes to Daily's import.
  * @param {File} file
@@ -107,7 +120,7 @@ export async function importExcel(file, { state, signedIn, replaceLedger, toDail
       <fieldset class="secure-share-how"><legend>Years</legend>${plan.years.map((y) => `<label><input type="checkbox" name="year" value="${escapeHtml(y.id)}" ${y.here ? "" : "checked"} /><span><strong>${escapeHtml(y.label)}</strong><small>${plural(y.lines, "line")}. ${y.here ? "Already here: ticking it replaces this year, for everyone." : "New here."}</small></span></label>`).join("")}</fieldset>
       ${daily ? `<fieldset class="secure-share-how"><legend>Your Daily</legend>
         <label><input type="radio" name="daily" value="" checked /><span><strong>Leave it as it is</strong></span></label>
-        <label><input type="radio" name="daily" value="add" /><span><strong>Add the file's transactions</strong><small>${plural(plan.daily.entries, "transaction")} and ${plural(plan.daily.wallets, "wallet")}. Ones already here are skipped. You can remove this import later in Daily.</small></span></label>
+        <label><input type="radio" name="daily" value="add" /><span><strong>Add the file's transactions</strong><small>${plural(plan.daily.entries, "transaction")} and ${plural(plan.daily.wallets, "wallet")}. Ones already here are skipped, and wallets already here stay as they are. You can remove this import later in Daily.</small></span></label>
         <label><input type="radio" name="daily" value="replace" /><span><strong>Replace my Daily with the file's</strong><small>What is in your Daily now is lost.</small></span></label>
         <label><input type="checkbox" name="earlier" /><span><strong>Also remove earlier imports</strong><small>When adding: takes out transactions earlier imports brought in that are not in this file. Ones you typed stay.</small></span></label>
       </fieldset>` : ""}`;
@@ -138,16 +151,13 @@ export async function importExcel(file, { state, signedIn, replaceLedger, toDail
         await cloudSaveDaily(data.daily, updatedAt);
         said.push("Daily replaced");
       } else {
-        // The file keeps each transaction's own id, so ones already in this Daily, typed or imported, are not added twice.
-        const have = new Set((book?.entries ?? []).map((x) => x.id));
-        const fresh = data.daily.entries.filter((x) => !have.has(x.id));
-        if (!fresh.length) said.push("Daily already had every transaction");
+        const given = await cloudRates().catch(() => ({}));
+        const result = addToDaily(data.daily, book ?? freshBook(), { name: file.name, replace: Boolean(step.querySelector('[name="earlier"]')?.checked), rates: { ...given.rates, months: given.months } });
+        if (result.full) throw new Error(result.full);
+        if (!result.added && !result.removed && !result.setUp.length) said.push("Daily already had every transaction");
         else {
-          const rows = tableRows(data.daily, fresh, { wallets: data.daily.wallets ?? [] });
-          const read = Object.assign(readImport(pageAsCsv(rows)), { name: file.name, replace: Boolean(step.querySelector('[name="earlier"]')?.checked) });
-          const result = importInto(read, book ?? freshBook());
           await cloudSaveDaily(result.book, updatedAt);
-          said.push(`${plural(result.added, "Daily transaction")} added`);
+          said.push(`${plural(result.added, "Daily transaction")} added${result.removed ? `, ${result.removed.toLocaleString("en-US")} taken out` : ""}`);
         }
       }
     }

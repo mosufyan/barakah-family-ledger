@@ -1,8 +1,9 @@
 /**
- * What the App owner sees about households: facts, never money, words or emails.
+ * What the Barakah admin sees about households: facts, never money, words or emails.
  * The only sealed record opened here is the owner's name; sizes come from the database without reading them.
  */
 import { sql, withEveryHousehold } from "./db.js";
+import { householdName } from "./households.js";
 import { columns, read } from "./personal.js";
 
 /** @returns {Promise<Array<object>>} one fact sheet per household */
@@ -28,7 +29,7 @@ export async function householdFacts() {
       order by h.created_at, h.id`);
     return rows.map((r) => ({
       id: r.id,
-      name: r.name,
+      name: householdName(r.id, r.name),
       status: r.status,
       owner: { name: read("member", r, "owner_").name },
       members: r.members,
@@ -66,5 +67,5 @@ export async function consoleLog({ before = null, household = null } = {}) {
      order by l.at desc, l.id desc limit 100`,
     [when, household || null]
   );
-  return rows.map((r) => ({ id: r.id, at: r.at, action: r.action, householdId: r.household_id, householdName: r.household_name || "" }));
+  return rows.map((r) => ({ id: r.id, at: r.at, action: r.action, householdId: r.household_id, householdName: householdName(r.household_id, r.household_name) }));
 }

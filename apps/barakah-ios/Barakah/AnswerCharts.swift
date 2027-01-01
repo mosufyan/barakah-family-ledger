@@ -174,7 +174,8 @@ struct Plot: View {
             .chartYScale(domain: scale)
             .chartLegend(.hidden)
             .chartXSelection(value: $touched)
-            .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.primary.opacity(0.7)) } }
+            // Names that would run into each other, as in large text, are left out. Touching the chart still reads each one.
+            .chartXAxis { AxisMarks { _ in AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 4)).foregroundStyle(Color.primary.opacity(0.7)) } }
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
                     AxisGridLine().foregroundStyle(Color.primary.opacity(0.1))

@@ -117,7 +117,7 @@ describe("messages a signed-out visitor can see", () => {
     delete process.env.OWNER_NOTIFY_EMAIL;
     try {
       const r = await call(bootstrap, "/api/auth/bootstrap", { body: { email: "made-up@example.test", password: "made-up-password-1", name: "Made-up" } });
-      if (r.status === 503) expect(r.error).toBe("This isn't available yet. Ask the App owner.");
+      if (r.status === 503) expect(r.error).toBe("This isn't available yet. Ask the Barakah admin.");
       expect(JSON.stringify(r)).not.toMatch(/OWNER_NOTIFY|Secrets|RESEND|GMAIL/);
     } finally {
       if (saved !== undefined) process.env.OWNER_NOTIFY_EMAIL = saved;

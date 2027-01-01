@@ -305,10 +305,11 @@ export async function removeAllPasskeys(memberId) {
 
 /**
  * What any device is asked in order to sign in. The same for everyone: it names no account.
- * @param {string | null} [memberId] for the iPhone app: the one member whose passkey may answer
+ * @param {string | null} [memberId] the one member whose passkey may answer: for the iPhone app, or someone signed in who proves it is them
+ * @param {{ app?: boolean }} [how] whether the app's own page answers it
  */
-export async function startSigningIn(memberId = null) {
-  const { challenge, token } = memberId ? await newChallenge("app", memberId, { app: true }) : await newChallenge("sign-in");
+export async function startSigningIn(memberId = null, { app = true } = {}) {
+  const { challenge, token } = memberId ? await newChallenge("app", memberId, { app }) : await newChallenge("sign-in");
   const options = await generateAuthenticationOptions({
     rpID: passkeySite().rpID,
     challenge: new Uint8Array(challenge),
@@ -322,9 +323,11 @@ export async function startSigningIn(memberId = null) {
 /**
  * Checks a device's answer and finds whose passkey it is.
  * Everything that is wrong with it gives the same "refused", whether or not the passkey is known.
+ * With `proofOf`, a member already signed in only proves it is them: another person's passkey is refused, and no
+ * new sign-in is made.
  * @returns {Promise<{ member: object, session: object } | { problem: "late" | "refused" | "password-first" }>}
  */
-export async function finishSigningIn({ token, response }) {
+export async function finishSigningIn({ token, response, proofOf = null }) {
   const asked = await takeSignIn(token);
   if (!asked) return { problem: "late" };
   const expected = asked.challenge_hash;
@@ -334,7 +337,7 @@ export async function finishSigningIn({ token, response }) {
      from passkeys p join household_members m on m.id = p.member_id where p.credential_hash = $1`,
     [hashToken(response.id)]
   );
-  if (!row) return { problem: "refused" };
+  if (!row || (proofOf && row.member_id !== proofOf)) return { problem: "refused" };
   // The passkey names one person: the rest of this sign-in happens in their household.
   adoptHousehold(row.household_id);
   const kept = openedText(placeOf(row.member_id, row.id), row.sealed);
@@ -374,7 +377,8 @@ export async function finishSigningIn({ token, response }) {
        where id = $1 and (counter < $2 or (counter = 0 and $2 = 0)) returning id`,
       [row.id, counter]
     );
-    return used.length ? createSession(row.member_id, query) : null;
+    if (!used.length) return null;
+    return proofOf ? {} : createSession(row.member_id, query);
   });
   if (!session) return refused();
   const member = await findMemberById(row.member_id);

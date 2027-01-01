@@ -1,16 +1,17 @@
-import { categoryMap, guessCategory } from "./categories.js";
+import { categoryMap, categoryMeta, guessCategory } from "./categories.js";
 import { homeMetrics, pct, sum, yearMetrics } from "./calc.js";
-import { homeName, homesOf, listFor } from "./homes.js";
+import { homeName, homesOf, kindFor, listFor, placesOf } from "./homes.js";
 import { categorySections } from "./yearList.js";
 
 /** A country keeps its colour wherever it is drawn. */
 const HOME_COLORS = { US: "#3A7BD5", IN: "#E09A2B" };
 const MORE_COLORS = ["#2FB79A", "#7B5CC4", "#E0664C", "#C75F93", "#5B63A8", "#5F9A46", "#4F8FBF", "#6B7FA8"];
-export function homeColor(state, country) {
+export function placeColor(homes, country) {
   if (HOME_COLORS[country]) return HOME_COLORS[country];
-  const others = homesOf(state).filter((x) => !HOME_COLORS[x]);
+  const others = homes.filter((x) => !HOME_COLORS[x]);
   return MORE_COLORS[Math.max(0, others.indexOf(country)) % MORE_COLORS.length];
 }
+export const homeColor = (state, country) => placeColor(homesOf(state), country);
 
 const nothingIn = (m) => !m.incomePool && !m.spendPool && !m.savings && !m.investPool;
 /** Ten times as much, or more, is not shown as a percentage. */
@@ -162,11 +163,17 @@ export function topByCategory(year, country, { categories = 8, lines = 3, fallba
     .slice(0, categories);
 }
 
-export function categoryBreakdown(year, country = "IN") {
+/**
+ * What each category of a country's expenses came to, biggest first. Given the household's own categories, each has
+ * its own name, and the ones that no longer exist are added up as Other.
+ */
+export function categoryBreakdown(year, country = "IN", customCategories = null) {
+  const metaOf = (id) => (customCategories ? categoryMeta(kindFor(country, "expense"), id, "other", customCategories) : categoryMap[id] || categoryMap.other);
   const spent = homeMetrics(yearMetrics(year), country).expense;
   const buckets = {};
   listFor(year, country, "expense").forEach((item) => {
-    const id = item.category || guessCategory(item.label || "") || "other";
+    const given = item.category || guessCategory(item.label || "") || "other";
+    const id = customCategories ? metaOf(given).id : given;
     buckets[id] = (buckets[id] || 0) + (Number(item.amount) || 0);
   });
   return Object.entries(buckets)
@@ -174,7 +181,7 @@ export function categoryBreakdown(year, country = "IN") {
       id,
       amount,
       share: pct(amount, spent),
-      meta: categoryMap[id] || categoryMap.other,
+      meta: metaOf(id),
     }))
     .sort((a, b) => b.amount - a.amount);
 }
@@ -272,11 +279,12 @@ export function insightNarrative(state, yearId) {
   if (nothingIn(yearMetrics(state.years[String(yearId)]))) return `Nothing has been added to ${yearId} yet.`;
   const word = (pct) => (pct >= 0 ? "up" : "down");
   const abs = (pct) => Math.abs(pct).toFixed(0);
+  const { usa, india, more } = placesOf(state);
   // Lead with the biggest absolute swing among spend / savings / giving.
   const candidates = [
-    { key: "India spend", pct: yoy.indiaPct },
-    { key: "USA spend", pct: yoy.usaPct },
-    ...homesOf(state).filter((x) => x !== "US" && x !== "IN").map((x) => ({ key: `${homeName(x)} spend`, pct: yoy.homes[x].expense })),
+    ...(india ? [{ key: "India spend", pct: yoy.indiaPct }] : []),
+    ...(usa ? [{ key: "USA spend", pct: yoy.usaPct }] : []),
+    ...more.map((x) => ({ key: `${homeName(x)} spend`, pct: yoy.homes[x].expense })),
     { key: "savings", pct: yoy.savingsPct },
     { key: "giving", pct: yoy.givingPct },
   ].filter((c) => Number.isFinite(c.pct));

@@ -11,7 +11,7 @@ import {
 
 export const CHAT_VOICE_LOCALES = [...VOICE_LOCALE_IDS];
 
-export const ASSISTANT_ROLES = ["owner", "editor", "viewer"];
+export const ASSISTANT_ROLES = ["owner", "editor", "contributor", "viewer"];
 
 const ROLE_CAP_KEYS = [
   "ask",
@@ -57,7 +57,7 @@ export const ASSISTANT_POLICY_CONSTRAINTS = {
 
 const EMPTY_ROLE_CAPS = Object.fromEntries(ROLE_CAP_KEYS.map((k) => [k, false]));
 
-function defaultRoleCaps({ owner = false, editor = false, viewer = false } = {}) {
+function defaultRoleCaps({ owner = false, editor = false, contributor = false, viewer = false } = {}) {
   return {
     owner: {
       ...EMPTY_ROLE_CAPS,
@@ -79,6 +79,13 @@ function defaultRoleCaps({ owner = false, editor = false, viewer = false } = {})
       escalate: true,
       ledgerOps: true,
       ...editor,
+    },
+    // Looks at Family like a Viewer; what they add goes in their own Daily.
+    contributor: {
+      ...EMPTY_ROLE_CAPS,
+      ask: true,
+      escalate: true,
+      ...contributor,
     },
     viewer: {
       ...EMPTY_ROLE_CAPS,
@@ -435,6 +442,17 @@ export function sanitizeAssistantPolicy(input) {
       DEFAULT_ASSISTANT_POLICY.alertEmailFailedWrite,
     ),
   };
+}
+
+/**
+ * The settings as they hold for one person. The words of a question go to an AI service only when the household has
+ * smart answers on and this person said yes to it themselves (lib/smartAnswers.js). Anything but a plain yes is a no.
+ * @param {{ smartAnswers?: boolean } | null | undefined} member
+ * @param {unknown} policy
+ */
+export function policyFor(member, policy) {
+  const clean = sanitizeAssistantPolicy(policy);
+  return { ...clean, enableChatLlm: clean.enableChatLlm && member?.smartAnswers === true };
 }
 
 /**

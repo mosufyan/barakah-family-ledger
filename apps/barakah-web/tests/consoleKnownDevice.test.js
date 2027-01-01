@@ -1,6 +1,6 @@
 /**
  * All callers together share one limit on console sign-ins, and a stranger can use it up. A device
- * that has fully signed in to the console before is not held back by that limit, so the App owner
+ * that has fully signed in to the console before is not held back by that limit, so the Barakah admin
  * can still get in. The limits on guessing stay for everyone, known device or not.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -262,13 +262,13 @@ describe("forgetting", () => {
     }
   });
 
-  // The console password is only ever chosen in /api/console/become, when there is no App owner row.
+  // The console password is only ever chosen in /api/console/become, when there is no Barakah admin row.
   // Choosing a new one means removing the row first, and the devices go with it.
-  it("every device goes with the App owner's row, the only way to a new console password", async () => {
+  it("every device goes with the Barakah admin's row, the only way to a new console password", async () => {
     await knownDevice();
     await asOwner(`delete from app_owners`);
     expect(await devices()).toEqual([]);
-    // With no App owner there is nobody to remember a device for.
+    // With no Barakah admin there is nobody to remember a device for.
     await expect(rememberConsoleDevice(new Request(ORIGIN))).rejects.toThrow();
   });
 });

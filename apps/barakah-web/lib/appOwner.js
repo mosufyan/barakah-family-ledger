@@ -1,5 +1,5 @@
 /**
- * The App owner: one person who looks after every household, outside all of them.
+ * The Barakah admin: one person who looks after every household, outside all of them.
  * Their sign-in is separate from any household's: its own cookie, its own password,
  * a code every time, and 15 minutes at most.
  */
@@ -11,7 +11,7 @@ import { getCookie, setCookie } from "./http.js";
 import { withDetails } from "./personal.js";
 import { hashExtra } from "./rateLimit.js";
 import { consumeRecoveryHash, generateRecoveryCodes, generateTotpSecret, hashRecoveryCodes, matchTotpStep, otpauthUri } from "./totp.js";
-import { decryptTotpSecret, encryptTotpSecret } from "./totpCrypto.js";
+import { CONSOLE_PLACE, readSecret, resealConsole, secretToStore } from "./authenticatorSecret.js";
 import { otpauthQrDataUrl } from "./totpQr.js";
 
 export const APP_COOKIE = "fl_app";
@@ -33,10 +33,11 @@ export const hasOwnAuthenticator = (row) => Boolean(row?.console_totp_secret && 
 const recoveryHashes = (row) => (Array.isArray(row?.console_recovery_hashes) ? row.console_recovery_hashes : []);
 export const recoveryCodesLeft = (row) => (hasOwnAuthenticator(row) ? recoveryHashes(row).length : 0);
 
-/** A fresh authenticator code for this secret, or null. Never one at or before `afterStep`. */
-export function freshStep(storedSecret, code, afterStep) {
+/** A fresh authenticator code for this secret, or null. Never one at or before `afterStep`.
+ * `place` is whose secret it is: the console's, or a member's. */
+export function freshStep(storedSecret, code, afterStep, place = CONSOLE_PLACE) {
   try {
-    return matchTotpStep(decryptTotpSecret(storedSecret), String(code || ""), { afterStep: afterStep == null ? null : Number(afterStep) });
+    return matchTotpStep(readSecret(place, storedSecret), String(code || ""), { afterStep: afterStep == null ? null : Number(afterStep) });
   } catch {
     return null;
   }
@@ -50,7 +51,7 @@ const sameText = (a, b) => {
 
 /**
  * Checks the email, the password and a fresh code, all three, every time, and takes the code
- * so it cannot be used again. Costs the same whether or not the email is the App owner's.
+ * so it cannot be used again. Costs the same whether or not the email is the Barakah admin's.
  */
 export async function checkAppOwner({ email, password, code }) {
   const row = await appOwnerRow();
@@ -77,6 +78,7 @@ export async function useConsoleCode(row, code) {
       `update app_owners set ${column} = $1 where id = 1 and (${column} is null or ${column} < $1) returning id`,
       [step]
     );
+    if (taken.length) await resealConsole(row, own ? "console_totp_secret" : "totp_secret");
     return taken.length > 0;
   }
   if (!own) return false;
@@ -100,9 +102,9 @@ export async function startOwnAuthenticator(email) {
   const expires = new Date(Date.now() + APP_SETUP_MINUTES * 60 * 1000);
   await sql(
     `update app_owners set console_totp_pending_cipher = $1, console_totp_pending_expires_at = $2 where id = 1`,
-    [encryptTotpSecret(secret), expires.toISOString()]
+    [await secretToStore(CONSOLE_PLACE, secret), expires.toISOString()]
   );
-  const otpauthUrl = otpauthUri({ secret, email, issuer: "Barakah App console" });
+  const otpauthUrl = otpauthUri({ secret, email, issuer: "Barakah Admin console" });
   return { secret, otpauthUrl, qrDataUrl: await otpauthQrDataUrl(otpauthUrl), expiresAt: expires.toISOString() };
 }
 
@@ -146,7 +148,7 @@ export async function confirmOwnAuthenticator(code) {
 
 /**
  * Wrong codes given with the right email and password in the last 15 minutes. Only these lock
- * the sign-in: a stranger who does not know the password cannot lock the App owner out.
+ * the sign-in: a stranger who does not know the password cannot lock the Barakah admin out.
  */
 export async function recentFailures(email) {
   const rows = await sql(
@@ -168,7 +170,7 @@ export async function createAppSession() {
 
 export const clearAppCookie = () => setCookie(APP_COOKIE, "", { clear: true, sameSite: "Strict" });
 
-/** The App owner, when this request carries a live console session. A household session never counts. */
+/** The Barakah admin, when this request carries a live console session. A household session never counts. */
 export async function requireAppOwner(request) {
   const token = getCookie(request, APP_COOKIE);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return { error: { status: 401, message: "Sign in to the console" } };
@@ -185,7 +187,7 @@ export async function endAppSession(request) {
 }
 
 /**
- * Writes what the App owner did. The log can be added to, never changed. When it touches a household,
+ * Writes what the Barakah admin did. The log can be added to, never changed. When it touches a household,
  * that household's own Activity shows it too.
  */
 export async function logConsole({ action, householdId = null, memberId = null, detail = {} }, query = sql) {

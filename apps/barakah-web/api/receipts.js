@@ -9,6 +9,9 @@ import { takeToken } from "../lib/rateLimit.js";
 import { applyCookies } from "../lib/responseHeaders.js";
 import { addReceipt, checkReceipt, entriesWithReceipts, isEntryId, isReceiptId, listReceipts, readReceipt, RECEIPT_MAX_BODY, removeReceipt } from "../lib/receipts.js";
 
+/** The most this route is sent. The router takes little from everyone else, as it reads before the sign-in is checked. */
+export const BODY_MAX_BYTES = RECEIPT_MAX_BODY + 1024;
+
 /*
  * Receipts on the member's own Daily transactions. The member always comes from the session,
  * so nobody reaches another person's receipts, even in a Daily they are shown.
@@ -52,7 +55,7 @@ async function postHandler(request) {
     if (cross) return cross;
     const { stop, memberId, reply } = await start(request, "receipts-post", 30);
     if (stop) return stop;
-    const body = await readJson(request, { maxBytes: RECEIPT_MAX_BODY + 1024 });
+    const body = await readJson(request, { maxBytes: BODY_MAX_BYTES });
     if (!body) return reply(error(413, "A receipt can be up to 1.4 MB."));
     if (body.action === "remove") {
       if (!isReceiptId(body.id)) return reply(error(404, "That receipt was not found"));

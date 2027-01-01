@@ -1,8 +1,9 @@
-import { destroyAllSessionsForMember, requireMember } from "../lib/auth.js";
+import { destroyAllSessionsForMember, getSessionId, requireMember } from "../lib/auth.js";
 import { normalizeAvatarDataUrl } from "../lib/avatar.js";
 import { rejectCrossOrigin } from "../lib/csrf.js";
 import { household, sql } from "../lib/db.js";
 import { error, json, readJson, rateLimited } from "../lib/http.js";
+import { rememberDeviceQuietly } from "../lib/knownDevice.js";
 import { removeAllPasskeys } from "../lib/passkeys.js";
 import { columns, withDetails } from "../lib/personal.js";
 import { takeToken } from "../lib/rateLimit.js";
@@ -11,13 +12,13 @@ import { confirmMember, refusal } from "../lib/reauth.js";
 import { recordSecurityEvent } from "../lib/securityEvents.js";
 import { openAvatar } from "../lib/vault.js";
 import { wrapApi } from "../lib/apiRoute.js";
-
-const MEMBER_ROLES = new Set(["editor", "viewer"]);
+import { givenRole, ROLE_IDS } from "../src/roles.js";
+import { changeMemberRole } from "../lib/memberRole.js";
 
 async function getHandler(request) {
   let rlCookie = "";
   try {
-    const auth = await requireMember(request, { roles: ["owner", "editor", "viewer"] });
+    const auth = await requireMember(request, { roles: ROLE_IDS });
     if (auth.error) return error(auth.error.status, auth.error.message);
 
     const limit = await takeToken(request, {
@@ -39,7 +40,7 @@ async function getHandler(request) {
               (totp_secret is not null) as has_totp_secret, ${columns("member")}
        from household_members
        where household_id = $1
-       order by case role when 'owner' then 0 when 'editor' then 1 else 2 end, created_at`,
+       order by case role when 'owner' then 0 when 'editor' then 1 when 'contributor' then 2 else 3 end, created_at`,
       [household()]
     );
     return applyCookies(
@@ -64,8 +65,8 @@ async function getHandler(request) {
 
 /**
  * Owner actions on a member:
- * - { id, action: "revoke-sessions" } — sign the member out everywhere
- * - { id, role: "editor"|"viewer" } — change role (not for owners)
+ * - { id, action: "revoke-sessions" } — sign the member out everywhere; for the owner's own id, everywhere but here
+ * - { id, role: "contributor"|"editor"|"viewer" } — change role (not for owners)
  */
 async function postHandler(request) {
   let rlCookie = "";
@@ -101,17 +102,20 @@ async function postHandler(request) {
 
     const action = String(body.action || "").trim();
     if (action === "revoke-sessions") {
-      await destroyAllSessionsForMember(id);
+      const self = target.id === auth.member.id;
+      await destroyAllSessionsForMember(id, { keepSession: self ? await getSessionId(request) : null });
       return applyCookies(
         json({
           ok: true,
           action: "revoke-sessions",
           message:
-            target.id === auth.member.id
-              ? "Your other sessions were signed out."
+            self
+              ? "Your other devices were signed out."
               : `Signed out all sessions for ${target.email}.`,
         }),
-        rlCookie
+        rlCookie,
+        // Every device stopped being known just above; this one, still signed in, stays.
+        self ? await rememberDeviceQuietly(request, id) : ""
       );
     }
 
@@ -143,9 +147,9 @@ async function postHandler(request) {
       if (target.role === "owner") {
         return applyCookies(error(400, "Cannot change the owner role"), rlCookie);
       }
-      const role = typeof body.role === "string" ? body.role.trim() : "";
-      if (!MEMBER_ROLES.has(role)) {
-        return applyCookies(error(400, "Role must be editor or viewer"), rlCookie);
+      const role = givenRole(body.role);
+      if (!role) {
+        return applyCookies(error(400, "Choose Contributor, Editor or Viewer"), rlCookie);
       }
       if (role === target.role) {
         return applyCookies(
@@ -153,19 +157,10 @@ async function postHandler(request) {
           rlCookie
         );
       }
-      await sql(
-        `update household_members set role = $2, updated_at = now() where household_id = $3 and id = $1`,
-        [id, role, household()]
-      );
-      // Force re-auth so the new role is picked up on next request.
-      await destroyAllSessionsForMember(id);
+      const done = await changeMemberRole(target, role);
+      if (!done.ok) return applyCookies(error(409, done.message), rlCookie);
       return applyCookies(
-        json({
-          ok: true,
-          action: "set-role",
-          member: { id: target.id, email: target.email, role },
-          message: `${target.email} is now a ${role}. They will need to sign in again.`,
-        }),
+        json({ ok: true, action: "set-role", member: { id: target.id, email: target.email, role }, message: done.message }),
         rlCookie
       );
     }

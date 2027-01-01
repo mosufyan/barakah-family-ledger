@@ -18,6 +18,7 @@ import { saveLedgerFromAssistant } from "./ledgerPersist.js";
 import {
   applyWriteIntent,
   canConfirmWriteIntent,
+  ownerOnly,
   gateAssistantWrites,
   validateWriteIntent,
 } from "./ledgerWrite.js";
@@ -26,8 +27,10 @@ import { sanitizeLedgerForCloud } from "../ledgerCloud.js";
 import { readLedgerRow } from "../ledgerStore.js";
 
 /** Someone who may change nothing is told so in the same words everywhere; others hear that this one change is not theirs. */
-function refused(member, policy) {
-  const message = memberCanProposeLedgerWrites(member, policy) ? "You do not have permission for this change." : VIEWER_WRITE_MESSAGE;
+function refused(member, policy, action) {
+  const message = ownerOnly(action) && memberCanProposeLedgerWrites(member, policy)
+    ? `Only the household owner can ${action === "year_delete" ? "delete a year" : "set or freeze a year's exchange rate"}.`
+    : memberCanProposeLedgerWrites(member, policy) ? "You do not have permission for this change." : VIEWER_WRITE_MESSAGE;
   return { ok: false, status: 403, message };
 }
 
@@ -53,7 +56,7 @@ export async function proposeAssistantWriteDraft({ member, policy, intent } = {}
 
   const action = String(intent?.action || "").trim();
   if (!canConfirmWriteIntent(gate.caps, action)) {
-    return refused(member, policy);
+    return refused(member, policy, action);
   }
 
   const { ledger } = await loadLedgerRow();
@@ -111,7 +114,7 @@ export async function confirmAssistantWriteDraft({
   let intent = peek.intent;
   const action = String(intent?.action || "").trim();
   if (!canConfirmWriteIntent(gate.caps, action)) {
-    return refused(member, policy);
+    return refused(member, policy, action);
   }
 
   const claimed = await claimDraft({
@@ -213,13 +216,13 @@ export async function proposeAssistantAdminDraft({ member, policy, intent } = {}
 
   const action = String(intent?.action || "").trim();
   if (!canConfirmAdminIntent(gate.caps, action)) {
-    return refused(member, policy);
+    return refused(member, policy, action);
   }
 
   const { ledger } = await loadLedgerRow();
   const valid = validateAdminIntent(intent, { member, ledger });
   if (!valid.ok) return { ok: false, status: 400, message: valid.error };
-  const card = await describeAdminIntent(intent, { ledger });
+  const card = await describeAdminIntent(intent, { ledger, member });
   if (!card.ok) return { ok: false, status: 404, message: card.error };
 
   const draft = await createDraft({
@@ -245,6 +248,7 @@ export async function proposeAssistantAdminDraft({ member, policy, intent } = {}
  *   checksum: string,
  *   typedConfirm?: string,
  *   expectedUpdatedAt?: string | null,
+ *   keepSession?: string | null,
  * }} params
  */
 export async function confirmAssistantAdminDraft({
@@ -254,6 +258,7 @@ export async function confirmAssistantAdminDraft({
   checksum,
   typedConfirm,
   expectedUpdatedAt,
+  keepSession = null,
 } = {}) {
   const gate = gateAssistantWrites({ member, policy });
   if (!gate.ok) return { ok: false, status: gate.status, message: gate.message };
@@ -273,7 +278,7 @@ export async function confirmAssistantAdminDraft({
   let intent = peek.intent;
   const action = String(intent?.action || "").trim();
   if (!canConfirmAdminIntent(gate.caps, action)) {
-    return refused(member, policy);
+    return refused(member, policy, action);
   }
 
   const claimed = await claimDraft({
@@ -308,7 +313,7 @@ export async function confirmAssistantAdminDraft({
     return failAfterClaim({ ok: false, status: 400, message: valid.error });
   }
 
-  const applied = await applyAdminIntent(intent, { member, ledger });
+  const applied = await applyAdminIntent(intent, { member, ledger, keepSession });
   if (!applied.ok) {
     return failAfterClaim({
       ok: false,
@@ -359,5 +364,6 @@ export async function confirmAssistantAdminDraft({
     emailed: applied.emailed,
     warning: applied.warning,
     member: applied.member,
+    keptSession: Boolean(applied.keptSession),
   };
 }

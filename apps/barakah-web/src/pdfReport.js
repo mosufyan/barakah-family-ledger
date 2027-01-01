@@ -2,8 +2,9 @@ import { applyDeferredStyles, deferInlineStyles } from "./cspStyles.js";
 import { APP_BRAND } from "./brand.js";
 import { homeMetrics, showIn, yearMetrics } from "./calc.js";
 import { MONEY } from "./countries.js";
-import { homeName, homesOf, kindFor, listFor } from "./homes.js";
-import { categoryMap, categoryMeta } from "./categories.js";
+import { homeName, homesOf, kindFor, knownRate, listFor, placesOf, rateFor, ratesSaid } from "./homes.js";
+import { categoryMeta } from "./categories.js";
+import { dashboardFigures } from "./figures.js";
 import {
   categoryBreakdown,
   fixedBudgetStatus,
@@ -73,6 +74,7 @@ const rateWords = (rate) => String(Number((Number(rate) || 0).toFixed(4)));
 
 function badge(v) {
   if (v == null || !Number.isFinite(v)) return "";
+  if (Math.abs(v) < 0.5) return `<span class="badge">no change</span>`;
   return `<span class="badge ${v >= 0 ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(0)}%</span>`;
 }
 
@@ -156,10 +158,12 @@ function svgHBars(items, { width = 320, rowH = 22, theme = "light" } = {}) {
   const h = Math.max(rowH * items.length + 8, 40);
   const labelFill = theme === "dark" ? "#9aafb4" : "#5d7078";
   const valueFill = theme === "dark" ? "#e8f0ee" : "#0d3f42";
+  // The longest bar stops before the widest amount, so no amount is cut off.
+  const room = Math.max(40, ...items.map((i) => String(i.amt || "").length * 5.2)) + 14;
   const bars = items
     .map((item, i) => {
       const y = 8 + i * rowH;
-      const w = Math.max(4, ((Math.abs(Number(item.v) || 0) / max) * (width - 120)));
+      const w = Math.max(4, ((Math.abs(Number(item.v) || 0) / max) * (width - 110 - room)));
       return `
         <text x="0" y="${y + 12}" font-size="9" fill="${labelFill}">${esc(String(item.label).slice(0, 18))}</text>
         <rect x="110" y="${y}" width="${w}" height="12" rx="4" fill="${item.c || "#2a9d8f"}"/>
@@ -251,6 +255,8 @@ export const PDF_ACCENTS = {
 export const PDF_SECTION_KEYS = [
   ["cover", "Cover"],
   ["snapshot", "Dashboard snapshot"],
+  ["rates", "Rates and giving"],
+  ["countries", "Each country"],
   ["charts", "Charts & comparisons"],
   ["ledger", "Every transaction"],
   ["comparison", "Selected-years page"],
@@ -268,28 +274,28 @@ export const PDF_PRESETS = {
   summary: {
     label: "Summary",
     hint: "Cover + snapshot",
-    sections: { cover: true, snapshot: true, charts: false, ledger: false, comparison: false },
+    sections: { cover: true, snapshot: true, rates: true, countries: false, charts: false, ledger: false, comparison: false },
     density: "compact",
   },
   executive: {
     label: "Executive",
     hint: "Snapshot + charts",
-    sections: { cover: true, snapshot: true, charts: true, ledger: false, comparison: true },
+    sections: { cover: true, snapshot: true, rates: true, countries: true, charts: true, ledger: false, comparison: true },
     density: "executive",
   },
   full: {
     label: "Full report",
     hint: "Everything",
-    sections: { cover: true, snapshot: true, charts: true, ledger: true, comparison: true },
+    sections: { cover: true, snapshot: true, rates: true, countries: true, charts: true, ledger: true, comparison: true },
     density: "executive",
   },
   ledger: {
     label: "Transactions only",
     hint: "Every transaction",
-    sections: { cover: true, snapshot: false, charts: false, ledger: true, comparison: false },
+    sections: { cover: true, snapshot: false, rates: false, countries: false, charts: false, ledger: true, comparison: false },
     density: "compact",
   },
-  charts: {
+  rates: true, countries: true, charts: {
     label: "Charts focus",
     hint: "Visuals + compare",
     sections: { cover: true, snapshot: false, charts: true, ledger: false, comparison: true },
@@ -301,6 +307,8 @@ export function normalizePdfSections(sections) {
   const out = {
     cover: true,
     snapshot: true,
+    rates: true,
+    countries: true,
     charts: true,
     ledger: true,
     comparison: true,
@@ -400,8 +408,13 @@ function pdfStyles(theme = "light", { density = "executive", accent = "teal" } =
   .badge{font-size:9px;margin-left:5px;padding:2px 5px;border-radius:999px;font-weight:600}
   .badge.up{background:${dark ? "#143528" : "#e5f4ec"};color:${dark ? "#7dcea0" : "#1f6b4f"}}
   .badge.down{background:${dark ? "#3a1f1a" : "#f8e8e4"};color:${dark ? "#f0a090" : "#b54a38"}}
-  .glance{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 4px}
-  .glance-item{border:1px solid ${line};border-radius:10px;padding:8px 10px;background:${cardAlt};break-inside:avoid}
+  .glance{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+  .glance.five .glance-item{flex-basis:17%}
+  .grid>.chart-card:last-child:nth-child(odd){grid-column:1/-1}
+  .row-note{display:block;font-size:9px;color:${soft}}
+  .dial{display:flex;align-items:center;gap:10px}.dial svg{width:44px;height:44px;flex:none}
+  .block>h3{margin:0 0 4px;font-size:13px;color:${brand}}
+  .glance-item{flex:1 1 22%;min-width:0;border:1px solid ${line};border-radius:10px;padding:8px 10px;background:${cardAlt};break-inside:avoid}
   .glance-item .l{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:${muted}}
   .glance-item .v{font-size:13px;font-weight:600;color:${brand};margin-top:2px}
   .glance-item .s{font-size:9px;color:${soft};margin-top:2px}
@@ -418,7 +431,7 @@ function pdfStyles(theme = "light", { density = "executive", accent = "teal" } =
   .chart-card h3{margin:0 0 4px;font-size:12px;color:${brand}}
   .chart-card .muted{margin-bottom:6px}
   .donut{width:120px;height:120px;display:block;margin:4px auto;max-width:100%}
-  .hbar-chart{width:100%;max-width:100%;height:auto;display:block;margin-top:4px}
+  .hbar-chart{width:100%;max-width:380px;height:auto;display:block;margin-top:4px}
   .yoy-chart{width:100%;max-width:100%;height:200px;display:block;margin:4px 0;background:${cardAlt};border:1px solid ${lineSoft};border-radius:10px}
   .table-scroll{display:block;width:100%;max-width:100%;overflow-x:visible}
   .chart-row{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
@@ -451,7 +464,7 @@ function pdfStyles(theme = "light", { density = "executive", accent = "teal" } =
     .cover{height:auto;max-height:none;padding:12px}
     .page{padding:12px}
     .grid,.grid.three{grid-template-columns:1fr;gap:8px}
-    .glance{grid-template-columns:1fr 1fr}
+    .glance-item,.glance.five .glance-item{flex-basis:45%}
     .chart-row{grid-template-columns:1fr;justify-items:center}
     .donut{width:100px;height:100px}
     .legend-row{justify-content:center}
@@ -466,7 +479,7 @@ function pdfStyles(theme = "light", { density = "executive", accent = "teal" } =
   }
   @media screen and (max-width:420px){
     .stat .v{font-size:13px}
-    .glance{grid-template-columns:1fr}
+    .glance-item,.glance.five .glance-item{flex-basis:100%}
   }
   @media print{
     body{background:${bodyBg}}
@@ -490,7 +503,11 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   const sec = normalizePdfSections(sections);
   const m = yearMetrics(year);
   const yoy = yearOverYear(state, yearId);
-  const cats = categoryBreakdown(year);
+  const { usa, india, more: others } = placesOf(state);
+  const rates = ratesSaid(state, year);
+  // One country's categories are drawn: India's, or without India those of the country with the most spent.
+  const lead = india ? "IN" : [...(usa ? ["US"] : []), ...others].reduce((most, x) => (homeMetrics(m, x).expenseUsd > homeMetrics(m, most).expenseUsd ? x : most));
+  const cats = categoryBreakdown(year, lead, state.customCategories);
   const drivers = topDrivers(year, 12);
   // A category the household added has its own name and colour; without this it reads "Other".
   const named = (country, id) => categoryMeta(kindFor(country, "expense"), id, "other", state.customCategories);
@@ -502,9 +519,13 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   const fromInr = (n) => show.from("IN", n);
   const unit = currency;
   const toDashUsd = show.value;
-  const more = homesOf(state).filter((x) => x !== "US" && x !== "IN").map((x) => ({ ...homeMetrics(m, x), name: homeName(x), color: homeColor(state, x) }));
+  const more = others.map((x) => ({ ...homeMetrics(m, x), rate: knownRate(year, x), name: homeName(x), color: homeColor(state, x) }));
   const places = homesOf(state).map((x) => esc(homeName(x)));
-  const given = (id) => `India ${fromInr(m[`${id}Inr`])} · USA ${fromUsd(m[`${id}Usa`])}${more.map((x) => ` · ${esc(x.name)} ${show.from(x.country, x.giving[id])}`).join("")}`;
+  const given = (id) => [
+    ...(india ? [`India ${fromInr(m[`${id}Inr`])}`] : []),
+    ...(usa ? [`USA ${fromUsd(m[`${id}Usa`])}`] : []),
+    ...more.map((x) => `${esc(x.name)} ${show.from(x.country, x.giving[id])}`),
+  ].join(" · ");
   const insight = insightNarrative(state, yearId);
 
   // Charts & year-comparison tables must not peek past the page's focus year
@@ -528,8 +549,8 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   ];
 
   const spendSegs = [
-    { v: m.usa, c: "#c45c48", label: "USA" },
-    { v: m.indiaUsd, c: "#d4a04a", label: "India" },
+    ...(usa ? [{ v: m.usa, c: "#c45c48", label: "USA" }] : []),
+    ...(india ? [{ v: m.indiaUsd, c: "#d4a04a", label: "India" }] : []),
     ...more.map((x) => ({ v: x.expenseUsd, c: x.color, label: x.name })),
   ];
   const givingSegs = [
@@ -543,16 +564,16 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   const wealthSegs = wealth.map((a) => ({ v: a.amount, c: a.color, label: a.label }));
   const catBars = cats.map((c) => ({
     label: c.meta.label,
-    v: currency === "INR" ? c.amount : show.value(c.amount / m.fx),
+    v: lead === "IN" && currency === "INR" ? c.amount : show.value(c.amount / rateFor(year, lead)),
     c: c.meta.color,
-    amt: `${fromInr(c.amount)} · ${c.share}`,
+    amt: `${show.from(lead, c.amount)} · ${c.share}`,
   }));
 
   const itemsRows = (year.items || [])
     .slice()
     .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
     .map((item) => {
-      const cat = categoryMap[item.category] || categoryMap.other;
+      const cat = named("IN", item.category);
       return `<tr><td>${esc(item.label || "—")}</td><td>${esc(cat.label)}</td><td class="n">${fromInr(item.amount)}</td></tr>`;
     })
     .join("");
@@ -579,7 +600,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
   const usaItemsRows = (year.usaItems || [])
     .slice()
     .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
-    .map((item) => `<tr><td>${esc(item.label || "—")}</td><td>${esc((categoryMap[item.category] || categoryMap.other).label)}</td><td class="n">${fromUsd(item.amount)}</td></tr>`)
+    .map((item) => `<tr><td>${esc(item.label || "—")}</td><td>${esc(named("US", item.category).label)}</td><td class="n">${fromUsd(item.amount)}</td></tr>`)
     .join("");
 
   const usaIncomeRows = (year.usaIncome || [])
@@ -612,7 +633,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
     <div class="page-hero">
       <div>
         <h2>${esc(year.label)} · Household dashboard</h2>
-        <p class="muted">Amounts in ${unit} · Exchange rate ₹${rateWords(m.fx)} for $1</p>
+        <p class="muted">Amounts in ${unit}${rates.length ? ` · Exchange rate ${rates.join(", ")}` : ""}</p>
       </div>
       <p class="muted" style="max-width:34ch">${esc(insight)}</p>
     </div>
@@ -627,10 +648,13 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
     </div>
 
     <div class="glance block">
-      <div class="glance-item"><div class="l">India expenses</div><div class="v">${fromUsd(m.indiaUsd)}</div><div class="s">India books</div></div>
-      ${more.map((x) => `<div class="glance-item"><div class="l">${esc(x.name)} expenses</div><div class="v">${fromUsd(x.expenseUsd)}</div><div class="s">At ${rateWords(x.rate)} to $1</div></div>`).join("")}
+      ${usa ? `<div class="glance-item"><div class="l">USA expenses</div><div class="v">${fromUsd(m.usa)}</div><div class="s">USA books</div></div>
+      ` : ""}${india ? `<div class="glance-item"><div class="l">India expenses</div><div class="v">${fromUsd(m.indiaUsd)}</div><div class="s">India books</div></div>
+      ` : ""}${more.map((x) => `<div class="glance-item"><div class="l">${esc(x.name)} expenses</div><div class="v">${fromUsd(x.expenseUsd)}</div>${x.rate ? `<div class="s">At ${rateWords(x.rate)} to $1</div>` : ""}</div>`).join("")}
       <div class="glance-item"><div class="l">Zakat</div><div class="v">${fromUsd(m.zakatUsd)}</div><div class="s">${given("zakat")}</div></div>
       <div class="glance-item"><div class="l">Sadaqah</div><div class="v">${fromUsd(m.sadaqahUsd)}</div><div class="s">${given("sadaqah")}</div></div>
+      <div class="glance-item"><div class="l">Mosque</div><div class="v">${fromUsd(m.mosqueUsd)}</div><div class="s">${given("mosque")}</div></div>
+      <div class="glance-item"><div class="l">Fitrah</div><div class="v">${fromUsd(m.fitrahUsd)}</div><div class="s">${given("fitrah")}</div></div>
       <div class="glance-item"><div class="l">Donations</div><div class="v">${fromUsd(m.donationsUsd)}</div><div class="s">${given("donations")}</div></div>
       <div class="glance-item"><div class="l">Giving total</div><div class="v">${fromUsd(m.givingUsd)}</div><div class="s">Zakat + Sadaqah + Mosque + Fitrah + Donations</div></div>
     </div>
@@ -642,9 +666,9 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
         <div class="chart-row">
           ${svgDonut(spendSegs)}
           <div class="legend-row" style="flex-direction:column;gap:6px">
-            <span><span class="swatch" style="background:#c45c48"></span>USA ${fromUsd(m.usa)}</span>
-            <span><span class="swatch" style="background:#d4a04a"></span>India ${fromUsd(m.indiaUsd)}</span>
-            ${more.map((x) => `<span><span class="swatch" style="background:${x.color}"></span>${esc(x.name)} ${fromUsd(x.expenseUsd)}</span>`).join("")}
+            ${usa ? `<span><span class="swatch" style="background:#c45c48"></span>USA ${fromUsd(m.usa)}</span>
+            ` : ""}${india ? `<span><span class="swatch" style="background:#d4a04a"></span>India ${fromUsd(m.indiaUsd)}</span>
+            ` : ""}${more.map((x) => `<span><span class="swatch" style="background:${x.color}"></span>${esc(x.name)} ${fromUsd(x.expenseUsd)}</span>`).join("")}
           </div>
         </div>
       </div>
@@ -676,9 +700,9 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
 
     <div class="grid block">
       <div class="chart-card">
-        <h3>India by category · ${unit}</h3>
+        <h3>${esc(homeName(lead))} by category · ${unit}</h3>
         <p class="muted">Largest buckets this year</p>
-        ${catBars.length ? svgHBars(catBars, { theme }) : `<p class="muted">No categorised India expenses yet.</p>`}
+        ${catBars.length ? svgHBars(catBars, { theme }) : `<p class="muted">No categorised ${esc(homeName(lead))} expenses yet.</p>`}
       </div>
       <div class="chart-card">
         <h3>Wealth mix · ${unit}</h3>
@@ -691,6 +715,40 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
         </div>
       </div>
     </div>
+  </section>`;
+
+  // The Dashboard's own cards, from the same figures as its page, so the two can never differ.
+  const dash = dashboardFigures(state, yearId, currency);
+  const RATE_COLORS = { "savings-rate": "#2a8f6a", "expense-rate": "#c45c48", "invest-rate": "#7b5cc4", "giving-rate": "#b8893d" };
+  const plainChange = (x) => (x.change == null ? "" : `<div class="s">${Math.abs(x.change) < 0.5 ? "no change" : `${x.change > 0 ? "up" : "down"} ${Math.abs(x.change).toFixed(0)}%`}</div>`);
+  const dial = (x) => {
+    const part = Math.max(0, Math.min(100, parseFloat(x.value) || 0));
+    return `<div class="glance-item dial"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="${theme === "dark" ? "#24474b" : "#e3ecea"}" stroke-width="3.6"/>${part > 0 ? `<circle cx="18" cy="18" r="15.9" fill="none" stroke="${RATE_COLORS[x.id]}" stroke-width="3.6" stroke-dasharray="${part} 100" transform="rotate(-90 18 18)"/>` : ""}</svg><div><div class="l">${esc(x.label)}</div><div class="v">${esc(x.value)}</div>${plainChange(x)}</div></div>`;
+  };
+  const ratesBlocks = `
+    <div class="block"><h3>Out of everything earned</h3><div class="glance">${dash.rates.map(dial).join("")}</div></div>
+    <div class="block"><h3>Giving · ${unit}</h3><div class="glance five">${dash.giving.map((x) => `<div class="glance-item"><div class="l">${esc(x.label)}</div><div class="v">${esc(x.value)}</div>${plainChange(x)}</div>`).join("")}</div></div>`;
+  const spentHomes = dash.homes.filter((x) => x.categories.length);
+  const countryBlocks = `
+    <div class="grid block">${spentHomes.map((x) => `
+      <div class="chart-card">
+        <h3>Most spent in ${esc(x.inName)} · ${unit}</h3>
+        ${svgHBars(x.categories.map((c) => ({ label: c.label, v: c.amount, c: safeCssColor(c.color), amt: c.value })), { theme })}
+      </div>`).join("")}</div>
+    <div class="grid block">${spentHomes.filter((x) => dash.biggestBy[x.id]?.length).map((x) => `
+      <div class="chart-card">
+        <h3>Biggest in ${esc(x.inName)}, by category</h3>
+        <table><tbody>${dash.biggestBy[x.id].map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(c.color)}"></span>${esc(c.name)}${c.lines[0].name === "Added in Family" ? "" : `<span class="row-note">${esc(c.lines[0].name)}</span>`}</td><td class="n">${esc(c.lines[0].value)}</td></tr>`).join("")}</tbody></table>
+      </div>`).join("")}</div>`;
+  const homesPage = `
+  <section class="page" data-pdf-block="dashboard">
+    <div class="page-hero">
+      <div>
+        <h2>${esc(year.label)} · ${sec.rates ? "Rates and giving" : "Each country"}</h2>
+        <p class="muted">${esc(dash.previousYear ? `Changes are since ${dash.previousYear}` : "Shares are of everything earned")} · ${unit}</p>
+      </div>
+    </div>
+    ${sec.rates ? ratesBlocks : ""}${sec.countries ? countryBlocks : ""}
   </section>`;
 
   const chartsPage = `
@@ -715,7 +773,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       </div>
     </div>
 
-    <div class="block">
+    ${india ? `<div class="block">
       <h2>Category mix (India)</h2>
       <table>
         <thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead>
@@ -742,13 +800,13 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       </table>
     </div>
 
-    ${[...(year.usaItems?.length ? [{ country: "US", name: "USA" }] : []), ...more].map((x) => {
+    ` : ""}${[...(year.usaItems?.length ? [{ country: "US", name: "USA" }] : []), ...more].map((x) => {
       const top = topDrivers(year, 12, x.country);
       return `<div class="block">
       <h2>Category mix (${esc(x.name)})</h2>
       <table>
         <thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead>
-        <tbody>${categoryBreakdown(year, x.country).map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(named(x.country, c.id).color)}"></span>${esc(named(x.country, c.id).label)}</td><td class="n">${show.from(x.country, c.amount)}</td><td class="n">${c.share}</td></tr>`).join("") || `<tr><td colspan="3">No ${esc(x.name)} expenses yet</td></tr>`}</tbody>
+        <tbody>${categoryBreakdown(year, x.country, state.customCategories).map((c) => `<tr><td><span class="swatch" style="background:${safeCssColor(named(x.country, c.id).color)}"></span>${esc(named(x.country, c.id).label)}</td><td class="n">${show.from(x.country, c.amount)}</td><td class="n">${c.share}</td></tr>`).join("") || `<tr><td colspan="3">No ${esc(x.name)} expenses yet</td></tr>`}</tbody>
       </table>
     </div>
     <div class="block">
@@ -763,17 +821,17 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       <h2>Savings &amp; investments</h2>
       <table>
         <tbody>
-          <tr><td>USA income</td><td class="n">${fromUsd(m.usaIncomeUsd)}</td></tr>
+          ${usa ? `<tr><td>USA income</td><td class="n">${fromUsd(m.usaIncomeUsd)}</td></tr>
           <tr><td>USA net (income − expenses)</td><td class="n">${fromUsd(m.usaSavings)}</td></tr>
-          <tr><td>India income</td><td class="n">${fromInr(m.incomeInr)}</td></tr>
+          ` : ""}${india ? `<tr><td>India income</td><td class="n">${fromInr(m.incomeInr)}</td></tr>
           <tr><td>India net (income − expenses)</td><td class="n">${fromUsd(m.indiaSavings)}</td></tr>
-          ${more.map((x) => `<tr><td>${esc(x.name)} income</td><td class="n">${show.from(x.country, x.income)}</td></tr><tr><td>${esc(x.name)} net (income − expenses)</td><td class="n">${fromUsd(x.savings)}</td></tr><tr><td>${esc(x.name)} investments</td><td class="n">${show.from(x.country, x.invest)}</td></tr>`).join("")}
+          ` : ""}${more.map((x) => `<tr><td>${esc(x.name)} income</td><td class="n">${show.from(x.country, x.income)}</td></tr><tr><td>${esc(x.name)} net (income − expenses)</td><td class="n">${fromUsd(x.savings)}</td></tr><tr><td>${esc(x.name)} investments</td><td class="n">${show.from(x.country, x.invest)}</td></tr>`).join("")}
           <tr><td>Total savings</td><td class="n">${fromUsd(m.savings)}</td></tr>
-          <tr><td>India fixed investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
-          <tr><td>USA fixed investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
-          <tr><td>Investments total</td><td class="n">${fromUsd(m.investPool)}</td></tr>
-          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>
-          <tr><td>India fixed schedule</td><td class="n">${fromInr(fixed.annual)}/yr · booked ${fromInr(fixed.booked)}</td></tr>
+          ${india ? `<tr><td>India fixed investments</td><td class="n">${fromInr(m.indiaInvestInr)}</td></tr>
+          ` : ""}${usa ? `<tr><td>USA fixed investments</td><td class="n">${fromUsd(m.usaInvest)}</td></tr>
+          ` : ""}<tr><td>Investments total</td><td class="n">${fromUsd(m.investPool)}</td></tr>
+          <tr><td>Net cash</td><td class="n">${fromUsd(m.net)}</td></tr>${india ? `
+          <tr><td>India fixed schedule</td><td class="n">${fromInr(fixed.annual)}/yr · booked ${fromInr(fixed.booked)}</td></tr>` : ""}
         </tbody>
       </table>
     </div>
@@ -781,12 +839,12 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
     <div class="block">
       <h2>Year comparison · ${unit}</h2>
       <table>
-        <thead><tr><th>Year</th><th class="n">USA expenses</th><th class="n">India expenses</th>${more.map((x) => `<th class="n">${esc(x.name)} expenses</th>`).join("")}<th class="n">Zakat</th><th class="n">Sadaqah</th><th class="n">Savings</th><th class="n">Investments</th><th class="n">Net savings</th></tr></thead>
+        <thead><tr><th>Year</th>${usa ? `<th class="n">USA expenses</th>` : ""}${india ? `<th class="n">India expenses</th>` : ""}${more.map((x) => `<th class="n">${esc(x.name)} expenses</th>`).join("")}<th class="n">Zakat</th><th class="n">Sadaqah</th><th class="n">Savings</th><th class="n">Investments</th><th class="n">Net savings</th></tr></thead>
         <tbody>
           ${metrics
             .map(
               (c) =>
-                `<tr><td>${esc(c.y)}</td>${[c.usa, c.indiaUsd, ...more.map((x) => homeMetrics(c, x.country).expenseUsd), c.zakatUsd, c.sadaqahUsd, c.savings, c.investPool, c.net].map((n) => `<td class="n">${showIn(currency, state.years[c.y]).usd(n)}</td>`).join("")}</tr>`
+                `<tr><td>${esc(c.y)}</td>${[...(usa ? [c.usa] : []), ...(india ? [c.indiaUsd] : []), ...more.map((x) => homeMetrics(c, x.country).expenseUsd), c.zakatUsd, c.sadaqahUsd, c.savings, c.investPool, c.net].map((n) => `<td class="n">${showIn(currency, state.years[c.y]).usd(n)}</td>`).join("")}</tr>`
             )
             .join("")}
         </tbody>
@@ -803,7 +861,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       </div>
     </div>
 
-    <div class="block ledger-block">
+    ${india ? `<div class="block ledger-block">
       <h2>All India expenses (${(year.items || []).length})</h2>
       <table>
         <thead><tr><th>Item</th><th>Category</th><th class="n">Amount</th></tr></thead>
@@ -829,7 +887,7 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
       </table>
     </div>
 
-    <div class="block ledger-block">
+    ` : ""}${usa ? `<div class="block ledger-block">
       <h2>USA expenses (${(year.usaItems || []).length})</h2>
       <table>
         <thead><tr><th>Item</th><th>Category</th><th class="n">Amount</th></tr></thead>
@@ -854,21 +912,21 @@ function yearDashboardHtml(state, yearId, currency, theme = "light", sections = 
         <tbody>${usaFixedRows || `<tr><td colspan="3">No USA fixed costs</td></tr>`}</tbody>
       </table>
     </div>
-    ${more.map((x) => {
+    ` : ""}${more.map((x) => {
       const cells = (item) => `<td>${esc(item.label || "—")}</td>`;
       const own = (n) => `<td class="n">${show.from(x.country, n)}</td>`;
       const table = (type, title, heads, row) => {
         const list = listFor(year, x.country, type);
         return `<div class="block ledger-block"><h2>${esc(x.name)} ${title} (${list.length})</h2><table><thead><tr>${heads}</tr></thead><tbody>${list.map((i) => `<tr>${row(i)}</tr>`).join("") || `<tr><td colspan="3">Nothing yet</td></tr>`}</tbody></table></div>`;
       };
-      return table("expense", "expenses", `<th>Item</th><th>Category</th><th class="n">Amount</th>`, (i) => `${cells(i)}<td>${esc((categoryMap[i.category] || categoryMap.other).label)}</td>${own(i.amount)}`)
+      return table("expense", "expenses", `<th>Item</th><th>Category</th><th class="n">Amount</th>`, (i) => `${cells(i)}<td>${esc(named(x.country, i.category).label)}</td>${own(i.amount)}`)
         + table("income", "income", `<th>Item</th><th class="n">Amount</th>`, (i) => cells(i) + own(i.amount))
         + investBlock(esc(x.name), listFor(year, x.country, "invest"), (n) => show.from(x.country, n))
         + table("fixed", "fixed monthly", `<th>Item</th><th class="n">Monthly</th><th class="n">Annual</th>`, (i) => cells(i) + own(i.amount) + own((Number(i.amount) || 0) * 12));
     }).join("")}
   </section>`;
 
-  return `${sec.snapshot ? snapshotPage : ""}${sec.charts ? chartsPage : ""}${sec.ledger ? ledgerPage : ""}`;
+  return `${sec.snapshot ? snapshotPage : ""}${sec.rates || sec.countries ? homesPage : ""}${sec.charts ? chartsPage : ""}${sec.ledger ? ledgerPage : ""}`;
 }
 
 function comparisonHtml(state, years, currency, opts = {}) {
@@ -877,10 +935,10 @@ function comparisonHtml(state, years, currency, opts = {}) {
   if (list.length < 2) return "";
   const metrics = list.map((y) => ({ y, ...yearMetrics(state.years[y]), show: showIn(currency, state.years[y]) }));
   const unit = currency;
-  const more = homesOf(state).filter((x) => x !== "US" && x !== "IN");
+  const { usa, india, more } = placesOf(state);
   const series = [
-    { label: "USA exp", color: "#c45c48", values: metrics.map((x) => x.show.value(x.usa)) },
-    { label: "India exp", color: "#d4a04a", values: metrics.map((x) => x.show.value(x.indiaUsd)) },
+    ...(usa ? [{ label: "USA exp", color: "#c45c48", values: metrics.map((x) => x.show.value(x.usa)) }] : []),
+    ...(india ? [{ label: "India exp", color: "#d4a04a", values: metrics.map((x) => x.show.value(x.indiaUsd)) }] : []),
     ...more.map((c) => ({ label: `${homeName(c)} exp`, color: homeColor(state, c), values: metrics.map((x) => x.show.value(homeMetrics(x, c).expenseUsd)) })),
     { label: "Zakat", color: "#6b4f8a", values: metrics.map((x) => x.show.value(x.zakatUsd)) },
     { label: "Sadaqah", color: "#8a6a4a", values: metrics.map((x) => x.show.value(x.sadaqahUsd)) },
@@ -897,8 +955,8 @@ function comparisonHtml(state, years, currency, opts = {}) {
       return Math.abs(change) >= MOST_CHANGE ? null : change;
     };
     const rows = [
-      ["USA expenses", a.usa, b.usa, delta(b.usa, a.usa)],
-      ["India expenses", a.indiaUsd, b.indiaUsd, delta(b.indiaUsd, a.indiaUsd)],
+      ...(usa ? [["USA expenses", a.usa, b.usa, delta(b.usa, a.usa)]] : []),
+      ...(india ? [["India expenses", a.indiaUsd, b.indiaUsd, delta(b.indiaUsd, a.indiaUsd)]] : []),
       ...more.map((x) => [`${esc(homeName(x))} expenses`, homeMetrics(a, x).expenseUsd, homeMetrics(b, x).expenseUsd, delta(homeMetrics(b, x).expenseUsd, homeMetrics(a, x).expenseUsd)]),
       ["Zakat", a.zakatUsd, b.zakatUsd, delta(b.zakatUsd, a.zakatUsd)],
       ["Sadaqah", a.sadaqahUsd, b.sadaqahUsd, delta(b.sadaqahUsd, a.sadaqahUsd)],
@@ -968,16 +1026,19 @@ export function buildPdfDocument(state, yearIdOrOpts = {}) {
   const when = new Date().toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
   const title = scopeTitle(years, opts);
   const unit = currency;
+  const { usa, india, both, more } = placesOf(state);
+  // With both, the cover names the other countries that have lists in the year.
+  const others = both ? m.more : more.map((x) => homeMetrics(m, x));
 
   const chipsHtml = [
     `<span class="love-chip"><strong>Years</strong> ${esc(years.join(", ") || "—")}</span>`,
     `<span class="love-chip"><strong>Currency</strong> ${unit}</span>`,
-    `<span class="love-chip"><strong>USA</strong> ${show.usd(m.usa)}</span>`,
-    `<span class="love-chip"><strong>India</strong> ${show.usd(m.indiaUsd)}</span>`,
-    ...m.more.map((x) => `<span class="love-chip"><strong>${esc(homeName(x.country))}</strong> ${show.usd(x.expenseUsd)}</span>`),
+    ...(usa ? [`<span class="love-chip"><strong>USA</strong> ${show.usd(m.usa)}</span>`] : []),
+    ...(india ? [`<span class="love-chip"><strong>India</strong> ${show.usd(m.indiaUsd)}</span>`] : []),
+    ...others.map((x) => `<span class="love-chip"><strong>${esc(homeName(x.country))}</strong> ${show.usd(x.expenseUsd)}</span>`),
     `<span class="love-chip"><strong>Savings</strong> ${show.usd(m.savings)}</span>`,
     `<span class="love-chip"><strong>Invest</strong> ${show.usd(m.investPool)}</span>`,
-    `<span class="love-chip"><strong>Rate</strong> ₹${rateWords(m.fx)} for $1</span>`,
+    ...ratesSaid(state, focus).map((said) => `<span class="love-chip"><strong>Rate</strong> ${said}</span>`),
   ].join("");
 
   const cover = sections.cover
@@ -987,7 +1048,8 @@ export function buildPdfDocument(state, yearIdOrOpts = {}) {
         yearsLabel: esc(years.join(", ") || "—"),
         when: esc(when),
         brand: esc(APP_BRAND),
-        places: ["India", "USA", ...m.more.map((x) => esc(homeName(x.country)))],
+        places: [...(india ? ["India"] : []), ...(usa ? ["USA"] : []), ...others.map((x) => esc(homeName(x.country)))],
+        ...(both ? {} : { tag: "One niyyah — every amount kept clear, shared, and safe for our family." }),
         chipsHtml,
       })
     : "";

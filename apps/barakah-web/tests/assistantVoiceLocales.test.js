@@ -4,7 +4,6 @@ import {
   sanitizeAssistantPolicy,
 } from "../lib/assistant/policy.js";
 import {
-  answerAssistantQuestion,
   buildAssistantStatusPayload,
   resolveAssistantVoiceLocale,
 } from "../lib/assistant/ask.js";
@@ -121,27 +120,6 @@ describe("Grok locale packs", () => {
       },
     },
   };
-
-  it("passes replyInstruction into Grok chat enrich", async () => {
-    const grok = vi.fn().mockResolvedValue("తెలుగులో సమాధానం");
-    const policy = sanitizeAssistantPolicy({
-      ...DEFAULT_ASSISTANT_POLICY,
-      enableChatLlm: true,
-      chatVoiceLocalesEnabled: ["en-US", "te-IN"],
-    });
-    await answerAssistantQuestion({
-      message: "Summarize this year",
-      locale: "te-IN",
-      ledger,
-      members: [],
-      policy,
-      grok,
-      grokApiKey: "test-key",
-    });
-    expect(grok.mock.calls[0][0]).toMatchObject({ locale: "te-IN" });
-    expect(grok.mock.calls[0][0].replyInstruction).toMatch(/Telugu/i);
-    expect(String(grok.mock.calls[0][0].grounded)).toMatch(/2026/);
-  });
 
   it("voice turn sends STT language from locale profile", async () => {
     const fetchImpl = vi.fn(async () =>

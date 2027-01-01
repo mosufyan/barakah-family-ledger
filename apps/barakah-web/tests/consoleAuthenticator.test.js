@@ -1,6 +1,6 @@
 /**
  * The console's own authenticator. At first the console takes the founding owner's codes, because
- * it was given a copy of their secret. Once the App owner sets up an authenticator for the console
+ * it was given a copy of their secret. Once the Barakah admin sets up an authenticator for the console
  * alone, only that one (or one of its recovery codes) opens the console.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

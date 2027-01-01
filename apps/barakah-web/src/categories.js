@@ -1,3 +1,5 @@
+import { ZAKAT_CATEGORIES } from "./zakat.js";
+
 /** Shared expense categories for India/USA line items and fixed costs. */
 export const CATEGORIES = [
   { id: "fixed", label: "Fixed / recurring", color: "#165456", icon: "🔁" },
@@ -220,12 +222,10 @@ export function normalizeCustomCategories(raw) {
   return out;
 }
 
+/** One sorter for every list: making a new one for each comparison took most of the time of a big save. */
+const byName = new Intl.Collator(undefined, { sensitivity: "base" });
 function sortCategoriesByLabel(list) {
-  return [...list].sort((a, b) =>
-    String(a.label || "").localeCompare(String(b.label || ""), undefined, {
-      sensitivity: "base",
-    })
-  );
+  return [...list].sort((a, b) => byName.compare(String(a.label || ""), String(b.label || "")));
 }
 
 /** Categories allowed in add/edit popups for a given ledger kind (+ owner customs). */
@@ -270,6 +270,8 @@ export function parseCustomCategoryForm({ type, label, customCategories = null }
   if (trimmed.length > 80) return { ok: false, error: "Category name is too long" };
   const builtins = builtinCategoriesForKind(bucket);
   const existing = normalizeCustomCategories(customCategories)[bucket];
+  // Zakat has a longer list of its own, with what is owed too: a second "Credit cards" would count as wealth.
+  if (bucket === "zakat") builtins.push(...ZAKAT_CATEGORIES);
   const lower = trimmed.toLowerCase();
   if (builtins.some((c) => c.label.toLowerCase() === lower || c.id === lower)) {
     return { ok: false, error: "That category already exists" };
@@ -312,10 +314,10 @@ const EVERYDAY = [
 
 export function guessCategory(label = "") {
   const t = label.toLowerCase();
-  if (/zakat/.test(t)) return "zakat";
+  if (/zaka+[th]/.test(t)) return "zakat";
   if (/fitrah|fitra|fithra/.test(t)) return "fitrah";
   if (/mosque|masjid|maask/.test(t)) return "mosque";
-  if (/sadaqah|sadaqa|sadqa|milap|khurbani|kurbani|eidi/.test(t)) return "sadaqah";
+  if (/\bsada?[qk]h?ah?|milap|khurbani|kurbani|eidi/.test(t)) return "sadaqah";
   if (/donation|donate|charity|nonprofit|ngo\b/.test(t)) return "donations";
   if (/flight|visa|vfs|roaming|passport|blr|sjc|umra|airtel roaming/.test(t))
     return "travel";

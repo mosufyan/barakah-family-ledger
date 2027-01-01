@@ -44,11 +44,11 @@ const tick = () => vi.setSystemTime((clock += 30_000));
 beforeAll(() => vi.useFakeTimers({ toFake: ["Date"], now: clock }));
 afterAll(() => vi.useRealTimers());
 
-describe("the App owner's sign-in", () => {
+describe("the Barakah admin's sign-in", () => {
   let owner;
   let editor;
 
-  it("only the founding owner may become the App owner, once, with a fresh code and a long password", async () => {
+  it("only the founding owner may become the Barakah admin, once, with a fresh code and a long password", async () => {
     owner = await person("home-1", "owner");
     editor = await person("home-1", "editor");
     const other = await person(await createHousehold({ name: "Made-up other" }), "owner");
@@ -59,7 +59,7 @@ describe("the App owner's sign-in", () => {
     expect(await (await get(canBecome, "/api/console/become", owner.cookie)).json()).toMatchObject({ available: true, console: false });
     expect(await (await get(canBecome, "/api/console/become", other.cookie)).json()).toMatchObject({ available: false, console: false });
     expect((await post(become, "/api/console/become", { password: APP_PASSWORD, code: codeFor(owner.secret) }, owner.cookie)).status).toBe(200);
-    // Now the App owner's phone can offer the console; nobody else's does.
+    // Now the Barakah admin's phone can offer the console; nobody else's does.
     expect(await (await get(canBecome, "/api/console/become", owner.cookie)).json()).toMatchObject({ available: false, console: true });
     expect(await (await get(canBecome, "/api/console/become", other.cookie)).json()).toMatchObject({ available: false, console: false });
     expect((await post(become, "/api/console/become", { password: APP_PASSWORD, code: codeFor(owner.secret) }, owner.cookie)).status).toBe(409);
@@ -120,7 +120,7 @@ describe("the App owner's sign-in", () => {
     expect(fromOne).toEqual([401, 401, 401, 401, 401, 429]);
     const atOne = [];
     for (let i = 0; i < 6; i += 1) atOne.push((await post(login, "/api/console/login", { email: owner.email, password: "wrong made-up password", code: "123456" }, "", `10.0.1.${i}`)).status);
-    // Wrong passwords never lock the App owner out: anyone could send those.
+    // Wrong passwords never lock the Barakah admin out: anyone could send those.
     expect(atOne).toEqual([401, 401, 401, 401, 401, 401]);
     expect((await sql(`select 1 from app_console_log where action = 'sign_in_failed' and detail->>'email' <> $1`, [hashExtra(owner.email)])).length).toBe(0);
     tick();

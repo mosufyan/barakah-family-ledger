@@ -4,7 +4,9 @@ import { LEDGER } from "../e2e/household.js";
 import { GET, PUT } from "../api/daily.js";
 import { createSession } from "../lib/auth.js";
 import { readDailyBook, writeDailyBook } from "../lib/dailyBook.js";
+import { keepBarakahCurrent } from "../lib/dailySync.js";
 import { sql } from "../lib/db.js";
+import { sealed } from "../lib/vault.js";
 import { readLedgerRow, writeLedger } from "../lib/ledgerStore.js";
 import { barakahAsks, dailySums, freshBook, investingGuess, keepSending, sendAsks } from "../src/daily/book.js";
 import { importInto, readImport } from "../src/daily/table.js";
@@ -181,9 +183,34 @@ describe("keeping Barakah up to date", () => {
     const both = (await now()).usaIncome;
     expect(both.map((x) => x.amount)).toEqual([5000, 5000]);
     book.entries = [];
-    // An emptied book leaves everyone's totals alone.
+    // An emptied book takes its own totals away and leaves everyone else's alone.
     await put("editor", book, (await get("editor")).updatedAt);
-    expect((await now()).usaIncome).toEqual(both);
+    expect((await now()).usaIncome).toEqual([both.find((x) => x.id.startsWith("daily-sowner"))]);
+  });
+
+  it("never clears Family because Daily was missing, locked or empty when it was only opened", async () => {
+    await put("owner", daily());
+    const full = await now();
+    expect(full.usaIncome).toHaveLength(1);
+    const member = { id: "s-owner", role: "owner" };
+    for (const book of [null, undefined, {}, { wallets: null, entries: null }, { wallets: [], entries: undefined }, { wallets: [] }, { entries: [] }]) {
+      expect(await keepBarakahCurrent({ member, book })).toBe(false);
+    }
+    // Opened and found empty, without anyone having just saved it that way.
+    await sql(`update daily_books set payload = $1::jsonb where member_id = 's-owner'`, [JSON.stringify(await sealed("daily:s-owner", { ...daily(), wallets: [], entries: [] }))]);
+    expect((await get("owner")).barakah).toBeUndefined();
+    await sql(`update daily_books set payload = '{"pq":1,"keys":[]}'::jsonb where member_id = 's-owner'`);
+    expect((await get("owner")).ok).not.toBe(true);
+    await sql(`delete from daily_books where member_id = 's-owner'`);
+    expect((await get("owner")).book).toBeNull();
+    expect(await now()).toEqual(full);
+  });
+
+  it("clears its person's totals when they themselves delete the last wallet", async () => {
+    const first = await put("owner", daily());
+    expect((await put("owner", { ...daily(), wallets: [], entries: [] }, first.updatedAt)).barakah).toBe(true);
+    expect((await now()).usaIncome).toEqual([]);
+    expect((await now()).items).toEqual([]);
   });
 });
 

@@ -1,12 +1,13 @@
 import { COUNTRIES, MONEY } from "../src/countries.js";
 import { upgradeDaily } from "../src/daily/book.js";
-import { addToLog, changesIn, noShare, stamp } from "./dailyShare.js";
+import { LIMITS } from "../src/limits.js";
+import { addToLog, changesIn, noShare, privateAfter, readShare, rightFor, sameWho, stamp, storeShare, WHO_CHANGED } from "./dailyShare.js";
 import { household, sql } from "./db.js";
 import { columns, read } from "./personal.js";
 import { opened, sealed } from "./vault.js";
 
 /** Largest book one save may hold, as JSON text. */
-export const DAILY_MAX_BYTES = 1_800_000;
+export const DAILY_MAX_BYTES = LIMITS.dailyBytes;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
@@ -86,14 +87,16 @@ const book = shape({
     currency, country: maybe(country), opening: money, goal: maybe(above), inNetWorth: flag, archived: flag, invest: maybe(id),
     // How much of an investing, retirement or children wallet is cash rather than invested.
     cash: maybe(above),
-  }), 200),
+  }), LIMITS.wallets),
   groups: list(shape({ id, name: text(60), color, type: oneOf("expense", "income", "savings") }), 60),
-  categories: list(shape({ id, name: text(60), group: id, icon: text(60), removed: maybe(flag) }), 500),
-  entries: list(shape({ ...entry, ...added, date: day, bill: maybe(id) }), 20_000),
+  categories: list(shape({ id, name: text(60), group: id, icon: text(60), removed: maybe(flag) }), LIMITS.categories),
+  entries: list(shape({ ...entry, ...added, date: day, bill: maybe(id) }), LIMITS.transactions),
   imports: maybe(list(shape({
-    id, name: text(80), at: whole(0, 1e11), added: whole(0, 20_000), wallets: list(id, 200), categories: list(id, 500),
+    id, name: text(80), at: whole(0, 1e11), added: whole(0, LIMITS.transactions), wallets: list(id, 200), categories: list(id, 500),
+    // Groups it made, and what it moved a wallet's start by, so taking the import out puts both back.
+    groups: maybe(list(id, 60)), openings: maybe(list(shape({ wallet: id, by: money, day }), 200)),
   }), 50)),
-  bills: list(shape({ ...entry, repeats: oneOf(...REPEATS), start: day, next: day }), 300),
+  bills: list(shape({ ...entry, repeats: oneOf(...REPEATS), start: day, next: day }), LIMITS.repeats),
   budget: shape({
     startDay: whole(1, 28),
     other: flag, savings: flag, debt: flag, plain: maybe(flag),
@@ -145,38 +148,78 @@ export async function readDailyBook(memberId) {
   const rows = await sql(`select payload, shared, updated_at from daily_books where member_id = $1 and household_id = $2`, [memberId, household()]);
   if (!rows[0]) return { book: null, updatedAt: null, share: noShare() };
   const { share, ...own } = opened(`daily:${memberId}`, rows[0].payload);
-  // Without the list of private wallets nothing is shared, whatever the column says.
-  return { book: own, updatedAt: rows[0].updated_at, share: share ? { ...share, on: share.on === true && rows[0].shared } : noShare() };
+  return { book: own, updatedAt: rows[0].updated_at, share: readShare(share, rows[0].shared) };
 }
 
-/** Everyone else in the household who shares their Daily. */
-export async function sharedDailies(memberId) {
-  return sql(
-    `select m.id, ${columns("member", "m")} from daily_books b join household_members m on m.id = b.member_id
-     where b.shared and m.id <> $1 and b.household_id = $2 and m.household_id = $2 order by m.created_at, m.id`,
-    [memberId, household()]
-  ).then((rows) => rows.map((row) => {
+/** Who each Daily is shared with, by member, for the version it was read from. Only in this server's memory, and never the book. */
+const readWho = new Map();
+const MOST_READ = 2000;
+/** Books opened together, so a hundred large ones are never in memory at once. */
+const AT_ONCE = 10;
+const versionOf = (row) => new Date(row.updated_at).getTime();
+
+/**
+ * Everyone else in the household whose Daily this person may open. Whether and with whom it is shared is sealed inside
+ * each one, and `shared` does not say it, so each is opened to find out, and only again after it has changed.
+ * @param {{ id: string, role: string }} member
+ */
+export async function sharedDailies(member) {
+  const rows = await sql(
+    `select m.id, b.updated_at, ${columns("member", "m")} from daily_books b join household_members m on m.id = b.member_id
+     where m.id <> $1 and b.household_id = $2 and m.household_id = $2 order by m.created_at, m.id`,
+    [member.id, household()]
+  );
+  const who = new Map();
+  const unread = rows.filter((row) => {
+    const kept = readWho.get(row.id);
+    if (kept?.version !== versionOf(row)) return true;
+    who.set(row.id, kept.who);
+    return false;
+  });
+  for (let i = 0; i < unread.length; i += AT_ONCE) {
+    const books = await sql(`select member_id, payload, shared, updated_at from daily_books where member_id = any($1::text[]) and household_id = $2`, [unread.slice(i, i + AT_ONCE).map((row) => row.id), household()]);
+    for (const row of books) {
+      let share;
+      try {
+        ({ share } = opened(`daily:${row.member_id}`, row.payload));
+      } catch {
+        // One that cannot be opened is not shared with anyone, and must not stop the others.
+        continue;
+      }
+      const { everyone, people } = readShare(share, row.shared);
+      who.set(row.member_id, { everyone, people });
+      readWho.delete(row.member_id);
+      readWho.set(row.member_id, { version: versionOf(row), who: { everyone, people } });
+      if (readWho.size > MOST_READ) readWho.delete(readWho.keys().next().value);
+    }
+  }
+  return rows.filter((row) => who.has(row.id) && rightFor(who.get(row.id), member)).map((row) => {
     const m = read("member", row);
     return { id: row.id, name: m.name || m.email.split("@")[0] };
-  }));
+  });
 }
 
 /**
  * Saves only over the version the caller read, in one statement, so two phones
  * saving together cannot overwrite each other. No version means a first save.
- * @param {{ memberId: string, book: object, baseUpdatedAt?: string | Date, by?: string, share?: { on: boolean, private: string[] } }} given `by` is who makes the change; `share` changes the sharing too
+ * @param {{ memberId: string, book: object, baseUpdatedAt?: string | Date, by?: string, share?: { on: boolean, private: string[], who?: { everyone: { edit: boolean } | null, people: { id: string, edit: boolean }[] } } }} given `by` is who makes the change; `share` changes the sharing too
  * @returns {Promise<{ updatedAt: string | Date } | null>} null when it changed meanwhile
  */
 export async function writeDailyBook({ memberId, book: value, baseUpdatedAt, by = memberId, share: wanted }) {
   // Data this server cannot open must never be replaced by something new.
   const now = await readDailyBook(memberId);
   const on = wanted ? wanted.on : now.share.on;
+  const before = { everyone: now.share.everyone, people: now.share.people };
+  const who = on ? wanted?.who ?? before : { everyone: null, people: [] };
   let { log } = now.share;
-  if (now.book && now.share.on) log = addToLog(log, changesIn(now.book, value, by));
+  // Someone else's change is always marked and listed, shared or not: the Barakah admin can be let in to a Daily nobody else sees.
+  const other = by !== memberId;
+  if (now.book && (now.share.on || other)) log = addToLog(log, changesIn(now.book, value, by));
   if (wanted && wanted.on !== now.share.on) log = addToLog(log, [{ at: Math.floor(Date.now() / 1000), by, what: wanted.on ? "on" : "off", kind: "sharing", title: "", wallets: [] }]);
-  const share = { on, private: wanted?.private ?? now.share.private, log };
+  else if (wanted && !sameWho(before, who)) log = addToLog(log, [{ at: Math.floor(Date.now() / 1000), by, ...WHO_CHANGED }]);
+  const { share, shared } = storeShare({ on, ...who, private: privateAfter(now.share.private, wanted?.private ?? now.share.private, value, log), log });
   const kept = on || share.private.length || log.length;
-  const payload = JSON.stringify(await sealed(`daily:${memberId}`, { ...stamp(now.book, value, by, on), ...(kept ? { share } : {}) }));
+  const payload = JSON.stringify(await sealed(`daily:${memberId}`, { ...stamp(now.book, value, by, on || other), ...(kept ? { share } : {}) }));
   const rows = baseUpdatedAt
     ? await sql(
         // Always a later millisecond, because that is all a phone can see.
@@ -184,7 +227,7 @@ export async function writeDailyBook({ memberId, book: value, baseUpdatedAt, by 
            updated_at = greatest(now(), updated_at + interval '1 millisecond')
          where member_id = $1 and household_id = $5 and date_trunc('milliseconds', updated_at) = $3::timestamptz
          returning updated_at`,
-        [memberId, payload, new Date(baseUpdatedAt).toISOString(), on, household()]
+        [memberId, payload, new Date(baseUpdatedAt).toISOString(), shared, household()]
       )
     : await sql(
         `insert into daily_books (member_id, payload, household_id) values ($1, $2::jsonb, $3)

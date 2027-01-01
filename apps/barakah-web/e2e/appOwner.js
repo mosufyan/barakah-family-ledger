@@ -1,4 +1,4 @@
-/** The made-up App owner for the in-memory test server. Never real data. */
+/** The made-up Barakah admin for the in-memory test server. Never real data. */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { test } from "@playwright/test";
 import { codeFor } from "../tests/helpers/totp.js";
@@ -11,7 +11,7 @@ const STEP_MS = 30_000;
 const nowStep = () => Math.floor(Date.now() / STEP_MS);
 
 /**
- * The test owner turns on an authenticator, becomes the App owner, then turns it off again with a
+ * The test owner turns on an authenticator, becomes the Barakah admin, then turns it off again with a
  * sign-in code, so every other test still signs in with a password alone.
  */
 export async function makeAppOwner(api, owner) {
@@ -26,7 +26,7 @@ export async function makeAppOwner(api, owner) {
   if (!enable.ok()) throw new Error(`Authenticator enable failed: ${enable.status()} ${await enable.text()}`);
   const { recoveryCodes } = await enable.json();
   const become = await api.post("/api/console/become", { data: { password: APP_PASSWORD, code: codeFor(secret, { now: step * STEP_MS }) } });
-  if (!become.ok()) throw new Error(`Becoming the App owner failed: ${become.status()} ${await become.text()}`);
+  if (!become.ok()) throw new Error(`Becoming the Barakah admin failed: ${become.status()} ${await become.text()}`);
   const off = await api.post("/api/auth/mfa/disable", { data: { password: owner.password, code: recoveryCodes[0] } });
   if (!off.ok()) throw new Error(`Authenticator off failed: ${off.status()} ${await off.text()}`);
   await mkdir("e2e/.auth", { recursive: true });
@@ -59,10 +59,14 @@ export async function freshCode() {
 
 /** Signs in to the console on this page. */
 export async function signInToConsole(page) {
-  const began = Date.now();
-  const { email, code } = await freshCode();
-  // Waiting for an unused code is the authenticator's time, not the site's: the test gets it back.
-  test.info().setTimeout(test.info().timeout + Date.now() - began);
+  // Waiting for an unused code is the authenticator's time, not the site's, and with several tests in the queue it can
+  // take longer than a test may. So the test gets the time back while it waits: afterwards is too late.
+  const info = test.info();
+  const [own, began] = [info.timeout, Date.now()];
+  const giveBack = () => info.setTimeout(own + Date.now() - began);
+  const ticking = setInterval(giveBack, 1000);
+  const { email, code } = await freshCode().finally(() => clearInterval(ticking));
+  giveBack();
   await page.goto("/console.html");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Console password").fill(APP_PASSWORD);

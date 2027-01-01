@@ -35,7 +35,7 @@ final class AppLock: ObservableObject {
         }
     }
 
-    /// The App console was left for a moment: the cover stays until it knows who is back.
+    /// The Admin console was left for a moment: the cover stays until it knows who is back.
     private var held = false
     func hold() { held = true }
     func release() {

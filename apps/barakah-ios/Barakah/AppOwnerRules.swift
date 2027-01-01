@@ -1,11 +1,22 @@
 import Foundation
 
-/// The App owner's rules that need no screen, so they are checked on the Mac: scripts/test-daily.sh
+/// The Barakah admin's rules that need no screen, so they are checked on the Mac: scripts/test-daily.sh
 enum AppOwnerRules {
     /// The console's own sign-in. It lasts 15 minutes and is never stored on the phone.
     static let cookieName = "fl_app"
-    /// How long the owner can let the App owner see yearly totals.
-    static let grantHours = [1, 24, 168]
+    /// How long the Barakah admin may be let in, the usual choice first. 0 is "Until I turn it off", and only for looking.
+    /// The website offers the same (src/appHelp/access.js), and the server refuses anything else.
+    static func lengths(edit: Bool) -> [(hours: Int, name: String)] {
+        edit ? [(1, "1 hour"), (24, "24 hours"), (168, "7 days")]
+            : [(24, "24 hours"), (1, "1 hour"), (168, "7 days"), (720, "30 days"), (0, "Until I turn it off")]
+    }
+    /// "can look at Family and Zakat", for a banner or a page.
+    static func canWords(daily: Bool, can: String) -> String {
+        if can == "totals" { return "can see your yearly totals" }
+        return "can \(can == "edit" ? "look at and change" : "look at") \(daily ? "your Daily" : "Family and Zakat")"
+    }
+    static func endWords(_ until: Date?) -> String { until.map { "Until \(fullTime($0))." } ?? "Until you turn it off." }
+    static func fullTime(_ date: Date) -> String { date.formatted(date: .complete, time: .shortened) }
 
     /// On the live site cookie names carry the __Host- prefix (HTTPS only, this exact site only).
     static func isConsole(_ cookie: HTTPCookie) -> Bool { cookie.name == cookieName || cookie.name == "__Host-" + cookieName }
@@ -40,7 +51,7 @@ enum AppOwnerRules {
     static func paused(status: Int, message: String?) -> String? {
         guard status == 423 else { return nil }
         let words = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return words.isEmpty ? "This household is paused. Ask the App owner." : words
+        return words.isEmpty ? "This household is paused. Ask the Barakah admin." : words
     }
 
     static func pausedTitle(_ reason: String) -> String {

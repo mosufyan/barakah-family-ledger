@@ -12,9 +12,9 @@ const HANDS_OVER = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus
  * One reply from Claude. Like the Grok helper, it takes messages that
  * `prepareOutboundLlmPayload` already cleaned, and logs nothing of them.
  *
- * @param {{ messages: Array<{ role: string, content: string }>, model?: string, signal?: AbortSignal }} params
+ * @param {{ messages: Array<{ role: string, content: string }>, model?: string, schema?: object, signal?: AbortSignal }} params
  */
-export async function claudeChatCompletion({ messages, model = "", signal }) {
+export async function claudeChatCompletion({ messages, model = "", schema, signal }) {
   const client = new Anthropic({ apiKey: key(), authToken: null, maxRetries: 1 });
   const chosen = model || process.env.CLAUDE_CHAT_MODEL || DEFAULT_CLAUDE_MODEL;
   const reply = await client.beta.messages.create(
@@ -22,7 +22,7 @@ export async function claudeChatCompletion({ messages, model = "", signal }) {
       model: chosen,
       max_tokens: 16000,
       // Short answers from facts it is given, while someone waits.
-      output_config: { effort: "low" },
+      output_config: { effort: "low", ...(schema && { format: { type: "json_schema", schema } }) },
       system: messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"),
       messages: messages.filter((m) => m.role !== "system"),
       ...(HANDS_OVER.has(chosen) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),

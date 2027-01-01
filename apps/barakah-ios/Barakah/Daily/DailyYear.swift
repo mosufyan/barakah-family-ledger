@@ -176,7 +176,7 @@ struct YearCards: View {
 
     var body: some View {
         let sums = daily.sums
-        let entries = sums.entries(in: Period(start: Day(year, 1, 1), end: min(Day(year, 12, 31), max(sums.today, Day(year, 1, 1)))))
+        let entries = sums.entries(in: Period(start: Day(year, 1, 1), end: Day(year, 12, 31)))
         let groups = sums.slices(entries, flow), slices = flow == .savings ? groups : groups.flatMap(\.parts).sorted { $0.amount > $1.amount }
         Panel(title: "Whole year by category") {
             Picker("Show", selection: $flow) { ForEach(DailyBook.Flow.allCases) { Text($0.shown).tag($0) } }.pickerStyle(.segmented)
@@ -266,7 +266,7 @@ struct CategoryYear: View {
     var body: some View {
         let sums = daily.sums, sum = sums.year(year, flow, only: id)
         let used = sum.months.filter { $0 != 0 }.count, best = sum.months.indices.max { sum.months[$0] < sum.months[$1] } ?? 0
-        let entries = sums.book.entries.filter { $0.date.year == year && $0.counts(by: sums.today) && sums.counts($0, flow) != 0 && sums.place($0, flow) == id }
+        let entries = sums.book.entries.filter { $0.date.year == year && sums.hasCounted($0) && sums.counts($0, flow) != 0 && sums.place($0, flow) == id }
         ScrollView {
             VStack(spacing: 16) {
                 VStack(spacing: 6) {

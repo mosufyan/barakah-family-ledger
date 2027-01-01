@@ -23,23 +23,32 @@ export function chatOrder(policy, grokApiKey, now = Date.now()) {
   return usable.sort((a, b) => Number(restingUntil[a] > now) - Number(restingUntil[b] > now));
 }
 
-function askService(name, { messages, policy, grokApiKey, ms }) {
+async function askService(name, { messages, policy, grokApiKey, schema, ms }) {
   const signal = AbortSignal.timeout(ms);
-  return name === "claude"
-    ? claudeChatCompletion({ messages, model: policy.chatClaudeModel, signal })
-    : grokChatCompletion({ messages, model: policy.chatLlmModel, apiKey: grokApiKey, signal });
+  const ask = (shape) => (name === "claude"
+    ? claudeChatCompletion({ messages, model: policy.chatClaudeModel, schema: shape, signal })
+    : grokChatCompletion({ messages, model: policy.chatLlmModel, apiKey: grokApiKey, schema: shape, signal }));
+  if (!schema) return ask();
+  try {
+    return await ask(schema);
+  } catch (reason) {
+    // A model that takes no schema still has the whole form in its instructions, and every reply is checked here.
+    if (![400, 422].includes(reason?.status)) throw reason;
+    return ask();
+  }
 }
 
 /**
  * A reply from the owner's chosen service, or from the other one if it fails.
- * Messages must already be privacy-prepared (see `prepareOutboundLlmPayload`).
+ * Messages must already be privacy-prepared (see `prepareOutboundLlmPayload`). `schema` asks for JSON of that shape;
+ * it is the same for everybody, because a service may keep it for a while.
  */
-export async function chatCompletion({ messages, policy, grokApiKey }) {
+export async function chatCompletion({ messages, policy, grokApiKey, schema }) {
   const order = chatOrder(policy, grokApiKey);
   let failure = new Error("No chat service is configured");
   for (const [i, name] of order.entries()) {
     try {
-      const reply = await askService(name, { messages, policy, grokApiKey, ms: i < order.length - 1 ? FIRST_MS : LAST_MS });
+      const reply = await askService(name, { messages, policy, grokApiKey, schema, ms: i < order.length - 1 ? FIRST_MS : LAST_MS });
       if (!reply) throw new Error("Empty reply");
       restingUntil[name] = 0;
       return reply;

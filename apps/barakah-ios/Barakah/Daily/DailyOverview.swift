@@ -26,7 +26,7 @@ struct DailyOverview: View {
                     if part == .year { YearPager(year: $year) } else { MonthPager() }
                     switch part {
                     case .overview: SpendingLine()
-                    case .spending: Bars(totals: sums.totals(entries), count: entries.count)
+                    case .spending: Bars(totals: sums.totals(entries), count: entries.filter(sums.hasCounted).count)
                     case .year: YearTop(year: year, flow: flow)
                     case .list: Strip(totals: sums.totals(entries))
                     }
@@ -62,7 +62,7 @@ struct DailyOverview: View {
         let now = sums.progress(daily.period)
         if GivingGoal.has(now, daily.book) { GivingGoal(now: now) }
         if !sums.book.entries.isEmpty {
-            let latest = sums.book.entries.filter { $0.date <= sums.today }.enumerated().sorted { ($0.element.date, $0.offset) > ($1.element.date, $1.offset) }.prefix(3).map(\.element)
+            let latest = sums.book.entries.filter(sums.hasCounted).enumerated().sorted { ($0.element.date, $0.offset) > ($1.element.date, $1.offset) }.prefix(3).map(\.element)
             Panel(title: "Latest") {
                 ForEach(latest) { EntryRow(entry: $0, showsDay: true) }
                 Button { part = .list } label: { Text("See all").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
@@ -178,7 +178,7 @@ private struct SpendingLine: View {
     }
 
     private func compare(_ now: Double, _ usual: [Double], _ shown: Int) -> String {
-        guard shown > 0, shown <= usual.count else { return usual.isEmpty ? "Add spending and it draws itself here" : "This month has not started" }
+        guard shown > 0, shown <= usual.count else { return !usual.isEmpty ? "This month has not started" : now > 0 ? "No earlier months to compare with" : daily.whose.map({ !$0.canEdit }) == true ? "Nothing spent yet" : "Add spending and it draws itself here" }
         let gap = now - usual[shown - 1]
         if abs(gap) < 1 { return "The same as usual" }
         return "\(daily.sums.total(abs(gap))) \(gap > 0 ? "more" : "less") than usual by now"

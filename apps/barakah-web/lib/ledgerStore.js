@@ -2,9 +2,9 @@ import { household, sql } from "./db.js";
 import { isHostedApp } from "./totpCrypto.js";
 import { logEvent } from "./observability.js";
 import { columns, read } from "./personal.js";
-import { liveRates } from "./rates.js";
+import { liveRates, yearRates } from "./rates.js";
 import { opened, protectOnce, sealed } from "./vault.js";
-import { withTodaysRates } from "./yearRates.js";
+import { firstRates, withTodaysRates } from "./yearRates.js";
 
 const PLACE = "ledger";
 
@@ -37,7 +37,7 @@ export async function writeLedger({ ledger, memberId, baseUpdatedAt = null }) {
 
 /** As many changes as Activity keeps (src/model.js). */
 const AUDIT_MOST = 200;
-const ROLE_NAME = { owner: "The owner", editor: "An editor", viewer: "A viewer" };
+const ROLE_NAME = { owner: "The owner", editor: "An editor", contributor: "A contributor", viewer: "A viewer" };
 
 async function whoIs(memberId) {
   if (!memberId) return null;
@@ -66,7 +66,10 @@ export function stampAudit(before, ledger, who) {
   });
   if (!keepsAll) return { ...ledger, audit };
   const fresh = audit.filter((entry) => !(entry?.id && known.has(entry.id)) && !saved.includes(entry));
-  return { ...ledger, audit: [...fresh, ...saved].slice(0, AUDIT_MOST) };
+  // Daily keeping its totals up to date all day is one line: the newest takes the place of the same person's last.
+  const last = saved[0];
+  const again = fresh.length > 0 && last?.member === who.id && fresh.at(-1)?.message === last.message && /^Daily brought .+ up to date$/.test(last.message);
+  return { ...ledger, audit: [...fresh, ...(again ? saved.slice(1) : saved)].slice(0, AUDIT_MOST) };
 }
 
 /** Today's rates, without making anyone wait for a slow answer: the next read has them. */
@@ -81,8 +84,10 @@ const soonRates = () => {
  * The version stays the same: no one's change is refused because a rate moved, and a newer save always wins.
  */
 export async function followToday(row, rates) {
-  const { ledger, moved } = withTodaysRates(row.payload, rates);
-  if (!moved || !row.updated_at) return;
+  const today = withTodaysRates(row.payload, rates);
+  const first = row.updated_at ? await firstRates(today.ledger, yearRates) : today;
+  const ledger = first.ledger;
+  if (!(today.moved || first.moved) || !row.updated_at) return;
   row.payload = ledger;
   try {
     await sql(

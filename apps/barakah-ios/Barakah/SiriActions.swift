@@ -262,7 +262,7 @@ struct AskLedgerIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         _ = try await SiriAccess.ledger()
-        let body = String(decoding: try JSONEncoder().encode(["message": question]), as: UTF8.self)
+        let body = String(decoding: try JSONEncoder().encode(["message": question, "today": "\(Day.today)"]), as: UTF8.self)
         let reply: Reply
         do {
             reply = try JSONDecoder().decode(Reply.self, from: try await Server.call("api/assistant/ask", method: "POST", json: body))

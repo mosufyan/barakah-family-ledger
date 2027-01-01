@@ -1,8 +1,9 @@
 /** Where encrypted records live, and the owner's recovery key that can open them all. */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { DataLocked, emailIndexes, isStale, keyId, newRecoveryCode, open, openText, parseText, recoveryPair, seal, sealText, serverKeys } from "./dataCrypto.js";
+import { DataLocked, emailIndexes, isStale, keyId, newRecoveryCode, open, openText, parseText, recoveryPair, seal, sealText, serverKeys, serverMarks } from "./dataCrypto.js";
 import { household, sql, withEveryHousehold, withHousehold, insideHousehold } from "./db.js";
 import { FOUNDING, placeFor } from "./households.js";
+import { isSealedText } from "./sealing.js";
 
 // A mark names its household too, so a key row copied into another household is never used there.
 // The founding household keeps the mark it already has.
@@ -70,11 +71,20 @@ const COLUMNS = Object.freeze([
   { table: "secure_share_people", key: "id", column: "email", text: true, owner: "share_id", home: "(select s.household_id from secure_shares s where s.id = secure_share_people.share_id)", place: (row) => `share:${row.owner}` },
   { table: "daily_receipts", key: "id", column: "body", owner: "member_id", place: (row) => `receipt:${row.owner}:${row.key}` },
   { table: "passkeys", key: "id", column: "sealed", text: true, owner: "member_id", home: "(select m.household_id from household_members m where m.id = passkeys.member_id)", place: (row) => `passkey:${row.owner}:${row.key}` },
+  // These were readable before (lib/sealing.js). `waits`: a row that is not sealed yet is left for its own step, never sealed here.
+  { table: "households", key: "id", column: "name", text: true, waits: true, home: "id", place: () => "household-name" },
+  { table: "app_starts", key: "id", column: "household_name", text: true, waits: true, app: true, place: (row) => `start-name:${row.key}` },
+  { table: "push_subscriptions", key: "id", column: "p256dh", text: true, waits: true, owner: "member_id", home: "(select m.household_id from household_members m where m.id = push_subscriptions.member_id)", place: (row) => `push-device:${row.owner}`, index: "endpoint", found: (value) => `idx:${serverMarks("push-endpoint", value.endpoint)[0]}` },
+  { table: "household_members", key: "id", column: "totp_secret", text: true, waits: true, place: (row) => `totp:${row.key}` },
+  { table: "household_members", key: "id", column: "totp_pending_cipher", text: true, waits: true, place: (row) => `totp:${row.key}` },
+  { table: "app_owners", key: "id", column: "totp_secret", text: true, waits: true, app: true, place: () => "totp:console" },
+  { table: "app_owners", key: "id", column: "console_totp_secret", text: true, waits: true, app: true, place: () => "totp:console" },
+  { table: "app_owners", key: "id", column: "console_totp_pending_cipher", text: true, waits: true, app: true, place: () => "totp:console" },
   { table: "push_keys", key: "id", column: "private_key", text: true, app: true, place: () => "push" },
   // People's own details (lib/personal.js). `fields` are what is kept inside; `index` is the column an email is found by.
   { table: "household_members", key: "id", column: "personal", text: true, person: "member", fields: ["email", "name"], index: "email_index", place: (row) => `person:member:${row.key}` },
   { table: "household_invites", key: "id", column: "personal", text: true, person: "invite", fields: ["email", "name"], index: "email_index", place: (row) => `person:invite:${row.key}` },
-  // These belong to no household: someone asking to join, a first-owner or start link, the App owner, a linked account.
+  // These belong to no household: someone asking to join, a first-owner or start link, the Barakah admin, a linked account.
   { table: "access_requests", key: "id", column: "personal", text: true, app: true, person: "request", fields: ["first_name", "last_name", "email", "reason"], index: "email_index", place: (row) => `person:request:${row.key}` },
   { table: "household_bootstrap_tokens", key: "id", column: "personal", text: true, app: true, person: "bootstrap", fields: ["email"], index: "email_index", place: (row) => `person:bootstrap:${row.key}` },
   { table: "household_oauth", key: "id", column: "personal", text: true, app: true, person: "oauth", fields: ["email"], place: (row) => `person:oauth:${row.key}` },
@@ -98,7 +108,7 @@ export async function protectAll(keys = serverKeys(), only = null) {
     const count = { written: 0, locked: 0 };
     for (const home of homes) {
       const recovery = await recoveryKey(home);
-      for (const { table, key, column, text, owner, place, home: homeOf, app, index } of COLUMNS) {
+      for (const { table, key, column, text, owner, place, home: homeOf, app, index, waits, found } of COLUMNS) {
         if (app && home !== FOUNDING) continue;
         // The app's own key belongs to no household; it is renewed once, with the founding household.
         const where = app ? "$1::text is not null" : `${homeOf || "household_id"} = $1`;
@@ -113,6 +123,7 @@ export async function protectAll(keys = serverKeys(), only = null) {
           if (!rows.length) break;
           last = rows.at(-1).key;
           for (const row of rows) {
+            if (waits && !isSealedText(row.stored)) continue;
             const now = text ? parseText(row.stored) : row.stored;
             if (!isStale(now, recovery)) continue;
             try {
@@ -122,7 +133,7 @@ export async function protectAll(keys = serverKeys(), only = null) {
               await sql(
                 `update ${table} set ${column} = $2${text ? "" : "::jsonb"}${index ? `, ${index} = $4` : ""} where ${key} = $1 and ${column} = $3${text ? "" : "::jsonb"}`,
                 [row.key, text ? `pq1:${Buffer.from(JSON.stringify(next)).toString("base64")}` : JSON.stringify(next), text ? row.stored : JSON.stringify(row.stored),
-                  ...(index ? [emailIndexes(value?.email)[0] ?? null] : [])]
+                  ...(index ? [found ? found(value) : emailIndexes(value?.email)[0] ?? null] : [])]
               );
               count.written += 1;
             } catch (reason) {

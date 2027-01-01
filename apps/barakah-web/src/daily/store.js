@@ -7,11 +7,19 @@ import { monthHolding, movePeriod, today } from "./day.js";
  * `whose` is null for one's own Daily, or { id, name, canEdit } while looking at someone
  * else's that they share. Their private wallets never reach this page.
  */
-const noSharing = () => ({ on: false, private: [], log: [] });
-const empty = () => ({ phase: "new", problem: "", book: freshBook(), sums: null, balances: new Map(), month: 0, stale: false, country: "", notice: "", whose: null, sharing: noSharing(), others: [], people: [], log: [] });
-/** Who someone is, by the id Daily keeps with each change. */
-export const nameOf = (id) => daily.people.find((p) => p.id === id)?.name ?? "Someone who left";
+const noSharing = () => ({ on: false, everyone: null, people: [], private: [], log: [] });
+const empty = () => ({ phase: "new", problem: "", book: freshBook(), sums: null, balances: new Map(), month: 0, stale: false, familyNote: "", country: "", notice: "", whose: null, sharing: noSharing(), others: [], people: [], log: [] });
+/** Who someone is, by the id Daily keeps with each change. The Barakah admin is nobody in the household (lib/adminAccess.js). */
+export const nameOf = (id) => id === "barakah-admin" ? "Barakah admin" : daily.people.find((p) => p.id === id)?.name ?? "Someone who left";
 export const daily = empty();
+/** Who can see one's own Daily, in a word or two that go before "can see it". */
+export function seenBy() {
+  const { on, everyone, people = [] } = daily.sharing;
+  if (!on) return "Only you";
+  return everyone ? "Everyone" : people.length === 1 ? nameOf(people[0].id) : `${people.length} people`;
+}
+/** The signed-in person's role in the household. */
+export const myRole = () => daily.people.find((p) => p.id === daily.me)?.role ?? "";
 let updatedAt = null;
 /** Goes up when someone signs out, so nothing on its way can land afterwards. */
 let session = 0;
@@ -102,11 +110,16 @@ export function visitDaily(person) {
   return refreshDaily();
 }
 
-/** Turns sharing of one's own Daily on or off, and says which wallets stay private. */
-export async function shareDaily(on, hidden) {
+/**
+ * Says who may open one's own Daily, and which wallets stay private.
+ * @param {boolean} on @param {string[]} hidden
+ * @param {{ everyone: { edit: boolean } | null, people: { id: string, edit: boolean }[] }} [who] left out, only the private
+ *   wallets change, so someone stopped on another device is never let in again from here
+ */
+export async function shareDaily(on, hidden, who) {
   if (daily.whose) throw new Error("Open your own Daily to change sharing.");
   const mine = session;
-  const answer = await cloudShareDaily(on, hidden);
+  const answer = await cloudShareDaily(on && !who ? { private: hidden } : { on, private: hidden, ...who });
   if (mine !== session) return;
   Object.assign(daily, { sharing: answer.sharing, others: answer.others, people: answer.people });
   changed();
@@ -144,7 +157,9 @@ async function load() {
     if (daily.whose) Object.assign(daily, { whose: answer.of, log: answer.log ?? [] });
     else Object.assign(daily, { sharing: answer.sharing ?? noSharing(), me: answer.me ?? daily.me });
     if (answer.barakah) filled();
-    const same = daily.phase === "ready" && !daily.stale && updatedAt === (answer.updatedAt ?? null) && daily.sums?.today === today();
+    const noted = daily.familyNote !== (answer.familyNote ?? "");
+    daily.familyNote = answer.familyNote ?? "";
+    const same = !noted && daily.phase === "ready" && !daily.stale && updatedAt === (answer.updatedAt ?? null) && daily.sums?.today === today();
     updatedAt = answer.updatedAt ?? null;
     daily.book = upgradeDaily(answer.book ?? freshBook());
     if (daily.phase !== "ready") daily.country = lastCountry();
@@ -199,6 +214,7 @@ async function save(edit, mine) {
         updatedAt = answer.updatedAt;
         if (answer.barakah) filled();
         daily.book = next;
+        daily.familyNote = answer.familyNote ?? "";
         daily.stale = false;
         recount();
         changed();

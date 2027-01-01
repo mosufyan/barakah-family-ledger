@@ -1,8 +1,8 @@
 import { APP_BRAND } from "./brand.js";
 import { homeMetrics, yearMetrics } from "./calc.js";
 import { MONEY, currencyOf } from "./countries.js";
-import { homeName, homesOf, kindFor, listFor } from "./homes.js";
-import { categoryBreakdown, topDrivers } from "./insights.js";
+import { homeName, kindFor, knownRate, listFor, placesOf } from "./homes.js";
+import { categoryBreakdown, expenseRate, givingRate, investRate, savingsRate, topDrivers } from "./insights.js";
 import { categoryMeta } from "./categories.js";
 import { wholeData, yearData } from "./barakahData.js";
 
@@ -35,8 +35,11 @@ function xmlEscape(value) {
 export function buildExportTables(state, yearId) {
   const year = state.years[yearId];
   const m = yearMetrics(year);
-  const more = homesOf(state).filter((x) => x !== "US" && x !== "IN");
-  const cats = categoryBreakdown(year);
+  const { usa, india, more } = placesOf(state);
+  /** Rows or cells about the USA or India, only in a household that has it. */
+  const inUsa = (...rows) => (usa ? rows : []);
+  const inIndia = (...rows) => (india ? rows : []);
+  const cats = categoryBreakdown(year, "IN", state.customCategories);
   const drivers = topDrivers(year, 20);
   const compare = Object.keys(state.years)
     .sort()
@@ -46,34 +49,34 @@ export function buildExportTables(state, yearId) {
     ["Section", "Field", "Value"],
     ["Brand", "App", APP_BRAND],
     ["Year", "Label", year.label],
-    ["Exchange rate", "₹ per $1", Number(Number(m.fx || 0).toFixed(4))],
-    ["Snapshot", "USA expenses ($)", m.usa],
-    ["Snapshot", "India expenses (₹)", Number(m.indiaInr.toFixed(2))],
-    ["Snapshot", "India expenses ($)", Number(m.indiaUsd.toFixed(2))],
+    ...inIndia(["Exchange rate", "₹ per $1", Number(Number(m.fx || 0).toFixed(4))]),
+    ...inUsa(["Snapshot", "USA expenses ($)", m.usa]),
+    ...inIndia(
+      ["Snapshot", "India expenses (₹)", Number(m.indiaInr.toFixed(2))],
+      ["Snapshot", "India expenses ($)", Number(m.indiaUsd.toFixed(2))],
+    ),
     ["Snapshot", "Zakat ($)", m.zakatUsd],
     ["Snapshot", "Sadaqah ($)", m.sadaqahUsd],
     ["Snapshot", "Mosque ($)", m.mosqueUsd],
     ["Snapshot", "Fitrah ($)", m.fitrahUsd],
     ["Snapshot", "Donations ($)", m.donationsUsd],
     ["Snapshot", "Giving total ($)", m.givingUsd],
-    ["Snapshot", "USA income ($)", m.usaIncomeUsd],
-    ["Snapshot", "USA net ($)", m.usaSavings],
-    ["Snapshot", "India income ($)", Number(m.incomeUsd.toFixed(2))],
-    ["Snapshot", "India net ($)", m.indiaSavings],
+    ...[["Savings rate (%)", savingsRate(year)], ["Expense rate (%)", expenseRate(year)], ["Investment rate (%)", investRate(year)], ["Giving rate (%)", givingRate(year)]]
+      .filter(([, value]) => value !== null).map(([name, value]) => ["Rates", name, value]),
+    ...inUsa(["Snapshot", "USA income ($)", m.usaIncomeUsd], ["Snapshot", "USA net ($)", m.usaSavings]),
+    ...inIndia(["Snapshot", "India income ($)", Number(m.incomeUsd.toFixed(2))], ["Snapshot", "India net ($)", m.indiaSavings]),
     ["Snapshot", "Total savings ($)", m.savings],
-    ["Investments", "India invest (₹)", m.indiaInvestInr],
-    ["Investments", "India invest ($)", m.indiaInvestUsd],
-    ["Investments", "USA invest ($)", m.usaInvest],
+    ...inIndia(["Investments", "India invest (₹)", m.indiaInvestInr], ["Investments", "India invest ($)", m.indiaInvestUsd]),
+    ...inUsa(["Investments", "USA invest ($)", m.usaInvest]),
     ["Investments", "Investments total ($)", m.investPool],
     ["Investments", "Net cash ($)", m.net],
-    ["Income", "India income (₹)", Number(m.incomeInr.toFixed(2))],
-    ["Income", "India income ($)", Number(m.incomeUsd.toFixed(2))],
+    ...inIndia(["Income", "India income (₹)", Number(m.incomeInr.toFixed(2))], ["Income", "India income ($)", Number(m.incomeUsd.toFixed(2))]),
     ...more.flatMap((country) => {
-      const h = homeMetrics(m, country);
+      const [h, rate] = [homeMetrics(m, country), knownRate(year, country)];
       const [name, sign] = [homeName(country), MONEY.get(currencyOf(country)).symbol.trim()];
       const two = (n) => Number(n.toFixed(2));
       return [
-        ["Exchange rate", `${sign} per $1`, h.rate],
+        ...(rate ? [["Exchange rate", `${sign} per $1`, rate]] : []),
         ...[["Income", "income"], ["Snapshot", "expenses"], ["Investments", "invest"]].flatMap(([section, what]) => {
           const [own, dollars] = { income: [h.income, h.incomeUsd], expenses: [h.expense, h.expenseUsd], invest: [h.invest, h.investUsd] }[what];
           return [[section, `${name} ${what} (${sign})`, two(own)], [section, `${name} ${what} ($)`, two(dollars)]];
@@ -100,7 +103,7 @@ export function buildExportTables(state, yearId) {
       .map(([name, type]) => [name, homeName(country), kindFor(country, type), listFor(year, country, type), country])),
   ];
   const expenses = [
-    ["Type", "Country", "Label", "Category", "Amount (₹)", "Amount ($)", ...(more.length ? ["Currency", "Amount in it"] : [])],
+    ["Type", "Country", "Label", "Category", ...inIndia("Amount (₹)"), "Amount ($)", ...(more.length ? ["Currency", "Amount in it"] : [])],
     ...lists.flatMap(([type, country, kind, items, code = country === "India" ? "IN" : "US"]) =>
       (items || []).map((item) => {
         const amt = Number(item.amount) || 0;
@@ -110,7 +113,7 @@ export function buildExportTables(state, yearId) {
           country,
           item.label,
           categoryMeta(kind, item.category, "other", state.customCategories).label,
-          Number(rupees.toFixed(2)),
+          ...inIndia(Number(rupees.toFixed(2))),
           Number(dollars.toFixed(2)),
           ...own(code, item),
         ];
@@ -137,8 +140,8 @@ export function buildExportTables(state, yearId) {
   const yoy = [
     [
       "Year",
-      "USA ($)",
-      "India ($)",
+      ...inUsa("USA ($)"),
+      ...inIndia("India ($)"),
       ...more.map((x) => `${homeName(x)} ($)`),
       "Zakat ($)",
       "Sadaqah ($)",
@@ -148,8 +151,8 @@ export function buildExportTables(state, yearId) {
     ],
     ...compare.map((c) => [
       c.y,
-      c.usa,
-      Number(c.indiaUsd.toFixed(2)),
+      ...inUsa(c.usa),
+      ...inIndia(Number(c.indiaUsd.toFixed(2))),
       ...more.map((x) => Number(homeMetrics(c, x).expenseUsd.toFixed(2))),
       c.zakatUsd,
       c.sadaqahUsd,
@@ -165,7 +168,7 @@ export function buildExportTables(state, yearId) {
     const named = (id) => categoryMeta(kindFor(country, "expense"), id, "other", state.customCategories).label;
     return {
       name: homeName(country),
-      categories: [["Category", `Amount (${sign})`, "Share"], ...categoryBreakdown(year, country).map((c) => [named(c.id), Number(c.amount.toFixed(2)), c.share])],
+      categories: [["Category", `Amount (${sign})`, "Share"], ...categoryBreakdown(year, country, state.customCategories).map((c) => [named(c.id), Number(c.amount.toFixed(2)), c.share])],
       topItems: [["#", "Item", "Category", `Amount (${sign})`, "Share"], ...topDrivers(year, 20, country).map((d, i) => [i + 1, d.label, named(d.categoryId), Number(d.amount.toFixed(2)), d.share])],
     };
   });
@@ -173,7 +176,7 @@ export function buildExportTables(state, yearId) {
   // Sums of typed amounts carry binary crumbs (3114.5600000000004): every figure leaves as money, rates as rates.
   const tidy = (rows) => rows.map((row) => row.map((cell) => (typeof cell === "number" && Number.isFinite(cell) ? Number(cell.toFixed(row[0] === "Exchange rate" ? 4 : 2)) : cell)));
   return {
-    summary: tidy(summary), expenses: tidy(expenses), categories: tidy(categories), topItems: tidy(topItems), yoy: tidy(yoy), year,
+    summary: tidy(summary), expenses: tidy(expenses), categories: tidy(categories), topItems: tidy(topItems), yoy: tidy(yoy), year, india,
     others: others.map((o) => ({ ...o, categories: tidy(o.categories), topItems: tidy(o.topItems) })),
   };
 }
@@ -188,12 +191,7 @@ export function buildCsvExport(state, yearId) {
     ["# Transactions"],
     ...t.expenses,
     [],
-    ["# Category mix"],
-    ...t.categories,
-    [],
-    ["# Top India transactions"],
-    ...t.topItems,
-    [],
+    ...(t.india ? [["# Category mix"], ...t.categories, [], ["# Top India transactions"], ...t.topItems, []] : []),
     ...t.others.flatMap((x) => [[`# Category mix, ${x.name}`], ...x.categories, [], [`# Top ${x.name} items`], ...x.topItems, []]),
     ["# Year comparison (USD)"],
     ...t.yoy,
@@ -208,8 +206,7 @@ export function buildExcelSheets(state, yearId) {
   return [
     ["Summary", t.summary],
     ["Transactions", t.expenses],
-    ["Categories", t.categories],
-    ["Top items", t.topItems],
+    ...(t.india ? [["Categories", t.categories], ["Top items", t.topItems]] : []),
     ...t.others.flatMap((x) => [[`Categories ${x.name}`.slice(0, 31), x.categories], [`Top ${x.name}`.slice(0, 31), x.topItems]]),
     ["Year comparison", t.yoy],
     // Last, so people see their figures first; Barakah reads this page to bring the year back in.
@@ -243,18 +240,19 @@ export function buildWholeSheets(state, { book = null, rows = [] } = {}) {
 /** Compact HTML preview for CSV / Excel export studio pane. */
 export function buildSheetPreviewHtml(state, yearId, kind = "csv") {
   const t = buildExportTables(state, yearId);
+  const categories = (t.india ? t.categories : t.others[0]?.categories) || [];
   const sections =
     kind === "excel"
       ? [
           ["Summary", t.summary],
           ["Transactions", t.expenses.slice(0, 9)],
-          ["Categories", t.categories],
+          ["Categories", categories],
           ["Year comparison", t.yoy],
         ]
       : [
           ["Summary", t.summary.slice(0, 10)],
           ["Transactions", t.expenses.slice(0, 8)],
-          ["Category mix", t.categories.slice(0, 8)],
+          ["Category mix", categories.slice(0, 8)],
           ["Year comparison", t.yoy],
         ];
 

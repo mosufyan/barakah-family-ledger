@@ -18,6 +18,8 @@ final class Assistant: ObservableObject {
         let localeOptions: [Language]
         let defaultLocale: String
         let suggestions: [String]?
+        /// Whether it prepares changes. A server that does not say so makes none.
+        let changes: Bool?
     }
 
     /// A change the assistant prepared and someone has to approve.
@@ -98,14 +100,16 @@ final class Assistant: ObservableObject {
     private(set) var ownerChat: String?
     @AppStorage("assistantLanguage") var language = ""
 
-    private var pending = ""
-    /// What the last answer was about, so "yes" and "break it down" have something to lean on.
-    private var about = ""
+    /// What "yes", "usa" and "break it down" lean on, typed or spoken.
+    var thread = AssistantThread()
+    /// The country chosen on the year's page, "" for all of them. The page says so itself.
+    var yearCountry = ""
     private var recorder: AVAudioRecorder?
     /// Set while the microphone starts, and cleared to call it off.
     @Published private var attempt: UUID?
     var starting: Bool { attempt != nil }
     private var player: AVAudioPlayer?
+    private let reader = AVSpeechSynthesizer()
     private var meter: Task<Void, Never>?
     private var work: Task<Void, Never>?
 
@@ -131,8 +135,7 @@ final class Assistant: ObservableObject {
         stopSound()
         for message in messages { if case let .draft(draft) = message.kind { discard(draft.id) } }
         messages = []
-        pending = ""
-        about = ""
+        thread = AssistantThread()
         thinking = false
         suggestions = status?.suggestions ?? []
     }
@@ -145,8 +148,7 @@ final class Assistant: ObservableObject {
         stopSound()
         messages = []
         suggestions = []
-        pending = ""
-        about = ""
+        thread = AssistantThread()
         status = nil
         blocked = nil
         ownerChat = nil
@@ -156,14 +158,32 @@ final class Assistant: ObservableObject {
 
     // MARK: - Asking
 
+    /// What is on the screen: the page and its country ("" for all), so an answer is for what they look at,
+    /// and what they asked lately, so no question is offered twice.
+    var around: (place: String, country: String, recent: [String]) {
+        let ledger = LedgerStore.shared
+        let asked = messages.compactMap { if case .mine(let text) = $0.kind { return String(text.prefix(300)) } else { return nil } }.suffix(10)
+        switch ledger.tab {
+        case .daily, .budget, .wallets: return ("daily", DailyStore.shared.sums.country ?? "", Array(asked))
+        case .year where ledger.yearPage == .transactions: return ("transactions", UserDefaults.standard.string(forKey: "country") ?? "US", Array(asked))
+        case .year: return ("dashboard", yearCountry, Array(asked))
+        case .more: return ("more", "", Array(asked))
+        }
+    }
+
+    /// Chips from a live talk, for when it is over.
+    func offer(_ next: [String]) { suggestions = next }
+
     func ask(_ text: String) {
         let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         guard !message.isEmpty, !thinking, confirming == nil else { return }
         stopSound()
         if reply(message) { return }
+        let around = self.around
         add(.mine(message))
         answer {
-            let body = try SafeJSON.data(["message": message, "locale": self.locale, "pendingWrite": self.pending, "before": self.about, "today": "\(Day.today)"])
+            let body = try SafeJSON.data(["message": message, "locale": self.locale, "today": "\(Day.today)",
+                                          "place": around.place, "country": around.country, "recent": around.recent].merging(self.thread.sent) { $1 } as [String: Any])
             return try await Server.call("api/assistant/ask", method: "POST", json: String(decoding: body, as: UTF8.self), timeout: 60)
         }
     }
@@ -199,13 +219,14 @@ final class Assistant: ObservableObject {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return add(.problem("The answer could not be read. Try again.")) }
         if let heard = json["transcript"] as? String { add(.mine(heard)) }
         let drafts = (json["drafts"] as? [[String: Any]] ?? []).compactMap(Draft.init)
-        pending = json["pendingWrite"] as? String ?? ""
-        about = json["about"] as? String ?? ""
+        thread.take(json)
         // A card says everything the sentence above it would.
         if drafts.isEmpty, let answer = json["answer"] as? String { add(.answer(answer)) }
         drafts.forEach { add(.draft($0)) }
         suggestions = json["suggestions"] as? [String] ?? []
         if let sound = (json["audioBase64"] as? String).flatMap({ Data(base64Encoded: $0) }) { play(sound) }
+        // Amounts are read by this iPhone itself, so no voice service gets them.
+        if let words = json["say"] as? String, !words.isEmpty { read(words, json["sayLocale"] as? String ?? "en-US") }
     }
 
     /// What is said in a live talk goes above a card that still waits, so the card
@@ -250,7 +271,8 @@ final class Assistant: ObservableObject {
                 return add(.problem("Not saved. \(Biometry.now.orPasscode) is needed to confirm."))
             }
             do {
-                var body: [String: Any] = ["id": draft.id, "checksum": draft.checksum, "expectedUpdatedAt": LedgerStore.shared.updatedAt]
+                var body: [String: Any] = ["id": draft.id, "checksum": draft.checksum, "expectedUpdatedAt": LedgerStore.shared.updatedAt,
+                                           "country": around.country, "recent": around.recent, "today": "\(Day.today)"]
                 if draft.mustType != nil { body["typedConfirm"] = typed }
                 let text = String(decoding: try SafeJSON.data(body), as: UTF8.self)
                 let data = try await Server.call("api/assistant/draft/confirm", method: "POST", json: text, timeout: 40)
@@ -279,7 +301,7 @@ final class Assistant: ObservableObject {
         call?.tell("The member cancelled the card. Nothing is saved.")
         // They were about the card that just went.
         suggestions = []
-        discard(draft.id)
+        discard(draft.id, thenOffer: true)
     }
 
     /// Swaps the card for one with the corrected details. Still nothing saved.
@@ -313,8 +335,14 @@ final class Assistant: ObservableObject {
         }
     }
 
-    private func discard(_ id: String) {
-        Task { let _: Server.Done? = try? await Server.post("api/assistant/draft/cancel", ["id": id]) }
+    private func discard(_ id: String, thenOffer: Bool = false) {
+        struct Cancelled: Decodable { let suggestions: [String]? }
+        let around = self.around, count = messages.count
+        Task {
+            let done: Cancelled? = try? await Server.post("api/assistant/draft/cancel", ["id": id, "country": around.country, "recent": around.recent, "today": "\(Day.today)"])
+            // Not over something newer: another question may have been asked meanwhile.
+            if thenOffer, !thinking, messages.count == count { suggestions = done?.suggestions ?? [] }
+        }
     }
 
     /// A backup or export, ready to share. Deleted at sign-out.
@@ -397,7 +425,9 @@ final class Assistant: ObservableObject {
         guard ended || seconds > 0.4, let audio = try? Data(contentsOf: Self.recordingFile) else { return }
         let edge = "barakah-\(UUID().uuidString)"
         var body = Data()
-        for (name, value) in ["locale": locale, "pendingWrite": pending, "before": about, "today": "\(Day.today)"] where !value.isEmpty {
+        let around = self.around
+        let recent = (try? SafeJSON.data(around.recent)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        for (name, value) in ["locale": locale, "today": "\(Day.today)", "place": around.place, "country": around.country, "recent": recent, "aloud": "1"].merging(thread.sent, uniquingKeysWith: { $1 }) where !value.isEmpty {
             body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"utterance.mp4\"\r\nContent-Type: audio/mp4\r\n\r\n".utf8))
@@ -422,6 +452,13 @@ final class Assistant: ObservableObject {
         Microphone.release()
     }
 
+    private func read(_ words: String, _ language: String) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        let speech = AVSpeechUtterance(string: words)
+        speech.voice = Reader.best(language)
+        reader.speak(speech)
+    }
+
     private func play(_ sound: Data) {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         player = try? AVAudioPlayer(data: sound)
@@ -432,6 +469,7 @@ final class Assistant: ObservableObject {
         cancelRecording()
         player?.stop()
         player = nil
+        reader.stopSpeaking(at: .immediate)
     }
 
     // MARK: - Live talk

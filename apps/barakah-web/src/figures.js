@@ -143,6 +143,10 @@ export function totalFigures(state, yearId) {
   };
 }
 
+/** What to say under the rates of a year that is over. Its rates may come from any day, so no day is named. */
+export const pastRatesNote = (year, rates) =>
+  `${year} is over, so ${rates.length > 1 ? "its rates stay as they are. You can still type others." : "its rate stays as it is. You can still type another."}${rates.some((r) => !r.typed) ? " One nobody has set is only close." : ""}`;
+
 /** The currencies a year needs a rate for, and how much of each one dollar buys. */
 export const ratesOf = (state, year) =>
-  currenciesOf(state).filter((code) => code !== "USD").map((code) => ({ currency: code, name: MONEY.get(code).name, symbol: MONEY.get(code).symbol, rate: rateIn(year, code), typed: code === "INR" || Boolean(year.rates?.[code]) }));
+  currenciesOf(state).filter((code) => code !== "USD").map((code) => ({ currency: code, name: MONEY.get(code).name, symbol: MONEY.get(code).symbol, rate: rateIn(year, code), typed: code === "INR" || (Boolean(year.rates?.[code]) && year.rates[code] !== year.rateGuess?.[code]) }));

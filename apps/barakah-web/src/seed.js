@@ -2,7 +2,7 @@
  * Blank local template only — no real household finances.
  * Cloud users load the shared ledger from /api/ledger after sign-in.
  */
-import { defaultFxForYear } from "./fx.js";
+import { currentCalendarYearId, defaultFxForYear, finishedYearRate } from "./fx.js";
 
 export const STORAGE_KEY = "family-ledger-v2";
 
@@ -51,9 +51,15 @@ export function emptyYear(year, fxRate) {
   };
 }
 
+/** The years a new household starts with: this one and the two before it. */
+export function firstYears() {
+  const now = Number(currentCalendarYearId());
+  return Object.fromEntries([now - 2, now - 1, now].map((year) => [String(year), emptyYear(year, finishedYearRate(year))]));
+}
+
 /** Anonymous empty starter — safe to ship in the client bundle. */
 export const SEED = {
-  activeYear: "2026",
+  activeYear: currentCalendarYearId(),
   wifiActiveFrom2026: false,
   // Deprecated globals — migrated into each year by normalizeState.
   monthlyInvestInr: 0,
@@ -68,11 +74,7 @@ export const SEED = {
     zakat: [],
   },
   homes: ["US", "IN"],
-  years: {
-    "2024": emptyYear(2024),
-    "2025": emptyYear(2025),
-    "2026": emptyYear(2026),
-  },
+  years: firstYears(),
   audit: [],
   onboardingDone: false,
   lastSavedAt: null,

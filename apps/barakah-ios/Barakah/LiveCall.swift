@@ -295,15 +295,19 @@ final class LiveCall: ObservableObject {
             var output: String
             var say = "", tongue = ""
             do {
-                let body = String(decoding: try SafeJSON.data(["toolName": name, "args": args, "locale": assistant.locale, "today": "\(Day.today)", "aloud": true] as [String: Any]), as: UTF8.self)
+                let around = assistant.around
+                let body = String(decoding: try SafeJSON.data(["toolName": name, "args": args, "locale": assistant.locale, "today": "\(Day.today)", "aloud": true,
+                                                               "place": around.place, "country": around.country, "recent": around.recent].merging(assistant.thread.sent) { $1 } as [String: Any]), as: UTF8.self)
                 let data = try await Server.call("api/assistant/voice/realtime-tool", method: "POST", json: body, timeout: 40)
                 let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
                 output = json["output"] as? String ?? ""
                 if over { return }
+                assistant.thread.take(json)
                 say = json["say"] as? String ?? ""
                 tongue = json["sayLocale"] as? String ?? "en-US"
                 // The screen shows the full answer with its charts. The voice says it in a few words.
                 if let caption = json["caption"] as? String { assistant.heard(.answer(caption), since: began) }
+                if let next = json["suggestions"] as? [String] { assistant.offer(next) }
                 if let draft = (json["draft"] as? [String: Any]).flatMap(Assistant.Draft.init) { assistant.add(.draft(draft)); cardsChanged() }
             } catch {
                 output = "That did not work: \(Assistant.words(error))"
@@ -470,7 +474,7 @@ private final class CallSound: @unchecked Sendable {
 }
 
 /// Turns words into sound on this iPhone. Nothing is sent anywhere.
-private final class Reader: @unchecked Sendable {
+final class Reader: @unchecked Sendable {
     private let voice = AVSpeechSynthesizer()
     private var converter: AVAudioConverter?
     private var ended = false
@@ -500,7 +504,7 @@ private final class Reader: @unchecked Sendable {
     }
 
     /// The most natural voice on this iPhone for the language.
-    private static func best(_ language: String) -> AVSpeechSynthesisVoice? {
+    static func best(_ language: String) -> AVSpeechSynthesisVoice? {
         let short = language.prefix(2)
         return AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix(short) && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice) && $0.quality != .default }

@@ -22,7 +22,9 @@ struct PeopleView: View {
     private struct Invites: Decodable { let invites: [Invite] }
     private struct Requests: Decodable { let requests: [Request] }
     struct Said: Decodable {
-        struct Invite: Decodable { let email: String?; let link: String? }
+        struct Invite: Decodable { let email, link, role: String? }
+        struct Member: Decodable { let role: String? }
+        let member: Member?
         let message: String?
         let warning: String?
         let invite: Invite?
@@ -30,6 +32,11 @@ struct PeopleView: View {
         var link: JoinLink? {
             guard warning != nil, let link = invite?.link, let url = URL(string: link) else { return nil }
             return JoinLink(url: url, email: invite?.email ?? "")
+        }
+        /// Said when the website gave another role than the one chosen.
+        func otherRole(than asked: String) -> String? {
+            guard let got = member?.role ?? invite?.role, got != asked else { return nil }
+            return "The website made this person a \(got.capitalized), not a \(asked.capitalized). It may need its newest version. You can change their role in People."
         }
     }
     struct JoinLink: Identifiable { let url: URL; let email: String; var id: URL { url } }
@@ -72,8 +79,20 @@ struct PeopleView: View {
                 Section("Waiting for your answer") { ForEach(requests, content: request) }
             }
             Section { ForEach(people, content: person) } footer: { Quiet {
-                if loaded { Text(owner ? "Editors can change Family. Viewers can only look." : "Only the owner can invite people or change what they may do.") }
+                if loaded { Text(owner ? "Tap ••• beside someone to change their role." : "Only the household owner can invite people or change what they may do.") }
             } }
+            Section {
+                NavigationLink { GoodToKnowPage() } label: {
+                    HStack(spacing: 14) {
+                        Badge(icon: "person.text.rectangle.fill", color: "#7A5BB5", size: 38)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Roles and limits")
+                            Text("What each person can do, and how much fits").font(.footnote).foregroundStyle(Color.soft)
+                        }
+                    }
+                }
+                .listRowBackground(Color("CardFill"))
+            }
             if owner, !invites.isEmpty {
                 Section("Invites") { ForEach(invites, content: invite) }
             }
@@ -88,9 +107,9 @@ struct PeopleView: View {
         .task { await load() }
         .refreshable { await load() }
         .reports(run)
-        .sheet(isPresented: $inviting) { InviteForm { said, email in
+        .sheet(isPresented: $inviting) { InviteForm { said, email, other in
                 joinLink = said.link
-                if said.link == nil { run.notice = said.warning ?? "Invite sent to \(email)" }
+                if let other { run.problem = other } else if said.link == nil { run.notice = said.warning ?? "Invite sent to \(email)" }
                 Task { await load() }
             }
         }
@@ -114,7 +133,7 @@ struct PeopleView: View {
         .alert(title, isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { question in
             switch question {
             case let .role(person, role):
-                Button("Make \(role)") { act("api/members", ["id": person.id, "role": role]) }
+                Button("Make \(GoodToKnow.role(role).name)") { act("api/members", ["id": person.id, "role": role]) }
             case let .devices(person):
                 Button("Sign out", role: .destructive) { act("api/members", ["id": person.id, "action": "revoke-sessions"]) }
             case let .remove(person):
@@ -127,9 +146,10 @@ struct PeopleView: View {
             Button("Back", role: .cancel) {}
         } message: { question in
             switch question {
-            case let .role(person, _): Text("\(person.shown) will need to sign in again.")
+            case let .role(person, role):
+                Text([GoodToKnow.role(role).about, store.core.roleChangeNote(from: person.role, to: role, name: person.shown), "\(person.shown) will need to sign in again."].filter { !$0.isEmpty }.joined(separator: " "))
             case let .devices(person): Text("\(person.shown) will need to sign in again on every device.")
-            case let .remove(person): Text("\(person.shown) will no longer be able to open Barakah. What they added stays.")
+            case let .remove(person): Text("\(person.shown) will no longer be able to open Barakah. Their own Daily and its receipts are deleted for good. The totals it sent to Family stay.")
             case let .revoke(invite): Text("The link sent to \(invite.email) will stop working.")
             case let .deny(request): Text("\(request.shown) will not get access.")
             }
@@ -138,7 +158,7 @@ struct PeopleView: View {
 
     private var title: String {
         switch asking {
-        case let .role(person, role): return "Make \(person.shown) \(role == "editor" ? "an editor" : "a viewer")?"
+        case let .role(person, role): return "Make \(person.shown) \(GoodToKnow.role(role).a)?"
         case let .devices(person): return "Sign \(person.shown) out everywhere?"
         case let .remove(person): return "Remove \(person.shown)?"
         case .revoke: return "Withdraw this invite?"
@@ -166,7 +186,8 @@ struct PeopleView: View {
                 Text(me ? "\(person.shown) (you)" : person.shown).font(.headline)
                 Text(person.email).font(.subheadline).foregroundStyle(Color.soft).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
-                    Text(person.role.capitalized)
+                    Image(systemName: GoodToKnow.role(person.role).symbol).foregroundStyle(Color(hex: GoodToKnow.role(person.role).color)).accessibilityHidden(true)
+                    Text(GoodToKnow.role(person.role).name)
                     if person.mfaEnabled { Image(systemName: "checkmark.shield.fill").foregroundStyle(Color("Good")).accessibilityLabel("Uses an authenticator") }
                 }
                 .font(.footnote).foregroundStyle(Color.soft)
@@ -174,8 +195,9 @@ struct PeopleView: View {
             Spacer(minLength: 0)
             if owner, !me, person.role != "owner" {
                 Menu {
-                    let next = person.role == "editor" ? "viewer" : "editor"
-                    Button("Make \(next)", systemImage: next == "editor" ? "pencil" : "eye") { asking = .role(person, next) }
+                    ForEach(GoodToKnow.choices.filter { $0.id != person.role }) { next in
+                        Button("Make \(next.name)", systemImage: next.symbol) { asking = .role(person, next.id) }
+                    }
                     Button("Sign out their devices", systemImage: "iphone.slash") { asking = .devices(person) }
                     if person.mfaEnabled { Button("Reset their authenticator", systemImage: "key.slash") { resetting = person } }
                     Button("Remove from the household", systemImage: "person.badge.minus", role: .destructive) { asking = .remove(person) }
@@ -199,8 +221,9 @@ struct PeopleView: View {
             }
             Line {
                 Menu("Let them in") {
-                    Button("As a viewer, who can read") { act("api/access-request/review", ["id": request.id, "action": "approve", "role": "viewer"]) }
-                    Button("As an editor, who can change things") { act("api/access-request/review", ["id": request.id, "action": "approve", "role": "editor"]) }
+                    ForEach(GoodToKnow.choices) { one in
+                        Button("As \(one.a). \(one.short)", systemImage: one.symbol) { act("api/access-request/review", ["id": request.id, "action": "approve", "role": one.id]) }
+                    }
                 }
                 .buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
                 Button("Say no") { asking = .deny(request) }.buttonStyle(.bordered)
@@ -254,6 +277,7 @@ struct PeopleView: View {
         run {
             let said: Said = try await Server.post(path, body)
             await load()
+            if let asked = body["role"] as? String, let other = said.otherRole(than: asked) { joinLink = said.link; throw Problem(other) }
             if let link = said.link { joinLink = link; return nil }
             if let warning = said.warning { throw Problem(warning) }
             return said.message ?? "Done"
@@ -336,12 +360,12 @@ struct Face: View {
 }
 
 private struct InviteForm: View {
-    let done: (PeopleView.Said, String) -> Void
+    let done: (PeopleView.Said, String, String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var run = Runner()
     @State private var email = ""
     @State private var name = ""
-    @State private var role = "viewer"
+    @State private var role = GoodToKnow.choices.first?.id ?? "viewer"
 
     var body: some View {
         NavigationStack {
@@ -352,11 +376,8 @@ private struct InviteForm: View {
                         TextField("Name, if you like", text: $name).textContentType(.name)
                     }
                     Section {
-                        Picker("They can", selection: $role) {
-                            Text("Read").tag("viewer")
-                            Text("Read and change").tag("editor")
-                        }
-                    } footer: { Quiet { Text("They get an email with a link to join. Nobody can join without it.") } }
+                        RolePicker(role: $role).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                    } header: { Text("Their role").foregroundStyle(Color.soft) } footer: { Quiet { Text("They get an email with a link to join and a picture of what their role can do. Nobody can join without it.") } }
                 }
                 .listRowBackground(Color("CardFill"))
             }
@@ -376,7 +397,7 @@ private struct InviteForm: View {
             let address = email.trimmingCharacters(in: .whitespaces)
             let said: PeopleView.Said = try await Server.post("api/invites", ["email": address, "name": name.trimmingCharacters(in: .whitespaces), "role": role])
             dismiss()
-            done(said, address)
+            done(said, address, said.otherRole(than: role))
             return nil
         }
     }

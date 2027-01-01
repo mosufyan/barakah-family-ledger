@@ -16,17 +16,44 @@ final class LedgerStore: ObservableObject {
         case offline
         /// The server lost the key to the household's data. Only the recovery key opens it.
         case locked(owner: Bool)
-        /// The App owner paused the household, or this person. Nothing is lost; nothing is shown.
+        /// The Barakah admin paused the household, or this person. Nothing is lost; nothing is shown.
         case paused(reason: String)
     }
 
-    /// The household's name, and whether its owner let the App owner see yearly totals.
+    /// The household's name, and what this person should know about the Barakah admin's access.
     struct Household: Decodable, Equatable {
         struct Grant: Decodable, Equatable { let until: String }
         let name: String
         let paused: String?
         let grant: Grant?
-        var grantUntil: Date? { grant.flatMap { Self.when($0.until) } }
+        /// Family and Zakat for everyone here; Daily and what is asked for only for the person it belongs to.
+        struct Help: Decodable, Equatable {
+            struct Access: Decodable, Equatable {
+                let can: String
+                let until: String?
+                var end: Date? { until.flatMap(Household.when) }
+                /// An end that has passed, or cannot be read, is no longer on.
+                var on: Bool { until == nil || (end ?? .distantPast) > .now }
+            }
+            struct Ask: Decodable, Equatable { let what, can: String }
+            let family, daily: Access?
+            let asks: [Ask]
+            static func from(_ help: Help?, _ grant: Grant?) -> Help? {
+                help ?? grant.map { Help(family: Access(can: "totals", until: $0.until), daily: nil, asks: []) }
+            }
+        }
+        /// Missing from a website older than this app.
+        var help: Help?
+        /// The older website only knows yearly totals, for a while.
+        var shownHelp: Help? { Help.from(help, grant) }
+        /// Roles, sharing person by person and the admin's access came together, so one tells of all.
+        var isNewest: Bool { help != nil }
+        /// What `api/grant` answers.
+        struct GrantRead: Decodable {
+            let grant: Grant?
+            let help: Help?
+            var shown: Help { Help.from(help, grant) ?? Help(family: nil, daily: nil, asks: []) }
+        }
         static func when(_ text: String) -> Date? {
             let full = ISO8601DateFormatter()
             full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -40,6 +67,8 @@ final class LedgerStore: ObservableObject {
         let email: String
         let role: String
         let canEdit: Bool
+        /// Their Daily is counted in Family. A viewer's never is.
+        var feeds: Bool { role != "viewer" }
         let mfaEnabled: Bool?
         /// How many sign-in codes are not used yet.
         let recoveryCodesLeft: Int?
@@ -200,7 +229,7 @@ final class LedgerStore: ObservableObject {
     }
 
     /// Paused: the person stays signed in, so they can sign out or try again, but the
-    /// household's money leaves memory until the App owner resumes it.
+    /// household's money leaves memory until the Barakah admin resumes it.
     private func pause(_ member: Member, _ reason: String) {
         if case .paused = phase, self.member == member { return phase = .paused(reason: reason) }
         drop()
@@ -235,6 +264,7 @@ final class LedgerStore: ObservableObject {
         tab = .year
         yearPage = .dashboard
         Assistant.shared.forget()
+        SmartAnswers.shared.forget()
         DailyStore.shared.forget()
         Files.clear()
         _ = try? core.load("{}")
@@ -263,7 +293,8 @@ final class LedgerStore: ObservableObject {
         ratesSeen = rates
         years = loaded.years
         activeYear = loaded.activeYear
-        if !years.contains(year) { year = loaded.activeYear }
+        // This year, if the household has it: a later one may have been added already, and has nothing in it yet.
+        if !years.contains(year) { year = currentYear }
         revision += 1
         return true
     }
@@ -451,6 +482,7 @@ final class LedgerStore: ObservableObject {
     }
 
     func signOut() async throws {
+        await DailyStore.shared.settle()
         // Without a connection this phone still forgets the sign-in; the server's copy runs out by itself.
         _ = try? await Server.call("api/auth/logout", method: "POST", json: "{}", timeout: 6)
         refreshing?.cancel()
@@ -585,11 +617,8 @@ final class LedgerStore: ObservableObject {
 
     // MARK: - Widgets and changes by others
 
-    /// This calendar year, whatever year the screens are showing.
-    var currentYear: String {
-        let now = String(Calendar(identifier: .gregorian).component(.year, from: Date()))
-        return years.contains(now) ? now : activeYear
-    }
+    /// This calendar year, whatever year the screens are showing. On 1 January it may not be in Family yet: then the newest one before it.
+    var currentYear: String { Day.today.newest(of: years) ?? activeYear }
 
     func updateWidgets() {
         guard phase == .ready else { return }

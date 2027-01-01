@@ -105,7 +105,10 @@ describe("sending Daily totals to the ledger", () => {
       const lines = all.filter((x) => x.group !== "savings" && (x.group === "income") === (type === "income"));
       const to = planDailySend(state, ask({ type, lines })).lines.map((x) => [x.category, x.to]);
       expect(to.filter(([from, id]) => ["other", "income"].includes(id) && from !== id)).toEqual([]);
-      expect(new Set(to.map(([, id]) => id)).size).toBe(lines.length);
+      // Qurbani is kept with Charity in Family, under its own name; every other one has a place to itself.
+      const shared = to.filter(([from]) => from === "qurbani");
+      expect(shared.every(([, id]) => id === "donations")).toBe(true);
+      expect(new Set(to.map(([, id]) => id)).size).toBe(lines.length - shared.length);
     }
   });
 

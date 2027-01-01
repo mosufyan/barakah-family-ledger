@@ -214,6 +214,7 @@ export function renderCoverHtml({
   brand,
   chipsHtml,
   places = ["India", "USA"],
+  tag = "From two shores to one niyyah — every rupee and dollar kept clear, shared, and safe for our family.",
 }) {
   const mark = MONEY.get(unit)?.symbol.trim() || "$";
   return `
@@ -231,7 +232,7 @@ export function renderCoverHtml({
       <p class="love-kicker">A love story in every transaction</p>
       ${coverOrbitHtml()}
       <p class="love-line">${places.length === 1 ? "One home" : places.length === 2 ? "Two homes" : `${places.length} homes`} · one heart · ${places.join(" &amp; ")}</p>
-      <p class="love-tag">From two shores to one niyyah — every rupee and dollar kept clear, shared, and safe for our family.</p>
+      <p class="love-tag">${tag}</p>
       <div class="love-chips">${chipsHtml}</div>
     </div>
 

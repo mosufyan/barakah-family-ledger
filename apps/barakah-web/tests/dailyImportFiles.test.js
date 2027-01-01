@@ -36,7 +36,7 @@ describe("an amount is read only when it is plainly one amount", () => {
   it("leaves out a row whose amount is too large, not a number, or missing, and says which line", () => {
     const made = bring("Date,Amount,Note\n2026-01-05,1e12,a\n2026-01-06,1.2.3,b\n2026-01-07,9999999999999,c\n2026-01-08,,d\n2026-01-09,-7.25,e\n2026-01-10,1000000000000,f\n");
     expect(made.added).toBe(2);
-    expect(made.skipped).toEqual([2, 3, 4, 5].map((row) => ({ row, reason: "No amount" })));
+    expect(made.skipped).toEqual([2, 3, 4, 5].map((row, i) => ({ row, reason: `${["Amount: \"1e12\" is not an amount", "Amount: \"1.2.3\" is not an amount", "Amount: \"9999999999999\" is not an amount", "Amount is empty"][i]}. Write a plain number, like 42.50.` })));
     expect(added(made).map((e) => [e.type, e.amount])).toEqual([["expense", 7.25], ["income", 1e12]]);
     expect(checkDailyBook(made.book).problem).toBeUndefined();
   });
@@ -66,7 +66,7 @@ describe("a date is read only when it is a real day", () => {
     expect(file("Date,Amount\n03/04/2026,1\n")).toMatchObject({ dayFirst: false, dayUnsure: true });
     const made = bring("Date,Amount\n25/03/2026,-1\n31/02/2026,-2\nsoon,-3\n");
     expect(added(made).map((e) => e.date)).toEqual(["2026-03-25"]);
-    expect(made.skipped).toEqual([{ row: 3, reason: "No date" }, { row: 4, reason: "No date" }]);
+    expect(made.skipped).toEqual(["31/02/2026", "soon"].map((day, i) => ({ row: i + 3, reason: `Date: "${day}" is not a day Barakah can read. Write it like 2026-03-15.` })));
   });
 });
 
@@ -95,7 +95,7 @@ describe("the file itself", () => {
   it("adds nothing from names it does not know until the columns are chosen by hand", () => {
     const wrong = file("Quando,Quanto,Cosa\n2026-03-02,-42.50,Libri\n");
     expect(wrong.columns).toEqual({});
-    expect(importInto(wrong, freshBook())).toMatchObject({ added: 0, skipped: [{ row: 2, reason: "No date" }] });
+    expect(importInto(wrong, freshBook())).toMatchObject({ added: 0, skipped: [{ row: 2, reason: "No Date column is chosen. Choose it under Columns." }] });
     Object.assign(wrong.columns, { date: 0, amount: 1, note: 2 });
     expect(added(importInto(wrong, freshBook()))[0]).toMatchObject({ amount: 42.5, note: "Libri" });
   });

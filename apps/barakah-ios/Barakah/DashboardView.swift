@@ -29,6 +29,8 @@ struct DashboardView: View {
                     VStack(spacing: 0) {
                         YearSwitch().padding(.horizontal, 16).padding(.bottom, 12)
                         HomeSwitch(all: true, choice: Binding(get: { home }, set: { chosen = $0 }))
+                            // The assistant answers for the country on show.
+                            .onChange(of: home, initial: true) { Assistant.shared.yearCountry = home }
                             .padding(.horizontal, 16).padding(.bottom, store.homes.homes.count > 1 ? 12 : 0)
                         YearStepper().padding(.horizontal, 16).padding(.bottom, 8)
                     }

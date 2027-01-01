@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the App console on the iPhone: the real app in a simulator, every page and every refusal, against a
+# Checks the Admin console on the iPhone: the real app in a simulator, every page and every refusal, against a
 # made-up service on this Mac. Nothing leaves it. Needs the website built (npx vite build in ../barakah-web).
 #   scripts/test-console.sh light|dark          APP=<a simulator Barakah.app>  uses that build
 #   CONSOLE_TESTS=testEveryPage               only that one
@@ -26,7 +26,7 @@ server=
 trap '[ -z "$server" ] || kill $server 2>/dev/null || true; rm -f "$FILM_CONSOLE"; xcrun simctl shutdown "$udid" 2>/dev/null || true' EXIT
 failed=0
 # Each has its own service: the console lets nobody try more than 5 times in 15 minutes, and these try often.
-for one in ${CONSOLE_TESTS:-testEveryPage testHousehold testOwnAuthenticator}; do
+for one in ${CONSOLE_TESTS:-testEveryPage testHousehold testAccess testOwnAuthenticator}; do
   [ -z "$server" ] || { kill $server; wait $server 2>/dev/null || true; }
   rm -f "$FILM_MAIL" "$FILM_CONSOLE"
   bash Films/server/server.sh >"$work/server.log" 2>&1 & server=$!

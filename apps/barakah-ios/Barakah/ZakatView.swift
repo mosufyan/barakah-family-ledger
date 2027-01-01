@@ -11,6 +11,7 @@ struct ZakatView: View {
     @State private var choosing = false
     @State private var picked: LedgerCore.Asset?
     @State private var pricing = false
+    @State private var asked: Set<String> = []
 
     /// Kept between redraws, as on the Family dashboard.
     private final class Memo { var key = ""; var value: LedgerCore.Zakat? }
@@ -24,6 +25,15 @@ struct ZakatView: View {
         return memo.value
     }
     private var canEdit: Bool { store.member?.canEdit == true }
+    /// Another value of the same kind stays, so deleting this one brings nothing back.
+    private func hasTwin(_ asset: LedgerCore.Asset) -> Bool { data?.assets.contains { $0.manual && $0.category == asset.category && $0.saved != asset.saved } == true }
+    /// A new year keeps the choice of nisab but not last year's price. Looked up once for each year while the app is open.
+    private func askPrice(_ data: LedgerCore.Zakat) {
+        guard canEdit, !data.rules.nisab.isEmpty, data.nisab.isEmpty, !pricing, !store.saving,
+              let year = Int(store.year), year >= Calendar(identifier: .gregorian).component(.year, from: Date()),
+              asked.insert("\(store.year) \(data.rules.nisab)").inserted else { return }
+        price(data.rules)
+    }
 
     var body: some View {
         ScrollView {
@@ -45,6 +55,7 @@ struct ZakatView: View {
                 }
                 .padding(.bottom, 24)
                 .task(id: data.next) { await remind(data) }
+                .task(id: "\(store.year) \(data.rules.nisab) \(data.nisab.isEmpty)") { askPrice(data) }
             }
         }
         .background(Color("Page"))
@@ -69,7 +80,7 @@ struct ZakatView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { asset in
-            Text(asset.metal ? "It will no longer count towards zakat in \(store.year)." : "The app will work it out from earlier years again.")
+            Text(asset.metal || asset.fills != true || hasTwin(asset) ? "It will no longer count towards zakat in \(store.year)." : "The app will work it out from earlier years again.")
         }
         .alert("Not saved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
@@ -112,7 +123,7 @@ struct ZakatView: View {
     }
 
     private func words(_ data: LedgerCore.Zakat) -> String {
-        if data.belowNisab { return "\(data.total) is below the least amount of \(data.nisab), so no zakat is due on it." }
+        if data.belowNisab { return "\(data.total) is below the least amount of \(data.nisab), so no zakat is due on it.\(data.hasLand ? " \(data.due) is due on crops and finds." : "")" }
         if data.owesNothing { return "Add what you own and the edge of the moon lights up with the part to give." }
         if data.hasLand { return "\(data.rules.solar ? "2.577%" : "2.5%") of \(data.total), and the larger share due on crops and finds." }
         return data.rules.solar ? "2.577% of \(data.total), for a solar year." : "The lit edge is one part in forty of \(data.total)."
@@ -298,14 +309,16 @@ struct ZakatView: View {
     /// Stores the price with the rule, so everyone in the household sees the same least amount.
     private func price(_ rules: LedgerCore.Zakat.Rules) {
         pricing = true
+        // The year may be changed while the price is on its way.
+        let year = store.year
         Task {
             defer { pricing = false }
+            var new = rules
             do {
-                var new = rules
                 new.pricePerGram = try await MetalPrice.perGram(rules.nisab, currency: "USD")
-                new.pricedOn = Day.today.description
-                set(new)
-            } catch { problem = "Could not look up today's price. Check your connection and try again." }
+            } catch { return problem = "Could not look up today's price. Check your connection and try again." }
+            new.pricedOn = Day.today.description
+            do { try await store.save(.ledger("zakat_rules", new.payload), year: year) } catch { problem = error.localizedDescription }
         }
     }
 
@@ -616,7 +629,7 @@ struct AssetForm: View {
         _typed = State(initialValue: text(asset.amount))
         _grams = State(initialValue: text(asset.grams))
         _currency = State(initialValue: asset.currency)
-        _country = State(initialValue: asset.country.isEmpty ? LedgerStore.shared.homes.homes.first { $0.currency == asset.currency }?.id ?? "US" : asset.country)
+        _country = State(initialValue: asset.country.isEmpty ? (LedgerStore.shared.homes.homes.first { $0.currency == asset.currency } ?? LedgerStore.shared.homes.homes.first)?.id ?? "US" : asset.country)
         _karat = State(initialValue: asset.karat)
         _percent = State(initialValue: asset.percent)
         _notes = State(initialValue: asset.notes)
@@ -626,6 +639,14 @@ struct AssetForm: View {
     }
 
     private var cashingOut: Bool { asset.afterTax && (EntryForm.amount(tax) != nil || EntryForm.amount(penalty) != nil) }
+
+    /// The same limits as the website. A larger number would be dropped on saving and all of the value counted.
+    private var tooMuch: String? {
+        guard asset.afterTax else { return nil }
+        if let tax = EntryForm.amount(tax), tax > 60 { return "Tax can be up to 60%." }
+        if let penalty = EntryForm.amount(penalty), penalty > 50 { return "The penalty can be up to 50%." }
+        return nil
+    }
 
     private var metal: LedgerCore.Metal? {
         guard asset.metal, let grams = EntryForm.amount(grams), grams > 0 else { return nil }
@@ -672,7 +693,7 @@ struct AssetForm: View {
                     Picker("Where it is", selection: $country) { ForEach(countries, id: \.self) { Text("\(Land.of($0).flagged)").tag($0) } }
                     Picker("Currency", selection: $currency) { ForEach(currencies, id: \.self) { Text($0 == "USD" ? "US dollars" : $0 == "INR" ? "Indian rupees" : Money(rawValue: $0)?.name ?? $0).tag($0) } }
                     if !asset.owed, asset.rate100 == 0, !cashingOut {
-                        Picker("How much counts", selection: $counts) {
+                        Picker("How much of it counts", selection: $counts) {
                             Text(asset.ownCounts != nil ? "The usual" : asset.counts == 100 ? "The usual, all of it" : "The usual, \(asset.counts.formatted())%").tag(Double?.none)
                             ForEach(Array(Set([100, 75, 50, 30, 25, 0] + (asset.ownCounts.map { [$0] } ?? []))).sorted(by: >), id: \.self) {
                                 Text($0 == 100 ? "All of it" : $0 == 0 ? "None of it" : "\($0.formatted())%").tag(Double?.some($0))
@@ -692,7 +713,7 @@ struct AssetForm: View {
                         Text("If you cashed it out today").foregroundStyle(Color.soft)
                     } footer: { Quiet {
                         Text(cashingOut
-                             ? "\(max(0, 100 - min(60, EntryForm.amount(tax) ?? 0) - min(50, EntryForm.amount(penalty) ?? 0)).formatted())% of the value counts."
+                             ? tooMuch ?? "\(max(0, 100 - (EntryForm.amount(tax) ?? 0) - (EntryForm.amount(penalty) ?? 0)).formatted())% of the value counts."
                              : "Many scholars count only what you would keep. Leave these empty to use the share above.")
                     } }
                     .listRowBackground(Color("CardFill"))
@@ -779,6 +800,7 @@ struct AssetForm: View {
 
     private func save() {
         guard let amount else { return }
+        if let tooMuch { return problem = tooMuch }
         var payload: [String: Any] = [
             "category": asset.category, "label": asset.label, "amount": amount,
             "currency": currency, "country": country, "notes": notes,

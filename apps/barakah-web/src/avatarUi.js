@@ -1,6 +1,17 @@
 import { memberInitials, normalizeAvatarDataUrl } from "../lib/avatar.js";
 import { escapeAttr, escapeHtml } from "./escapeHtml.js";
 
+/** How many colours style.css has for initials (.avatar--tint-0 and on). */
+export const AVATAR_TINTS = 8;
+
+/** The same person has the same colour everywhere, whatever order people are listed in. */
+export function avatarTint(member) {
+  let sum = 0;
+  for (const letter of String(member?.id || member?.email || member?.name || "")) sum = (sum * 31 + letter.codePointAt(0)) >>> 0;
+  // Mixed before it is cut to a few colours, or ids that differ only a little all come out the same.
+  return (Math.imul(sum, 0x9e3779b1) >>> 16) % AVATAR_TINTS;
+}
+
 /**
  * Circular avatar HTML: photo when present, else initials.
  * @param {{ name?: string, email?: string, avatarData?: string|null, role?: string }} member
@@ -22,7 +33,7 @@ export function avatarHtml(member, opts = {}) {
     return `<span class="${escapeAttr(className)}"${labelAttrs}><img class="avatar-img" src="${escapeAttr(photo)}" alt="" width="40" height="40" decoding="async" /></span>`;
   }
   const initials = memberInitials(member);
-  return `<span class="${escapeAttr(className)} avatar--initials"${labelAttrs}><span class="avatar-initials" aria-hidden="true">${escapeHtml(initials)}</span></span>`;
+  return `<span class="${escapeAttr(className)} avatar--initials avatar--tint-${avatarTint(member)}"${labelAttrs}><span class="avatar-initials" aria-hidden="true">${escapeHtml(initials)}</span></span>`;
 }
 
 /**

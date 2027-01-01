@@ -1,5 +1,5 @@
 /**
- * The App owner's assistant settings for the whole app: which AI service answers, its models and
+ * The Barakah admin's assistant settings for the whole app: which AI service answers, its models and
  * voices, the app-wide pause, and what every household may have unless set apart. Each change is
  * logged. Testing the connections sends no family data.
  */

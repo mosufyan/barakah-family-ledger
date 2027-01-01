@@ -51,14 +51,14 @@ for (const theme of ["light", "dark"]) {
     const axe = await new AxeBuilder({ page }).include(".b-page").analyze();
     expect(axe.violations).toEqual([]);
 
-    // The viewer, signed in on their own, sees only their own, plus what the App owner did or
+    // The viewer, signed in on their own, sees only their own, plus what the Barakah admin did or
     // was allowed to see: everyone in a household is told when someone outside it acts.
     const theirs = await member.get("/api/activity");
     expect(theirs.ok()).toBe(true);
     const { events } = await theirs.json();
     expect(events.length).toBeGreaterThan(0);
     expect(events.some((e) => e.mine)).toBe(true);
-    for (const e of events) if (!e.mine) expect(e.message, e.message).toContain("App owner");
+    for (const e of events) if (!e.mine) expect(e.message, e.message).toContain("Barakah admin");
     expect(JSON.stringify(events)).not.toContain("@");
   });
 }

@@ -36,7 +36,7 @@ export function turnstileRequired() {
 export async function verifyTurnstileToken(token, { remoteIp } = {}) {
   const secret = turnstileSecretKey();
   if (!secret) {
-    return { ok: false, message: "This isn't available yet. Ask the App owner." };
+    return { ok: false, message: "This isn't available yet. Ask the Barakah admin." };
   }
   const response = String(token || "").trim();
   if (!response || response.length > 2048) {

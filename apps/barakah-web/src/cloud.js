@@ -156,10 +156,10 @@ export async function cloudGetAssistantStatus() {
 }
 
 /** Ask the household assistant (ledger-grounded Q&A). */
-export async function cloudAssistantAsk({ message, locale, pendingWrite, before, place, country } = {}) {
+export async function cloudAssistantAsk({ message, locale, pendingWrite, before, recent, place, country } = {}) {
   return api("./api/assistant/ask", {
     method: "POST",
-    body: { message, locale, pendingWrite, before, place, country, today: today() },
+    body: { message, locale, pendingWrite, before, recent, place, country, today: today() },
   });
 }
 
@@ -169,18 +169,20 @@ export async function cloudAssistantDraftConfirm({
   checksum,
   typedConfirm,
   expectedUpdatedAt,
+  recent,
+  country,
 } = {}) {
   return api("./api/assistant/draft/confirm", {
     method: "POST",
-    body: { id, checksum, typedConfirm, expectedUpdatedAt },
+    body: { id, checksum, typedConfirm, expectedUpdatedAt, recent, country, today: today() },
   });
 }
 
 /** Discard a pending assistant draft. */
-export async function cloudAssistantDraftCancel({ id } = {}) {
+export async function cloudAssistantDraftCancel({ id, recent, country } = {}) {
   return api("./api/assistant/draft/cancel", {
     method: "POST",
-    body: { id },
+    body: { id, recent, country, today: today() },
   });
 }
 
@@ -212,7 +214,7 @@ export async function cloudAssistantLiveMessage({ sessionId, message } = {}) {
   });
 }
 
-async function postVoiceMultipart(path, { audio, locale, pendingWrite, before, place, country, signal } = {}) {
+async function postVoiceMultipart(path, { audio, locale, pendingWrite, before, recent, place, country, aloud, signal } = {}) {
   const form = new FormData();
   const type = audio?.type || "audio/webm";
   const ext = type.includes("ogg")
@@ -228,8 +230,10 @@ async function postVoiceMultipart(path, { audio, locale, pendingWrite, before, p
   if (locale) form.append("locale", locale);
   if (pendingWrite) form.append("pendingWrite", pendingWrite);
   if (before) form.append("before", before);
+  if (recent?.length) form.append("recent", JSON.stringify(recent));
   if (place) form.append("place", place);
   if (country) form.append("country", country);
+  if (aloud) form.append("aloud", "1");
   form.append("today", today());
   const res = await fetch(path, {
     method: "POST",
@@ -262,8 +266,8 @@ async function postVoiceMultipart(path, { audio, locale, pendingWrite, before, p
 }
 
 /** Push-to-talk voice turn (multipart audio upload). */
-export async function cloudAssistantVoiceTurn({ audio, locale, pendingWrite, before, place, country, signal } = {}) {
-  return postVoiceMultipart("./api/assistant/voice/turn", { audio, locale, pendingWrite, before, place, country, signal });
+export async function cloudAssistantVoiceTurn({ audio, locale, pendingWrite, before, recent, place, country, aloud, signal } = {}) {
+  return postVoiceMultipart("./api/assistant/voice/turn", { audio, locale, pendingWrite, before, recent, place, country, aloud, signal });
 }
 
 /** Text-composer speech-to-text (transcript only; does not ask or speak). */
@@ -296,10 +300,10 @@ export async function cloudAssistantVoiceS2sEndSession({ sessionId } = {}) {
 }
 
 /** Server-side ledger tool for live S2S function calls. */
-export async function cloudAssistantVoiceS2sTool({ toolName, args, locale, aloud } = {}) {
+export async function cloudAssistantVoiceS2sTool({ toolName, args, locale, aloud, pendingWrite, before, recent, place, country } = {}) {
   return api("./api/assistant/voice/realtime-tool", {
     method: "POST",
-    body: { toolName, args, locale, aloud, today: today() },
+    body: { toolName, args, locale, aloud, pendingWrite, before, recent, place, country, today: today() },
   });
 }
 
@@ -510,13 +514,19 @@ export function clearStartFromUrl() {
   clearSecretTokenFromUrl("start");
 }
 
-/** A start link from the App owner: the household it starts. */
+/** A start link from the Barakah admin: the household it starts. */
 export const cloudCheckStart = (token) => api("./api/start", { headers: { "x-start-token": String(token || "") } });
 export const cloudUseStart = ({ token, email, name, password }) => api("./api/start", { method: "POST", body: { token, email, name, password } });
-/** Help with money from the App owner, given and taken back by the household's owner. */
+/** What the Barakah admin may see or change: Family by the household's owner, and each person's own Daily. */
+/** One's own choice about "Understand me better", with the notice it is about. */
+export const cloudSmartAnswers = () => api("./api/smart-answers");
+export const cloudSetSmartAnswers = ({ on, notice }) => api("./api/smart-answers", { method: "PUT", body: { on, notice } });
 export const cloudGrant = () => api("./api/grant");
-export const cloudGiveGrant = (hours) => api("./api/grant", { method: "POST", body: { hours } });
-export const cloudStopGrant = () => api("./api/grant", { method: "DELETE" });
+export const cloudGiveAccess = (access) => api("./api/grant", { method: "POST", body: access });
+export const cloudDeclineAccess = (what) => api("./api/grant", { method: "POST", body: { what, answer: "no" } });
+export const cloudStopGrant = (what = "family") => api(`./api/grant?what=${what}`, { method: "DELETE" });
+/** The question a signed-in person's passkey answers to prove it is them. */
+export const cloudGrantQuestion = () => api("./api/grant", { method: "POST", body: { question: true } });
 export const cloudHandover = () => api("./api/handover");
 export const cloudStopHandover = () => api("./api/handover", { method: "DELETE" });
 export const cloudCanBecomeAppOwner = () => api("./api/console/become");
@@ -653,7 +663,7 @@ export const cloudRates = () => api("./api/rates");
 /** One's own Daily, or with `of` someone else's that they share. */
 export const cloudDaily = (of) => api(`./api/daily?today=${today()}${of ? `&of=${encodeURIComponent(of)}` : ""}`);
 export const cloudSaveDaily = (book, expectedUpdatedAt, of) => api("./api/daily", { method: "PUT", body: { book, expectedUpdatedAt: expectedUpdatedAt ?? null, today: today(), ...(of ? { of } : {}) } });
-export const cloudShareDaily = (on, hidden) => api("./api/daily", { method: "POST", body: { on, private: hidden } });
+export const cloudShareDaily = (change) => api("./api/daily", { method: "POST", body: change });
 /** Receipts on one's own Daily transactions. Files come back as data, never as a page. */
 export const cloudReceipts = (entry) => api(`./api/receipts?entry=${encodeURIComponent(entry)}`);
 export const cloudReceipt = (id) => api(`./api/receipts?id=${encodeURIComponent(id)}`);

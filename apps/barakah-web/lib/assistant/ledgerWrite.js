@@ -14,17 +14,18 @@ import {
   nowTimestamp,
   parseTxnAddForm,
   pushAudit,
+  totalsFollowLines,
   yearAfter,
 } from "../../src/model.js";
 import { MONEY, currencyOf } from "../../src/countries.js";
-import { homeName, homesOf, inHome, isHome, kindFor, kindParts, LIST_TYPES, listOfKind, setListFor, setTargetFor } from "../../src/homes.js";
+import { currenciesOf, homeName, homesOf, inHome, isHome, placesOf, kindFor, kindParts, LIST_TYPES, listOfKind, setListFor, setTargetFor } from "../../src/homes.js";
 import { canFetchLiveFx, defaultFxForYear, fetchUsdInrRate } from "../../src/fx.js";
 import { normalizeGoldKarat, zakatMetal } from "../../src/metals.js";
 import { AFTER_TAX, zakatCounts, zakatPenalty, zakatTax } from "../../src/zakat.js";
 import { uid } from "../../src/seed.js";
 import { resolveLedgerYearId } from "./ledgerTools.js";
 import { effectiveAssistantCaps } from "./permissions.js";
-import { sanitizeAssistantPolicy } from "./policy.js";
+import { policyFor } from "./policy.js";
 
 export const LEDGER_OPS_ACTIONS = new Set([
   "year_add",
@@ -68,6 +69,10 @@ const CAP_BY_ACTION = {
   invest_target_set: "ledgerOps",
 };
 
+/** What only the household owner may do, whatever the assistant's settings say. The pages and the server hold to the same. */
+const OWNER_ONLY = new Set(["fx_set", "fx_fetch", "fx_freeze", "year_delete"]);
+export const ownerOnly = (action) => OWNER_ONLY.has(String(action || "").trim());
+
 /** The lists of the USA and India. Those of a household's other countries come from `kindsOf`. */
 export const TXN_WRITE_KINDS = [
   "expense",
@@ -83,6 +88,13 @@ export const TXN_WRITE_KINDS = [
 export const kindsOf = (state) => homesOf(state).flatMap((country) => LIST_TYPES.map((type) => kindFor(country, type)));
 
 const LIST_NAMES = { expense: "expenses", income: "income", fixed: "fixed costs", invest: "investments" };
+/** The rate cards set how many rupees a dollar buys, which is no rate of a household that keeps no rupees. "" when it has them. */
+export function noRupees(state) {
+  const kept = normalizeState(state), money = currenciesOf(kept).filter((code) => code !== "USD");
+  if (placesOf(kept).india || JSON.stringify(state).includes('"INR"')) return "";
+  return money.length ? `Your household's own rates, for ${money.map((code) => MONEY.get(code).name).join(" and ")}, are set in Family: open the year and scroll to **Rates**. I can't change those from here.` : "Your household keeps only US dollars, so there is no exchange rate to set.";
+}
+
 function kindName(kind) {
   const { country, type } = kindParts(kind);
   return `${homeName(country)} ${LIST_NAMES[type]}`;
@@ -180,6 +192,7 @@ export function txnListForKind(kind, year) {
 export function canConfirmWriteIntent(caps, action) {
   const act = String(action || "").trim();
   if (!WRITE_INTENT_ACTIONS.has(act)) return false;
+  if (ownerOnly(act) && !caps?.ownerAdmin) return false;
   const key = CAP_BY_ACTION[act];
   return Boolean(caps && caps[key]);
 }
@@ -188,7 +201,7 @@ export function canConfirmWriteIntent(caps, action) {
  * @param {{ member?: { role?: string, id?: string }, policy?: unknown }} params
  */
 export function gateAssistantWrites({ member, policy } = {}) {
-  const clean = sanitizeAssistantPolicy(policy);
+  const clean = policyFor(member, policy);
   const caps = effectiveAssistantCaps(member, clean);
   if (!clean.enableAssistant) {
     return { ok: false, status: 503, message: "The assistant is turned off for this household." };
@@ -341,6 +354,7 @@ function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year 
 
   if (action === "fx_set") {
     if (!year) return { ok: false, error: "Year not found" };
+    if (noRupees(state)) return { ok: false, error: noRupees(state) };
     if (year.fxFrozen) return { ok: false, error: "This year's exchange rate is frozen" };
     const rate = Number(Number(payload.fxRate).toFixed(4));
     const oldRate = Number(year.summary?.fxRate) || 0;
@@ -361,6 +375,7 @@ function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year 
 
   if (action === "fx_fetch") {
     if (!year) return { ok: false, error: "Year not found" };
+    if (noRupees(state)) return { ok: false, error: noRupees(state) };
     if (year.fxFrozen) return { ok: false, error: "This year's exchange rate is frozen" };
     if (!canFetchLiveFx(yearId)) {
       return { ok: false, error: "Today's rate can only be looked up for this year or later" };
@@ -390,7 +405,7 @@ function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year 
       details: {
         title: next ? "Freeze exchange rate" : "Unfreeze exchange rate",
         rows: [
-          { label: "₹ for $1", value: String(Number(year.summary?.fxRate) || 0) },
+          ...(homesOf(state).includes("IN") ? [{ label: "₹ for $1", value: String(Number(year.summary?.fxRate) || 0) }] : []),
           { label: "Year", value: yearId },
           { label: "Effect", value: next ? "The rate can't change until you unfreeze it" : "The rate can be changed again" },
         ],
@@ -844,6 +859,8 @@ export async function applyWriteIntent(ledger, intent, { newId = "" } = {}) {
     const next = list.filter((x) => x && x.id !== txnId);
     const { country, type } = kindParts(kind);
     setListFor(year, country, type, next);
+    // Or the next reading makes a line up from the old total.
+    totalsFollowLines(year);
     const summary = `Deleted ${kind}: ${existing?.label || txnId}`;
     pushAudit(state, summary);
     return { ok: true, ledger: state, summary };

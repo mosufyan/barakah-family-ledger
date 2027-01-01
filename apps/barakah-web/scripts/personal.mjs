@@ -6,6 +6,10 @@
  *   node scripts/personal.mjs finish --yes    phase B: removes the old readable columns, for good
  *   node scripts/personal.mjs restore         going back: writes the old columns again
  *   node scripts/personal.mjs undo --yes      going back: restore, then takes the new columns away
+ *   node scripts/personal.mjs seal-rest --yes seals household names and alert addresses, and from then on
+ *                                             authenticator secrets as people sign in with a code
+ *   node scripts/personal.mjs verify-rest     counts only, for those
+ *   node scripts/personal.mjs restore-rest --yes  going back to the version before that: run it first
  *   node scripts/personal.mjs recover         after a lost data key: a household's recovery key, typed on
  *                                             standard input, opens its records for the server's new key
  *
@@ -14,7 +18,7 @@
  */
 const [command, ...flags] = process.argv.slice(2);
 const sure = flags.includes("--yes");
-const COMMANDS = ["verify", "backfill", "finish", "restore", "undo", "recover"];
+const COMMANDS = ["verify", "backfill", "finish", "restore", "undo", "recover", "seal-rest", "verify-rest", "restore-rest"];
 
 if (!COMMANDS.includes(command)) {
   console.log(`personal: choose one of ${COMMANDS.join(", ")}`);
@@ -24,12 +28,14 @@ if (!process.env.DATABASE_URL?.trim()) {
   console.log("personal: no DATABASE_URL, nothing to do");
   process.exit(0);
 }
-if ((command === "finish" || command === "undo") && !sure) {
-  console.log(`personal: ${command} changes the tables for good. Take a backup, then add --yes.`);
+if (["finish", "undo", "seal-rest", "restore-rest"].includes(command) && !sure) {
+  console.log(`personal: ${command} changes what is stored. Take a backup, then add --yes.`);
   process.exit(1);
 }
 
 const { backfillPersonal, finishPersonal, recoverWithCode, restorePlain, undoPersonal, verifyPersonal } = await import("../lib/personalBackfill.js");
+
+const { restoreRest, sealRest, verifyRest } = await import("../lib/sealRest.js");
 
 const table = (kinds) => console.table(kinds);
 let failed = false;
@@ -69,6 +75,17 @@ try {
     const done = await recoverWithCode(String(code).trim());
     console.log(done ? `personal: ${done.written} records written for this server's key, ${done.locked} still locked.` : "personal: that is no household's recovery key. Nothing was changed.");
     failed = !done || done.locked > 0;
+  } else if (command === "seal-rest" || command === "verify-rest") {
+    if (command === "seal-rest") table(await sealRest());
+    const checked = await verifyRest();
+    table(checked.kinds);
+    if (!checked.on) console.log("personal: not switched on yet. Household names and alert addresses are readable.");
+    else console.log(checked.ready ? "personal: sealed. Authenticators are sealed at each person's next sign-in with a code." : "personal: some rows are not sealed or do not open. Run seal-rest again, or look at the counts.");
+    failed = checked.on && !checked.ready;
+  } else if (command === "restore-rest") {
+    const counts = await restoreRest();
+    table(counts);
+    failed = Object.values(counts).some((c) => c.failed > 0);
   } else if (command === "undo") {
     const done = await undoPersonal();
     table(done.restored);

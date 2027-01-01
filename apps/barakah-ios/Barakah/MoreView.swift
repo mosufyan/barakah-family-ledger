@@ -2,11 +2,11 @@ import SwiftUI
 
 /// The screens under More. Links in emails open some of them by name.
 enum Page: String, Hashable {
-    case tools, zakat, activity, years, exports, shares, people, security, chats, assistant, signins, guides, appOwner
+    case tools, zakat, activity, years, exports, shares, people, security, understand, chats, assistant, signins, guides, appOwner
     /// An invite or password link, which the website handles.
     case link
-    /// The pages More lists under "For the owner".
-    static let forOwner: Set<Page> = [.shares, .chats, .appOwner, .assistant, .signins]
+    /// The pages More lists under "Manage household".
+    static let forOwner: Set<Page> = [.shares, .chats, .assistant, .signins]
 
     var look: (title: String, icon: String, color: String) {
         switch self {
@@ -18,11 +18,12 @@ enum Page: String, Hashable {
         case .shares: return ("Shared files", "lock.doc.fill", "#8C6BB8")
         case .people: return ("People", "person.2.fill", "#2FB79A")
         case .security: return ("Sign-in and security", "lock.shield.fill", "#3D7A9A")
+        case .understand: return ("Understand me better", "sparkles", "#8C6BB8")
         case .chats: return ("Chats with you", "bubble.left.and.bubble.right.fill", "#DDA033")
         case .assistant: return ("Assistant access", "slider.horizontal.3", "#E0664C")
         case .signins: return ("Sign-in activity", "lock.shield.fill", "#2FB79A")
         case .guides: return ("How to use Barakah", "book.fill", "#145C5F")
-        case .appOwner: return ("App owner", "hands.and.sparkles.fill", "#DDA033")
+        case .appOwner: return ("Barakah admin", "hands.and.sparkles.fill", "#DDA033")
         case .link: return ("Barakah", "link", "#3D7A9A")
         }
     }
@@ -47,7 +48,8 @@ enum Look: String, CaseIterable {
 struct MoreView: View {
     @EnvironmentObject private var store: LedgerStore
     @ObservedObject private var lock = AppLock.shared
-    @State private var path: [Page] = []
+    @ObservedObject private var smart = SmartAnswers.shared
+    @State private var path = NavigationPath()
     @State private var reminders = Reminders.saved()
     @State private var remindersBlocked = false
     @Environment(\.scenePhase) private var scene
@@ -66,8 +68,24 @@ struct MoreView: View {
                 Group {
                     Section { link(.tools); link(.zakat); link(.guides) }
                     Section { link(.activity); link(.years); link(.exports) }
-                    Section { link(.people); link(.security) }
-                    if store.member?.isOwner == true { Section("For the owner") { link(.shares); link(.chats); link(.appOwner); link(.assistant); link(.signins) } }
+                    Section {
+                        link(.people); link(.security)
+                        // An older website has no such setting.
+                        if smart.choice != nil { link(.understand) }
+                        // The owner finds it under "Manage household".
+                        if store.member?.isOwner != true { link(.appOwner) }
+                        if let role = store.member?.role {
+                            let mine = GoodToKnow.role(role)
+                            NavigationLink(value: mine.id) {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 1) { Text("What you can do"); Text(mine.name).font(.footnote).foregroundStyle(Color.soft) }
+                                } icon: {
+                                    Badge(icon: mine.symbol, color: mine.color, size: 34)
+                                }
+                            }
+                        }
+                    }
+                    if store.member?.isOwner == true { Section("Manage household") { link(.shares); link(.chats); link(.appOwner); link(.assistant); link(.signins) } }
                     Section {
                         Toggle(isOn: Binding(
                             get: { lock.enabled },
@@ -103,7 +121,10 @@ struct MoreView: View {
             }
             .background(Color("Page"))
             .navigationTitle("More")
+            .task(id: store.member?.id) { if smart.choice == nil { await smart.load() } }
             .bar(Theme.more)
+            // By its value, so tapping More again leaves it as it leaves the others.
+            .navigationDestination(for: String.self) { GoodToKnowPage(mine: $0).bar(Theme.more) }
             .navigationDestination(for: Page.self) { page in
                 Group { switch page {
                 case .tools: DailyTab { DailyTools() }
@@ -118,6 +139,7 @@ struct MoreView: View {
                 case .assistant: AssistantSettings()
                 case .signins: SignInsView()
                 case .guides: GuidesView()
+                case .understand: SmartAnswersView()
                 case .appOwner: AppOwnerPage()
                 case .link: WebScreen().page(page.look.title)
                 } }
@@ -126,7 +148,7 @@ struct MoreView: View {
             .onAppear(perform: follow)
             .onChange(of: widgetAmounts) { store.updateWidgets() }
             .onChange(of: store.section) { follow() }
-            .onChange(of: store.moreHome) { path = [] }
+            .onChange(of: store.moreHome) { path = NavigationPath() }
             .onChange(of: reminders) { _, next in
                 Task {
                     remindersBlocked = await !next.apply()
@@ -154,13 +176,13 @@ struct MoreView: View {
     }
 
     private func person(_ member: LedgerStore.Member) -> some View {
-        Button { path = [.people] } label: {
+        Button { path.append(Page.people) } label: {
             HStack(spacing: 14) {
                 Face(photo: member.avatarData, name: member.shown).frame(width: 60, height: 60)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(member.shown).font(.system(.title3, design: .serif).weight(.semibold))
                     Text(member.email).font(.subheadline).opacity(0.85).lineLimit(1).truncationMode(.middle)
-                    Text(member.role.capitalized).font(.footnote).opacity(0.85)
+                    Text(GoodToKnow.role(member.role).name).font(.footnote).opacity(0.85)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).opacity(0.6).accessibilityHidden(true)
@@ -183,7 +205,7 @@ struct MoreView: View {
     /// A link opened the app and asked for a page.
     private func follow() {
         guard let section = store.section else { return }
-        path = [section]
+        path = NavigationPath([section])
         store.section = nil
     }
 
@@ -245,5 +267,5 @@ private func asked(_ value: Binding<Bool>, _ reason: String) -> Binding<Bool> {
 }
 
 private func badged(_ words: String, _ icon: String, _ color: String) -> some View {
-    HStack(spacing: 12) { Badge(icon: icon, color: color, size: 30); Text(words) }
+    HStack(spacing: 12) { Badge(icon: icon, color: color, size: 34); Text(words) }
 }

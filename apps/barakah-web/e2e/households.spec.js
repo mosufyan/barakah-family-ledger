@@ -11,7 +11,7 @@ async function expectAccessible(page) {
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
-test("a new household starts from a link, can be paused, and can let the App owner help", async ({ page, browser }, info) => {
+test("a new household starts from a link, can be paused, and can let the Barakah admin help", async ({ page, browser }, info) => {
   test.slow();
   const household = `Made-up Rivera ${info.project.name}`;
   const email = NEW_OWNER.email.replace("@", `-${info.project.name}@`);
@@ -43,7 +43,7 @@ test("a new household starts from a link, can be paused, and can let the App own
   await them.reload();
   await expect(them.locator(".tabs")).toBeVisible();
 
-  // The App owner sees facts, not the sofa.
+  // The Barakah admin sees facts, not the sofa.
   await page.locator(".c-nav").getByRole("button", { name: "Households" }).click();
   await page.getByRole("button", { name: new RegExp(household) }).click();
   await expect(page.getByRole("heading", { name: household, level: 2 })).toBeVisible();
@@ -62,12 +62,17 @@ test("a new household starts from a link, can be paused, and can let the App own
   await page.getByRole("button", { name: "Resume the household" }).click();
   await expect(page.getByRole("button", { name: "Pause the household" })).toBeVisible();
 
-  // The owner lets the App owner help for an hour; everyone sees the banner.
+  // The owner lets the Barakah admin help for an hour; everyone sees the banner.
   await them.reload();
   await expect(them.locator(".tabs")).toBeVisible();
   await openPlace(them, "owner/apphelp");
-  await them.getByRole("button", { name: "1 hour" }).click();
-  await expect(them.getByText(/On until/)).toBeVisible();
+  await them.locator('[data-help-part="family"]').getByRole("button", { name: "Give access" }).click();
+  await expectAccessible(them);
+  await them.getByRole("button", { name: "Next" }).click();
+  await them.getByText("1 hour", { exact: true }).click();
+  await expectAccessible(them);
+  await them.getByRole("button", { name: "Allow" }).click();
+  await expect(them.getByText(/On: they can look at Family and Zakat/)).toBeVisible();
   await expect(them.locator("[data-help-banner]")).toBeVisible();
   await expectAccessible(them);
 
@@ -77,10 +82,47 @@ test("a new household starts from a link, can be paused, and can let the App own
   expect(await page.locator("body").innerText()).not.toMatch(/sofa/i);
   await expectNoSidewaysScroll(page);
 
+  // Looking opens one part at a time, and gives nothing to change.
+  const access = page.locator("[data-access]");
+  await access.getByRole("button", { name: "Open Family" }).click();
+  await expect(access.locator(".c-look")).toContainText("Made-up sofa");
+  await expect(access.locator("[data-change], [data-add]")).toHaveCount(0);
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+
+  // The Barakah admin asks to change; the owner is asked, and chooses an hour.
+  await access.locator('[data-ask="edit"][data-what="family"]').click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ask" }).click();
+  await expect(page.locator("[data-access]")).toContainText("No answer yet");
+  await them.reload();
+  await expect(them.locator('[data-help-ask="family"]')).toContainText("asks to look at and change Family and Zakat");
+  await expectAccessible(them);
+  await expectNoSidewaysScroll(them);
+  await them.locator('[data-help-ask="family"]').getByRole("button", { name: "Choose" }).click();
+  await expect(them.getByRole("radio", { name: /View and edit/ })).toBeChecked();
+  await them.getByRole("button", { name: "Next" }).click();
+  await expect(them.getByRole("radio", { name: "Until I turn it off" })).toHaveCount(0);
+  await expect(them.locator("[data-end]")).toContainText("Ends by itself on");
+  await them.getByRole("button", { name: "Allow" }).click();
+  await expect(them.locator("[data-help-banner]")).toContainText("can look at and change Family and Zakat");
+
+  await openHousehold(page, household);
+  await page.locator("[data-access]").getByRole("button", { name: "Open Family" }).click();
+  await page.getByRole("button", { name: "Change Made-up sofa" }).click();
+  await expectAccessible(page);
+  await page.getByRole("dialog").getByLabel("Amount").fill("55");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".c-look")).toContainText("55.00");
+  await expect.poll(async () => (await (await them.request.get("/api/ledger")).json()).ledger.years[2026].items[0].amount).toBe(55);
+
   // Stopping it works at once.
-  await them.locator("[data-help-banner]").getByRole("button", { name: "Stop now" }).click();
+  await them.locator("[data-help-banner]").getByRole("button", { name: /^Stop/ }).click();
   await expect(them.locator("[data-help-banner]")).toHaveCount(0);
-  expect((await page.request.get(`/api/console/money?household=${encodeURIComponent(await householdId(page, household))}`)).status()).toBe(403);
+  const home = encodeURIComponent(await householdId(page, household));
+  for (const path of ["money", "family", "family?page=zakat"]) expect((await page.request.get(`/api/console/${path}${path.includes("?") ? "&" : "?"}household=${home}`)).status()).toBe(403);
+  await page.getByRole("button", { name: "Change Made-up sofa" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toContainText("You have no access to this now");
   await theirs.close();
 });
 

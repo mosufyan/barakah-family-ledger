@@ -1,6 +1,6 @@
 import XCTest
 
-/// The App console on the iPhone, every page and every refusal, against a made-up service on this Mac.
+/// The Admin console on the iPhone, every page and every refusal, against a made-up service on this Mac.
 /// Run by scripts/test-console.sh; not a film.
 final class ConsoleTests: FilmTests {
     private var secret: String { Self.settings["CONSOLE_SECRET"] ?? "" }
@@ -14,7 +14,7 @@ final class ConsoleTests: FilmTests {
     }
 
     private func gate() {
-        go("more"); find("App owner"); tap("App owner"); tap("App console")
+        go("page/appOwner"); find("Admin console"); tap("Admin console")
         need(app.secureTextFields["Console password"])
     }
 
@@ -85,7 +85,7 @@ final class ConsoleTests: FilmTests {
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '#start='")).count, 2, "both links are shown"); back()
         find("Requests"); says("People who asked to join")
 
-        page("Assistant"); says("Who writes the answers"); shot("09-assistant")
+        page("Assistant"); says("Who helps to understand questions"); shot("09-assistant")
         find("Test connections"); tap("Test connections"); says("Working.", 40); says("No key on the server."); shot("10-connections")
         flip("Pause for maintenance"); find("Save for every household"); tap("Save for every household"); answer("Cancel")
         tap("Save for every household"); shot("11-pause-question"); answer("Pause it"); says("Saved for every household."); pause(5)
@@ -118,7 +118,7 @@ final class ConsoleTests: FilmTests {
         need(app.buttons["Actions for Salma Aziz"]).tap(); pause(0.8); app.buttons["Resume"].tap(); says("Resumed.")
         app.buttons["Actions for Salma Aziz"].tap(); pause(0.8); app.buttons["Ask for a new authenticator"].tap(); answer("Ask for it"); says("Asked for.")
 
-        find("Features and limits"); says("Follows the defaults"); page("Features and limits"); flip("Live talk"); find("Live talks")
+        find("Features and limits"); says("Follows the defaults"); page("Features and limits"); flip("Live talk"); find("Questions")
         fill(limit("Questions, up to 200"), "7"); app.buttons["Done"].tap()
         find("Save"); app.buttons["Save"].tap(); says("Saved."); for _ in 0..<5 { up() }
         says("Set apart from the defaults"); XCTAssertEqual(state("Live talk"), "0"); shot("24-set-apart")
@@ -126,7 +126,7 @@ final class ConsoleTests: FilmTests {
 
         // The household that allowed it shows its yearly totals, and only those.
         find("Our household"); let granted = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Help on'")).firstMatch
-        need(granted).tap(); pause(2); find("2026"); says("Income"); shot("25-money")
+        need(granted).tap(); pause(2); find(String(Calendar(identifier: .gregorian).component(.year, from: .now))); says("Income"); shot("25-money")
         back()
         // Leaving the app closes the console, even from a page inside it.
         for _ in 0..<3 { up() }
@@ -135,6 +135,35 @@ final class ConsoleTests: FilmTests {
         // And nothing brings it back without all three.
         XCTAssertFalse(app.buttons["Sign in"].isEnabled)
         app.buttons["Close"].firstMatch.tap(); pause(1)
+    }
+
+    // MARK: What a household opens to the Barakah admin
+
+    private func allow(_ part: String) {
+        go("page/appOwner"); find(part)
+        let give = app.buttons.matching(NSPredicate(format: "label IN %@", ["Give access", "Change"]))
+        need(give.element(boundBy: part == "Your Daily" ? give.count - 1 : 0)).tap(); pause(1)
+        tap("View and edit"); tap("Next"); tap("Allow"); says("On. You see a banner")
+    }
+
+    /// Given by the household on this phone, then used in the console, and seen again by the household.
+    func testAccess() {
+        allow("Family and Zakat"); allow("Your Daily"); shot("40-given")
+        gate(); enter(password, code(secret)); need(app.staticTexts["Look after the app"], 20)
+        page("Our household"); find("Open Family"); shot("41-access"); down(0.3); shot("41-access-people")
+        find("Ask about Maryam"); app.buttons["Ask about Maryam Rahman's Daily"].tap(); pause(0.8); shot("42-ask-menu"); app.buttons["Ask to look"].tap(); pause(0.8); shot("43-ask"); app.alerts.buttons.allElementsBoundByIndex.first { $0.label != "Cancel" }?.tap(); says("You asked to look")
+        find("Open Family"); tap("Open Family"); says("Every change is marked as yours"); shot("44-family")
+        find("Add"); app.buttons["Add"].firstMatch.tap(); pause(1); shot("45-line-form")
+        focus(app.textFields["Name"]); app.typeText("Water filter"); focus(app.textFields["Amount"]); app.typeText("9000"); need(app.navigationBars.buttons["Save"]).tap(); pause(1.5); find("Water filter"); shot("46-family-added"); back()
+        find("Open Zakat"); tap("Open Zakat"); says("Gold bangles"); shot("47-zakat"); back()
+        find("Open Amina"); tap("Open Amina"); says("Wallets"); shot("48-daily"); find("Add spending"); tap("Add spending"); pause(1)
+        focus(app.textFields["Amount"]); app.typeText("7"); focus(app.textFields["Note"]); app.typeText("Admin test"); shot("49-daily-form"); need(app.navigationBars.buttons["Save"]).tap(); pause(1.5); find("Admin test"); shot("50-daily-added"); back(); back()
+        app.buttons["Close"].firstMatch.tap(); pause(1)
+        // The household sees whose change it was.
+        go("daily"); tap("List"); find("Admin test"); tap("Admin test"); find("Changed by"); says("Changed by Barakah admin"); shot("51-changed-by")
+        // Listed for them too, while they share with nobody.
+        tap("Cancel"); go("page/tools"); find("Sharing"); tap("Sharing"); find("Barakah admin added Admin test"); shot("53-changes"); tap("Cancel")
+        go("page/activity"); says("Barakah admin"); shot("52-activity")
     }
 
     // MARK: The console's own authenticator
@@ -157,16 +186,16 @@ final class ConsoleTests: FilmTests {
         says("Recovery codes", 15); pause(3); says("Each one opens the console once"); shot("32-codes")
         let codes = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[a-z0-9]{5}(-[a-z0-9]{5}){3}'")).allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(codes.count, 8, "eight recovery codes")
-        XCTAssertFalse(app.navigationBars.buttons["App console"].exists, "no way back that skips saving them")
+        XCTAssertFalse(app.navigationBars.buttons["Admin console"].exists, "no way back that skips saving them")
         find("I have saved them"); tap("I have saved them"); need(app.staticTexts["Look after the app"]); gone("Give the console its own authenticator"); shot("33-home-after")
         for _ in 0..<2 { up() }
         tap("Sign out"); need(app.secureTextFields["Console password"])
         // Refused: the household authenticator no longer opens the console.
         Self.lastStep = 0; enter(password, code(secret)); says("Incorrect email, password or code"); ok()
-        app.buttons["Close"].tap(); pause(1); tap("App console"); need(app.secureTextFields["Console password"])
+        app.buttons["Close"].tap(); pause(1); tap("Admin console"); need(app.secureTextFields["Console password"])
         enter(password, codes[0]); need(app.staticTexts["Look after the app"], 20)
         page("Sign-in"); says("7 of 8"); shot("34-own"); back(); app.buttons["Close"].firstMatch.tap(); pause(1)
         // The same recovery code does not work twice.
-        tap("App console"); need(app.secureTextFields["Console password"]); enter(password, codes[0]); says("Incorrect email, password or code"); ok()
+        tap("Admin console"); need(app.secureTextFields["Console password"]); enter(password, codes[0]); says("Incorrect email, password or code"); ok()
     }
 }

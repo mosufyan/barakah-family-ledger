@@ -4,6 +4,7 @@ import {
   CHAT_VOICE_LOCALES,
 } from "../../lib/assistant/policy.js";
 import { getVoiceLocale } from "../../lib/assistant/voiceLocales.js";
+import { editsFamily } from "../roles.js";
 
 const ROLE_CAP_KEYS = [
   "ask",
@@ -22,14 +23,14 @@ const ROLE_CAP_LABELS = {
   edit: "Change transactions",
   delete: "Delete transactions",
   categories: "Change categories",
-  escalate: "Talk to the owner",
+  escalate: "Ask the household owner",
   ledgerOps: "Years, rate and zakat",
   ownerAdmin: "Invites, backup and reset",
 };
 
-/** What a household's owner still switches; the main features, limits and languages are the App owner's. */
+/** What a household's owner still switches; the main features, limits and languages are the Barakah admin's. */
 const HOUSEHOLD_TOGGLES = ["enableLiveReplyInbox", "chatShowSuggestions", "chatOfferLiveAgent"];
-const OWNER_DECIDES = "The App owner decides which assistant features your household has, how much each person can use, and its languages.";
+const OWNER_DECIDES = "The Barakah admin decides which assistant features your household has, how much each person can use, and its languages.";
 
 const FEATURE_TOGGLES = [
   {
@@ -40,7 +41,7 @@ const FEATURE_TOGGLES = [
   {
     key: "enableChatLlm",
     label: "Smart answers",
-    desc: "Grok or Claude words the answer. Names, emails, phone numbers and amounts are hidden from them first.",
+    desc: "Grok or Claude reads most of what people ask, so Barakah understands more ways of asking. Each person must also turn it on. Amounts and the names of your household are hidden first.",
   },
   {
     key: "enableVoicePtt",
@@ -131,8 +132,8 @@ export function modelChoices(list, saved) {
   return saved && !all.some(([id]) => id === saved) ? [...all, [saved, `${saved} (saved)`]] : all;
 }
 
-/** Words for something the App owner has not made available to this household. */
-const NOT_OFFERED = "Not available for your household. The App owner decides this.";
+/** Words for something the Barakah admin has not made available to this household. */
+const NOT_OFFERED = "Not available for your household. The Barakah admin decides this.";
 
 function renderToggleGrid(toggles, policy, esc, allowed = null) {
   return toggles
@@ -159,9 +160,10 @@ function renderRoleMatrix(policy, esc) {
     const cells = ASSISTANT_ROLES.map((role) => {
       const caps = policy.roleDefaults?.[role] || {};
       const on = Boolean(caps[cap]);
-      const disabled =
-        cap === "ownerAdmin" && role !== "owner" ? "disabled" : "";
-      const checked = cap === "ownerAdmin" && role !== "owner" ? "" : boolAttr(on);
+      // A role that only looks at Family cannot be given more through the assistant; the server refuses it too.
+      const never = (cap === "ownerAdmin" && role !== "owner") || (!editsFamily(role) && ["add", "edit", "delete", "categories", "ledgerOps"].includes(cap));
+      const disabled = never ? "disabled" : "";
+      const checked = never ? "" : boolAttr(on);
       return `<td class="assistant-perm-cell" data-role-label="${esc(roleName(role))}">
         <label class="assistant-perm-hit"><input type="checkbox" data-assistant-perm-matrix="1" data-assistant-role="${esc(role)}" data-assistant-cap="${esc(cap)}" aria-label="${esc(`${ROLE_CAP_LABELS[cap] || cap}: ${roleName(role)}`)}" ${checked} ${disabled} /></label>
       </td>`;
@@ -236,7 +238,7 @@ export function renderAssistantSiteControls(policy, members, opts) {
       </div>`,
     limits: () => `<div class="summary-block">
         <h3>Limits</h3>
-        <p class="muted">How many each person can use before the count starts again. The App owner sets the most for each.</p>
+        <p class="muted">How many each person can use before the count starts again. The Barakah admin sets the most for each.</p>
         <div class="fields-grid stack-mt-10">
           ${QUOTA_FIELDS.map((q) => {
             const min = ASSISTANT_POLICY_CONSTRAINTS[q.minKey];
@@ -244,7 +246,7 @@ export function renderAssistantSiteControls(policy, members, opts) {
             const max = Math.min(ASSISTANT_POLICY_CONSTRAINTS[q.maxKey], cap ?? Infinity);
             const fixed = q.key === "chatRateWindowHours" && allowed?.resetHours;
             const id = `quota-${q.key}`;
-            const hint = fixed ? `Set by the App owner to ${allowed.resetHours} hours.` : cap !== null && cap !== undefined ? `Up to ${cap}.` : "";
+            const hint = fixed ? `Set by the Barakah admin to ${allowed.resetHours} hours.` : cap !== null && cap !== undefined ? `Up to ${cap}.` : "";
             return `<div class="field">
               <label for="${escAttr(id)}">${esc(q.label)}</label>
               <input id="${escAttr(id)}" type="number" inputmode="numeric" data-assistant-quota="${escAttr(q.key)}" min="${min}" max="${max}" value="${escAttr(String(fixed ? allowed.resetHours : policy[q.key] ?? ""))}" ${fixed ? "disabled" : ""} ${hint ? `aria-describedby="${escAttr(id)}-hint"` : ""} />
@@ -255,7 +257,7 @@ export function renderAssistantSiteControls(policy, members, opts) {
       </div>`,
     voice: () => `<div class="summary-block">
         <h3>Languages to speak</h3>
-        ${allowed?.languages ? '<p class="muted">The App owner chooses which languages your household can use.</p>' : ""}
+        ${allowed?.languages ? '<p class="muted">The Barakah admin chooses which languages your household can use.</p>' : ""}
         <div class="assistant-locale-grid">${localeChecks}</div>
         <div class="field stack-mt-10">
           <label>Starts in</label>
@@ -300,7 +302,7 @@ export function assistantPolicyPatchFromDom(root) {
   const panel = root.querySelector?.('[data-assistant-site-controls="1"]') || root;
   const patch = {};
 
-  // A locked control is the App owner's to set: leave the household's own choice as it was.
+  // A locked control is the Barakah admin's to set: leave the household's own choice as it was.
   panel.querySelectorAll("[data-assistant-toggle]").forEach((el) => {
     const key = el.getAttribute("data-assistant-toggle");
     if (key && !el.disabled) patch[key] = el.checked;

@@ -15,6 +15,18 @@ function isSafeHref(href) {
   return /^(https?:\/\/|mailto:)/i.test(h);
 }
 
+/** An address as it is compared: no "https://", "www." or last slash, and look-alike letters made plain. */
+const bareAddress = (text) => text.normalize("NFKC").replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+const ADDRESS_IN = /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}.-])[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,6}\.\p{L}{2,24}(?![\p{L}\p{N}])(?:\/\S*)?/giu;
+
+/** Whether a link's words are, or hold, an address other than the one it opens. */
+function namesAnotherPlace(href, label) {
+  const target = bareAddress(href);
+  const host = target.split(/[/?#]/)[0];
+  const said = label.normalize("NFKC").replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, "");
+  return (said.match(ADDRESS_IN) || []).some((one) => ![target, host].includes(bareAddress(one)));
+}
+
 /**
  * Prefer the literal address/URL as visible text for contact-style links.
  * @param {string} href
@@ -28,7 +40,7 @@ function literalLinkLabel(href, label) {
     return email || raw || h;
   }
   if (/^https?:\/\//i.test(h)) {
-    if (!raw || /^(link|url|website|site|here|click here|contact)$/i.test(raw)) {
+    if (!raw || /^(link|url|website|site|here|click here|contact)$/i.test(raw) || namesAnotherPlace(h, raw)) {
       return h;
     }
   }
@@ -515,15 +527,42 @@ async function mountAssistantMermaidNow(root, opts = {}) {
  * While it renders, send style attributes through the CSSOM and keep the <style> text
  * for insertStyledSvg. Renders are serialized by mermaidMountChain, so the swap is brief.
  */
+/** What can make a box in a diagram a link, run something, or fetch a picture from elsewhere. */
+const DIAGRAM_LINK = /^\s*(?:click|href|callback|call)\s|^\s*links?\s+(?![-=<.~]).*[@{"]|:\/\/|\bjavascript:|@\{[^}]*\bimg\b/i;
+
+/** The statements on a line of a diagram: ";" ends one, except inside quotes. A line with an open quote is cut at each. */
+function statementsOf(line) {
+  const parts = line.split(";");
+  if ((line.split('"').length - 1) % 2) return parts;
+  const whole = [];
+  let open = false;
+  for (const part of parts) {
+    if (open) whole[whole.length - 1] += `;${part}`;
+    else whole.push(part);
+    if ((part.split('"').length - 1) % 2) open = !open;
+  }
+  return whole;
+}
+
 /**
- * A diagram from the assistant may not link anywhere: "click" lines would turn a box into a link
- * to any site, so they are taken out before Mermaid sees the diagram.
+ * A diagram from the assistant may not link anywhere: "click" would turn a box into a link to any site, so it is
+ * taken out before Mermaid sees the diagram, and so are the directives that change Mermaid's settings.
  * @param {string} src
  */
 export function withoutDiagramLinks(src) {
-  return String(src || "")
-    .split("\n")
-    .filter((line) => !/^\s*(click|href|callback)\s/i.test(line))
+  let text = String(src || "");
+  // Again until nothing changes: taking one out can join the pieces around it into another.
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/^\s*---[ \t]*\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/, "").replace(/%%\{[\s\S]*?(?:\}%%|$)/g, "");
+  }
+  return text
+    .split(/\r\n|[\n\r\u2028\u2029]/)
+    .flatMap((line) => {
+      const all = statementsOf(line);
+      const kept = all.filter((one) => !DIAGRAM_LINK.test(one));
+      return all.length === kept.length ? [line] : kept.some((one) => one.trim()) ? [kept.join(";")] : [];
+    })
     .join("\n");
 }
 

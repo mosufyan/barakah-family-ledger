@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as ASK } from "../api/assistant/ask.js";
 import { POST as PROPOSE } from "../api/assistant/draft.js";
 import { POST as CONFIRM } from "../api/assistant/draft/confirm.js";
@@ -16,6 +16,10 @@ import { open, openText } from "../lib/dataCrypto.js";
 import { freshBook } from "../src/daily/book.js";
 import { addDays, monthHolding } from "../src/daily/day.js";
 import { putLedger, savedLedger } from "./helpers/ledger.js";
+
+// The made-up household lives in December 2026, so the server's clock stands there too, whatever today is.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T18:00:00Z") }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const TODAY = "2026-12-21";
 const wallet = (id, name, kind, currency) => ({ id, name, kind, currency, icon: "creditcard.fill", color: "#3D7A9A", opening: 1000, inNetWorth: true, archived: false });

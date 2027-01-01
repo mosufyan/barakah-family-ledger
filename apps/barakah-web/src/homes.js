@@ -4,6 +4,7 @@
  * moves. Every other country is in `year.more`, and its rate in `year.rates`.
  */
 import { COUNTRIES, MONEY, countryName, currencyOf } from "./countries.js";
+import { LIMITS } from "./limits.js";
 
 export const LIST_TYPES = ["expense", "income", "invest", "fixed"];
 const FIRST = {
@@ -14,7 +15,8 @@ const KINDS = new Map(Object.entries(FIRST).flatMap(([country, lists]) => LIST_T
 
 /** What a household has when it never chose. */
 export const HOMES = Object.keys(FIRST);
-export const MOST_HOMES = 12;
+/** A household cannot add more than this. What is saved already is never left out because of it. */
+export const MOST_HOMES = LIMITS.countries;
 export const isFirst = (country) => Object.hasOwn(FIRST, country);
 export const isHome = (country) => COUNTRIES.has(country);
 
@@ -106,6 +108,24 @@ export function homesOf(state) {
   const found = [...HOMES, ...Object.values(state?.years || {}).flatMap(moreIn)].filter((code) => yearsWith(state, code).length);
   return [...new Set([...(chosen.length ? chosen : HOMES), ...found])];
 }
+
+/**
+ * The countries a report or an export speaks of. The USA and India have lines of their own, each only when the
+ * household has that country; `more` is every other one.
+ */
+export function placesOf(state) {
+  const all = homesOf(state);
+  const [usa, india] = [all.includes("US"), all.includes("IN")];
+  return { usa, india, both: usa && india, more: all.filter((x) => !isFirst(x)) };
+}
+/** The rate to print for a country other than the USA and India, or null when the year has none: nobody set one, and it has no lists there. */
+export const knownRate = (year, country) =>
+  (currencyOf(country) === "USD" || Number(year?.rates?.[currencyOf(country)]) > 0 || moreIn(year).includes(country) ? rateFor(year, country) : null);
+const fourDecimals = (rate) => String(Number(rate.toFixed(4)));
+/** "₹92.42 for $1", one for each currency the household's countries use. Reports with both the USA and India give the rupees alone, as they always have. */
+export const ratesSaid = (state, year, words = fourDecimals) =>
+  (placesOf(state).both ? ["INR"] : currenciesOf(state).filter((code) => code === "INR" || homesOf(state).some((x) => code !== "USD" && currencyOf(x) === code && knownRate(year, x))))
+    .map((code) => `${MONEY.get(code).symbol}${words(rateIn(year, code))} for $1`);
 
 /** The money the household's countries use, with dollars always among them. */
 export const currenciesOf = (state) => {

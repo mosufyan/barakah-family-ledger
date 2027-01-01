@@ -3,6 +3,7 @@
  * demo with one picture per step. The website and the iPhone app both read this list.
  * Every name and amount here is made up. {H1} and {H2} become the household's own homes.
  */
+import { CHANGE_GUIDES, changesOn } from "./assistant/changes.js";
 const TEAL = "#145C5F", SKY = "#2C5C78", NIGHT = "#232B58", SLATE = "#2B3A4A";
 const MINT = "#2FB79A", CORAL = "#E0664C", BLUE = "#3D7A9A", GOLD = "#DDA033", VIOLET = "#8C6BB8", INDIGO = "#5B63A8", GREEN = "#5F9A46", GREY = "#6B7FA8";
 
@@ -27,7 +28,7 @@ const tap = (block) => ({ ...block, tap: true });
 /** A step in words, and its picture. `ios` replaces the words where the two apps differ. */
 const step = (web, scene, ios) => ({ web, ios: ios || web, scene });
 
-const ALL = ["owner", "editor", "viewer"], EDIT = ["owner", "editor"], OWNER = ["owner"];
+const ALL = ["owner", "editor", "contributor", "viewer"], EDIT = ["owner", "editor"], OWNER = ["owner"];
 /** `web` and `ios` say where "Try it" goes. A guide without one of them is not shown in that app.
  * `webFor` or `iosFor` narrows who sees it in that app, where the two apps allow different people. */
 const GUIDES = [
@@ -47,22 +48,22 @@ const GUIDES = [
     steps: [
       step("In Family, open the ••• menu at the top.", [top("Family", "2026"), tap(row("dots", GREY, "More actions"))], "Open More, then Years and categories."),
       step("Choose Add a year.", [row("calendar", GOLD, "2026"), row("calendar", GOLD, "2025"), tap(btns("Add a year", "Add 2027"))], "Tap Add 2027."),
-      step("Change year with the arrows below the homes.", [top("Family", "2027"), tap(pick(["‹", "2027", "›"], 1)), done("Fixed costs are copied, without amounts")], "Tap a year to show it, or use the arrows below the homes in Family."),
+      step("Change year with the arrows below the homes.", [top("Family", "2027"), tap(pick(["‹", "2027", "›"], 1)), done("Fixed costs are copied, with their amounts")], "Tap a year to show it, or use the arrows below the homes in Family."),
     ] },
   { id: "roles", group: "Start here", for: ALL, icon: "person.2.fill", color: BLUE, title: "Who can do what",
-    about: "The Owner runs the household, Editors keep the family's money up to date, and Viewers look. Everyone has their own private Daily.",
+    about: "The Household owner runs it, Editors change Family, a Contributor's Daily counts in it, and Viewers look.",
     good: ["Nobody changes something by mistake", "Your Daily is yours alone until you share it"], web: "settings/profile", ios: "page/people",
     steps: [
       step("Open Settings, then Profile to see your role.", [top("Settings", "", "Sara, Editor", SLATE), tap(row("person", MINT, "Profile", "Editor"))], "Open More, then People to see your role."),
-      step("Editors add and change transactions. Viewers look and export.", [row("pencil", GOLD, "Editor", "Can change"), row("search", BLUE, "Viewer", "Can look")]),
-      step("Need more? Ask the Owner to change your role.", [me("Could I be an Editor?"), it("Done, you can add transactions now.")]),
+      step("Editors change Family. A Contributor's Daily counts in Family. Viewers only look.", [row("pencil", GOLD, "Editor", "Can change"), row("person", VIOLET, "Contributor", "Daily counts"), row("search", BLUE, "Viewer", "Can look")]),
+      step("Need more? Ask the household owner to change your role.", [me("Could I be an Editor?"), it("Done, you can add transactions now.")]),
     ] },
 
   { id: "start-household", group: "Start here", for: OWNER, icon: "house.fill", color: MINT, title: "Start a household from an invite",
-    about: "A new household starts from a private link the App owner sends. Whoever opens it becomes the Owner.",
+    about: "A new household starts from a private link the Barakah admin sends. Whoever opens it becomes the Owner.",
     good: ["Other households cannot see yours", "You choose who joins, and what they can do"], web: "settings/recovery", ios: "page/security",
     steps: [
-      step("Open the start link from the App owner. It works once, for 7 days.", [top("Start the Rivera household"), field("Your email", "ana@example.com")]),
+      step("Open the start link from the Barakah admin. It works once, for 7 days.", [top("Start the Rivera household"), field("Your email", "ana@example.com")]),
       step("Use the email it was sent to, and choose a password.", [field("Choose a password", "••••••••"), tap(btn("Start the household"))]),
       step("Then make your recovery key and invite your family.", [tap(row("key", GOLD, "Recovery key")), row("person.2.fill", BLUE, "Invite someone"), done("Your household is ready")]),
     ] },
@@ -99,7 +100,7 @@ const GUIDES = [
     steps: [
       step("Open the new year in Transactions, choose Fixed, then click the Bring from button. It names the earlier year.", [top("Transactions", "2027", "", SKY), tap(btn("Bring from 2026"))], "Open the new year in Transactions, choose Fixed, then tap the clock at the top."),
       step("Tick what to copy.", [sw("Rent"), sw("School fees"), tap(sw("Holiday", false))]),
-      step("Choose if the amounts come too, then bring them in.", [sw("Include amounts from 2026"), tap(btn("Bring 2 fixed costs")), done("2 fixed costs added from 2026")]),
+      step("Choose if the amounts come too, then bring them in.", [sw("Copy the amounts too"), tap(btn("Bring 2 fixed costs")), done("2 fixed costs added from 2026")]),
     ] },
   { id: "categories", group: "Family", for: EDIT, icon: "tag.fill", color: CORAL, title: "Make your own categories",
     about: "Add categories that fit your family. They work everywhere, the assistant included.",
@@ -109,7 +110,7 @@ const GUIDES = [
       step("Click New category.", [field("Category", "Food"), tap(btn("New category"))], "Tap Add a category."),
       step("Choose its type, name it, then click Add category.", [tap(field("Name", "Pets")), btns("Add category", "Add"), done("Pets is ready to use")], "Name it, then tap Add."),
     ] },
-  { id: "exchange-rate", group: "Family", for: EDIT, icon: "arrow.left.arrow.right", color: GOLD, title: "Set the year's exchange rates",
+  { id: "exchange-rate", group: "Family", for: OWNER, icon: "arrow.left.arrow.right", color: GOLD, title: "Set the year's exchange rates",
     about: "This year follows today's rate until you freeze it. A finished year keeps its own rate, in Family, Daily and Zakat.",
     good: ["The rates used show under every combined total", "Freeze a finished year so it never moves"], web: "dashboard", ios: "dashboard",
     steps: [
@@ -122,16 +123,16 @@ const GUIDES = [
     good: ["Filter by money, Daily, sharing, security or settings", "Easy to spot a mistake and fix it"], web: "activity", ios: "page/activity",
     steps: [
       step("Open Activity.", [top("Activity", "", "", SLATE), tap(row("clock", BLUE, "Activity"))], "Open More, then Activity."),
-      step("Each row shows what changed, who did it and when.", [row("banknote.fill", MINT, "Sara added Groceries", "2 min"), row("lock.fill", BLUE, "Omar signed in", "1 hr"), row("hands.sparkles.fill", GOLD, "App owner saw yearly totals", "Today")]),
+      step("Each row shows what changed, who did it and when.", [row("banknote.fill", MINT, "Sara added Groceries", "2 min"), row("lock.fill", BLUE, "Omar signed in", "1 hr"), row("hands.sparkles.fill", GOLD, "Barakah admin saw yearly totals", "Today")]),
       step("Choose a kind to see only that.", [tap(pick(["All", "Money", "Security"], 1)), row("banknote.fill", MINT, "Omar changed Rent", "1 hr")]),
       step("Choose Me or Others to see your own changes or everyone else's.", [tap(pick(["Everyone", "Me", "Others"], 1)), row("banknote.fill", MINT, "You added Groceries", "2 min")]),
     ] },
   { id: "reports", group: "Family", for: ALL, icon: "export", color: CORAL, title: "Make a report to print or share",
-    about: "Turn the year into a designed PDF, an Excel file, a CSV or a picture.",
+    about: "Turn the year into a designed PDF with the Dashboard's figures, rates and charts, an Excel file, a CSV or a picture.",
     good: ["Ready for an accountant or a family talk", "Send it with WhatsApp, Messages or email"], web: "dashboard", ios: "page/exports",
     steps: [
       step("In Family, click the Export arrow at the top.", [top("Family", "2026"), tap(row("export", CORAL, "Export"))], "Open More, then Reports and backup."),
-      step("Choose PDF, Excel, CSV or a picture.", [tap(pick(["PDF", "Excel", "CSV"], 0)), row("doc", GREY, "Barakah 2026")]),
+      step("Choose PDF, Excel, CSV or a picture. Turn off any part of the PDF you don't need.", [tap(pick(["PDF", "Excel", "CSV"], 0)), sw("Rates and giving", true), sw("Every transaction", false)]),
       step("Check the preview, then save or share.", [ring(58, "Preview"), tap(btn("Share"))]),
     ] },
 
@@ -151,7 +152,7 @@ const GUIDES = [
     steps: [
       step("In Zakat, click Add something you own.", [top("Zakat", "", "", NIGHT), tap(btn("+ Add something you own", INDIGO))], "In Zakat, tap Add something you own or owe."),
       step("Choose what it is.", [row("banknote.fill", MINT, "Savings"), tap(row("rise", BLUE, "Shares")), row("house.fill", CORAL, "Property to sell")]),
-      step("Type the amount and save.", [field("Amount", "$9,500"), field("How much counts", "30%"), tap(btn("Save", INDIGO))]),
+      step("Type the amount and save.", [field("Amount", "$9,500"), field("How much of it counts", "30%"), tap(btn("Save", INDIGO))]),
       step("For a 401(k), IRA, pension or NPS, add the tax and penalty you would pay to cash it out today.", [field("Tax if cashed out", "22%"), field("Early withdrawal penalty", "10%"), row("building.columns.fill", BLUE, "Counts after tax", "$6,460")]),
     ] },
   { id: "gold", group: "Zakat", for: EDIT, icon: "sparkles", color: GOLD, title: "Use today's gold and silver price",
@@ -167,9 +168,9 @@ const GUIDES = [
     good: ["The answer fits your practice", "Each choice is explained"], web: "zakat", ios: "zakat",
     steps: [
       step("In Zakat, go down to Your rules.", [top("Zakat", "", "", NIGHT), tap(row("gear", VIOLET, "Your rules"))]),
-      step("Choose the least amount (nisab), how much of long-term shares counts, and a lunar or solar year.", [tap(pick(["Gold minimum", "Silver minimum"], 1)), pick(["Lunar year", "Solar year"], 0)]),
-      step("Choose the weights: Hanafi (87.48 g gold, 612.36 g silver) or rounded (85 g, 595 g).", [tap(pick(["Hanafi", "Rounded"], 0)), row("sparkles", GOLD, "Silver minimum", "612.36 g")]),
-      step("The amount due changes at once. Ask a scholar if unsure.", [top("Zakat due", "$640", "Silver minimum", NIGHT), done("Rules saved")]),
+      step("Choose the least amount (nisab), how much of long-term shares counts, and a lunar or solar year.", [tap(pick(["87.48 g of gold", "612.36 g of silver"], 1)), pick(["Lunar year", "Solar year"], 0)]),
+      step("Choose the weights: Hanafi (87.48 g gold, 612.36 g silver) or rounded (85 g, 595 g).", [tap(pick(["Hanafi", "Rounded"], 0)), row("sparkles", GOLD, "Least amount", "612.36 g of silver")]),
+      step("The amount due changes at once. Ask a scholar if unsure.", [top("Zakat due", "$640", "Above 612.36 g of silver", NIGHT), done("Rules saved")]),
     ] },
 
   { id: "zakat-date", group: "Zakat", for: EDIT, icon: "calendar", color: INDIGO, title: "Keep your zakat date",
@@ -223,13 +224,13 @@ const GUIDES = [
       step("See the year's total and each month. Below zero means more was spent than earned.", [top("Saved in 2026", "$8,400"), bars([5, 3, 6, 4, 7, 5])]),
       step("Moving money between your own wallets does not change it.", [row("arrow.left.arrow.right", BLUE, "To Rainy day fund", "$300"), done("Saved stays the same")]),
     ] },
-  { id: "daily-share", group: "Daily", for: ALL, icon: "person.2.fill", color: MINT, title: "Share your Daily with the household",
-    about: "Let everyone in the household open your Daily. It is off until you turn it on.",
-    good: ["Keep any wallet private", "Turn it off again at any time"], web: "daily/tools", ios: "page/tools",
+  { id: "daily-share", group: "Daily", for: ALL, icon: "person.2.fill", color: MINT, title: "Choose who sees your Daily",
+    about: "Share your Daily with the people you choose, or with everyone. Only you see it until you do.",
+    good: ["Each person can view, or view and edit", "Keep any wallet private, and stop at any time"], web: "daily/tools", ios: "page/tools",
     steps: [
       step("Open Daily tools, then Sharing.", [top("Daily tools"), tap(row("person.2.fill", MINT, "Sharing", "Only you can see it"))], "Open More, Daily tools, then Sharing."),
-      step("Turn on Share my Daily with the household. The Owner and Editors can add and change transactions. Viewers only look.", [tap(sw("Share my Daily with the household"))]),
-      step("Turn on the wallets to keep under Private wallets, then save.", [sw("Rainy day fund"), sw("Everyday bank", false), tap(btn("Save"))]),
+      step("Choose People I choose and add someone, or choose Everyone. Then pick Can view, or Can view and edit. Viewers can only view.", [pick(["Only me", "People I choose", "Everyone"], 1), row("person", VIOLET, "Omar", "Contributor"), tap(pick(["Can view", "Can view and edit"], 0))]),
+      step("Turn on the wallets to keep under Private wallets, then save. To end it later, choose Stop beside a name.", [sw("Rainy day fund"), sw("Everyday bank", false), tap(btn("Save"))]),
       step("To open a Daily someone shared with you, choose their name at the top of Daily.", [tap(pick(["My Daily", "Omar's Daily"], 1))]),
     ] },
   { id: "daily-budget", group: "Daily", for: ALL, icon: "list", color: GOLD, title: "Plan your budget",
@@ -302,18 +303,18 @@ const GUIDES = [
       step("Set colours and usual choices in Settings.", [tap(sw("Show cents")), field("New transactions start with", "Coffee")]),
     ] },
   { id: "daily-export", group: "Daily", for: ALL, icon: "export", color: CORAL, title: "Save or share your Daily",
-    about: "A designed PDF, a short or full picture, Excel or CSV, for any dates.",
-    good: ["Keep your own records", "Share a neat summary, with wallets left out if you like"], web: "daily/tools", ios: "page/tools",
+    about: "A designed PDF or picture with the same cards as the Dashboard, or Excel or CSV that Barakah can import again, for any dates.",
+    good: ["Savings, expense, investment and giving rates", "You choose what goes in: transactions, wallets, net worth"], web: "daily/tools", ios: "page/tools",
     steps: [
       step("Open Daily tools, then Export.", [tap(row("export", CORAL, "Export")), row("import", BLUE, "Import")], "Open More, Daily tools, then Export."),
-      step("Choose the kind and the dates.", [tap(pick(["PDF", "Picture", "Excel"], 0)), pick(["Month", "Year", "Days"], 0), sw("Include wallets", false)]),
+      step("Choose the kind, the dates and what to include. Wallets and net worth are off until you turn them on.", [tap(pick(["PDF", "Picture", "Excel"], 0)), pick(["Month", "Year", "Days"], 0), sw("Transactions", true), sw("Net worth", false)]),
       step("Check it, then save or share.", [ring(46, "December"), tap(btn("Share"))]),
     ] },
-  { id: "daily-import", group: "Daily", for: ALL, icon: "import", color: GREEN, title: "Bring in another app's data",
-    about: "Import a CSV or Excel file from another money app, your bank or a spreadsheet. Its wallets come too.",
+  { id: "daily-import", group: "Daily", for: ALL, icon: "import", color: GREEN, title: "Bring in a file",
+    about: "Import the CSV or Excel file Barakah exported, or one from another money app, your bank or a spreadsheet. Its wallets come too.",
     good: ["Keep your history", "Check everything before it is added"], web: "daily/tools", ios: "page/tools",
     steps: [
-      step("Make a file with Date and Amount, and if you have them, Type, Wallet and Category.", [row("doc.text.fill", GREY, "Date, Type, Amount, Wallet, Category"), done("A sample file is under What the file needs")]),
+      step("Export from Barakah as CSV or Excel, and choose Everything. Or make a file with Date and Amount, and if you have them, Type, Wallet and Category.", [row("doc.text.fill", GREY, "Date, Type, Amount, Wallet, Category"), done("Import explains every column and has a sample file")]),
       step("Open Daily tools, then Import, and choose the file.", [tap(row("import", GREEN, "Import"))], "Open More, Daily tools, then Import."),
       step("Check what will be added and the wallets it sets up.", [top("Will be added", "214", "Wallets set up: 3"), row("basket.fill", MINT, "Groceries", "$62"), row("fuelpump.fill", BLUE, "Fuel", "$40")]),
       step("Removing or replacing an earlier import asks for your password first.", [tap(sw("Replace earlier imports")), btn("Import"), done("What you typed in stays")], "Removing or replacing an earlier import asks for Face ID or your passcode first."),
@@ -328,6 +329,19 @@ const GUIDES = [
       step("Type a question.", [me("What did we spend on food this year?"), it("Food came to $4,210, 19% of everything.")]),
       step("Ask what to do next, such as where you could spend less. Say yes to see each transaction.", [me("Analyse my last 3 months and show where I can save"), it("Restaurants went up by $120 a month."), ring(74, "Spent")]),
     ] },
+  { id: "plan-ahead", group: "Assistant", for: ALL, icon: "chart.bar.fill", color: GOLD, title: "Plan ahead and save more",
+    about: "Ask what next month or next year may cost, for a budget, or how to reach a goal.",
+    good: ["Worked out from your own past months", "Says how sure it is, and never guesses growth"], web: "assistant", ios: "assistant",
+    steps: [
+      step("Ask how you are doing.", [me("How am I doing with my money?"), it("You keep 24% of what comes in."), ring(24, "Kept")]),
+      step("Give it a goal and a date. It says what to put aside, and whether that fits.", [me("I want to save 12000 for Hajj in 2 years"), it("Put aside $500 a month. This fits.")]),
+      step("Ask for a budget. Check the card, then confirm to save it in your Daily.", [me("Create a budget from my last 6 months"), ask("Save this budget", "$2,450"), tap(btn("Confirm"))]),
+    ],
+    off: { steps: [
+      step("Ask how you are doing.", [me("How am I doing with my money?"), it("You keep 24% of what comes in."), ring(24, "Kept")]),
+      step("Give it a goal and a date. It says what to put aside, and whether that fits.", [me("I want to save 12000 for Hajj in 2 years"), it("Put aside $500 a month. This fits.")]),
+      step("Ask for a budget, then set it under Budget in your Daily.", [me("Create a budget from my last 6 months"), it("$2,450 a month would fit.")]),
+    ] } },
   { id: "assistant-ledger", group: "Assistant", for: EDIT, icon: "sparkles", color: MINT, title: "Tell it what to add",
     about: "Say what to add, change or delete in Family, such as a fixed cost. It shows a card first.",
     good: ["Nothing is saved until you confirm", "Green, amber or red shows how careful to be"], web: "assistant", ios: "assistant",
@@ -348,16 +362,26 @@ const GUIDES = [
   { id: "talk", group: "Assistant", for: ALL, icon: "mic", color: CORAL, title: "Ask aloud, or have a live call",
     about: "Ask aloud, or talk back and forth like a phone call.",
     good: ["Hands stay free", "Changes still wait for your confirmation"], web: "assistant", ios: "assistant",
+    off: { good: ["Hands stay free", "The same answers as typing"] },
     steps: [
       step("In the assistant, click Talk.", [top("What would you like to know?"), tap(btn("Talk"))], "In the assistant, tap Ask aloud or Talk live. The waves move while it listens."),
       step("Push to talk: hold, speak, let go.", [tap(btns("Hold to talk", "Ask aloud", CORAL)), me("How much zakat is due?")], "Ask aloud: speak, then tap Send."),
       step("For a live call, choose Live call and press the round button. Then just talk. You can cut in.", [row("pulse", MINT, "Live call", "0:42"), it("Zakat due is $612."), btn("End", CORAL)], "Talk live: just talk. Answers are read aloud and their charts show on the call. It carries on in the Dynamic Island if you leave the app."),
     ] },
-  { id: "ask-person", group: "Assistant", for: ["editor", "viewer"], icon: "person", color: GOLD, title: "Ask the Owner for help",
+  { id: "understand", group: "Assistant", for: ALL, icon: "sparkles", color: VIOLET, title: "Let the assistant understand you better",
+    about: "An AI service reads most of what you ask, to understand it better. It is off until you turn it on.",
+    good: ["Say it in your own words", "Your transactions, balances and answers are not sent by this"], web: "settings/understand", ios: "page/understand",
+    steps: [
+      step("Open Settings, then Understand me better.", [top("Settings", "", "", SLATE), tap(row("sparkles", VIOLET, "Understand me better"))], "Open More, then Understand me better."),
+      step("Read what is sent and what is hidden first.", [row("chat", BLUE, "What is sent"), row("shield", MINT, "What is hidden first"), row("lock.fill", CORAL, "What this never sends")]),
+      step("Turn it on at the bottom. It is only for you.", [tap(sw("Understand me better")), done("Turned on for you")]),
+      step("Turn it off here at any time. If the notice changes, you are asked again.", [tap(sw("Understand me better", false))]),
+    ] },
+  { id: "ask-person", group: "Assistant", for: ["editor", "contributor", "viewer"], icon: "person", color: GOLD, title: "Ask the household owner for help",
     about: "When the assistant is not enough, start a chat with the Owner.",
     good: ["A real person answers", "The Owner is told straight away"], web: "assistant", ios: "assistant",
     steps: [
-      step("In the assistant, choose Talk to the owner.", [it("I can't change that for you."), tap(btn("Talk to the owner"))], "In the assistant, tap the person at the top."),
+      step("In the assistant, choose Ask the household owner.", [it("I can't change that for you."), tap(btn("Ask the household owner"))], "In the assistant, tap the person at the top."),
       step("Write your question and send it.", [me("Could you check March's rent?"), row("clock", GREY, "Waiting for the owner")]),
       step("The answer comes in the same chat.", [me("Could you check March's rent?"), it("Fixed it, thank you!")]),
     ] },
@@ -397,7 +421,7 @@ const GUIDES = [
       step("Sign in again on the ones you still have.", [field("Email", "sara@example.com"), tap(btn("Sign in"))]),
     ] },
   { id: "backup", group: "Safety", for: EDIT, icon: "export", color: GOLD, title: "Export everything, and bring it back",
-    about: "Every year and your Daily in one locked Excel file, and one Import for any file Barakah makes.",
+    about: "Every year and your Daily in one locked Excel file, and one Import for any file Barakah makes. Receipt photos stay with your account.",
     good: ["Opens in Excel or Numbers with your password", "You tick what comes back in"], web: "settings/backup", ios: "page/exports",
     steps: [
       step("Open Settings, then Reports and backup. Choose Everything.", [top("Reports and backup", "", "", SLATE), tap(btn("Everything"))], "Open More, Reports and backup, then Export everything."),
@@ -439,6 +463,7 @@ const GUIDES = [
   { id: "faceid", group: "On your devices", for: ALL, icon: "lock.fill", color: BLUE, title: "Lock the app with Face ID",
     about: "Barakah asks for your face, fingerprint or passcode when it opens.",
     good: ["Private even if someone holds your phone", "Also checks you before the assistant saves a change"], ios: "more",
+    off: { good: ["Private even if someone holds your phone", "Opens with a look"] },
     steps: [
       step("Open More.", [top("More", "", "Sara", SLATE), sw("Lock with Face ID", false)]),
       step("Turn on Lock with Face ID.", [tap(sw("Lock with Face ID"))]),
@@ -470,31 +495,31 @@ const GUIDES = [
       step("When a change waits for your OK, hold the island and tap Confirm. Barakah opens and Face ID checks it is you.", [ask("Waiting for your OK", "", CORAL), tap(btn("Confirm")), btn("Cancel", BLUE)]),
     ] },
 
-  // ---- For the owner ----
-  { id: "owner-overview", group: "For the owner", for: OWNER, icon: "grid", color: MINT, title: "See what needs you",
-    about: "For the owner starts with what waits for you, most urgent first.",
+  // ---- Manage household ----
+  { id: "owner-overview", group: "Manage household", for: OWNER, icon: "grid", color: MINT, title: "See what needs you",
+    about: "Manage household starts with what waits for you, most urgent first.",
     good: ["Nothing important is missed", "Each one opens the page that settles it"], web: "owner/overview",
     steps: [
-      step("Open For the owner.", [top("For the owner", "", "2 things need you"), tap(row("key", TEAL, "For the owner"))]),
+      step("Open Manage household.", [top("Manage household", "", "2 things need you"), tap(row("key", TEAL, "Manage household"))]),
       step("Click one to deal with it.", [tap(row("person.2.fill", BLUE, "1 person asks to join")), row("chat", GOLD, "1 message waits")]),
     ] },
-  { id: "invite", group: "For the owner", for: OWNER, icon: "person.2.fill", color: BLUE, title: "Invite someone",
+  { id: "invite", group: "Manage household", for: OWNER, icon: "person.2.fill", color: BLUE, title: "Invite someone",
     about: "Send a private link so a family member can choose their own password.",
     good: ["You never handle their password", "You choose what they can do"], web: "owner/people/invites", ios: "page/people",
     steps: [
-      step("Open For the owner, People, then Invites.", [top("People"), tap(pick(["Members", "Requests", "Invites"], 2))], "Open More, People, then Invite someone."),
-      step("Type their email and choose Editor or Viewer.", [field("Email", "omar@example.com"), tap(pick(["Editor", "Viewer"], 1))], "Type their email and choose Read, or Read and change."),
+      step("Open Manage household, People, then Invites.", [top("People"), tap(pick(["Members", "Requests", "Invites"], 2))], "Open More, People, then Invite someone."),
+      step("Type their email and choose Contributor, Editor or Viewer. Each one shows what it can do.", [field("Email", "omar@example.com"), tap(pick(["Contributor", "Editor", "Viewer"], 0))], "Type their email and tap the role that fits. Each one shows what it can do."),
       step("Send it. The link works once and runs out.", [tap(btns("Send invite email", "Send")), done("Invite sent to Omar")], "Tap Send. If the email can't go out, share the link yourself."),
     ] },
-  { id: "manage-people", group: "For the owner", for: OWNER, icon: "person", color: VIOLET, title: "Change what people can do",
+  { id: "manage-people", group: "Manage household", for: OWNER, icon: "person", color: VIOLET, title: "Change what people can do",
     about: "Make someone an Editor or Viewer, sign out their devices, or take them out of the household.",
     good: ["Right access for each person", "Sign out someone's devices at once"], web: "owner/people/members", ios: "page/people",
     steps: [
-      step("Open For the owner, then People.", [top("People"), tap(row("person", VIOLET, "Omar", "Viewer"))], "Open More, then People, and tap ••• beside a person."),
-      step("Choose a role and save it.", [tap(pick(["Editor", "Viewer"], 0)), btns("Save role", "Save")], "Choose Make editor or Make viewer, then confirm."),
+      step("Open Manage household, then People.", [top("People"), tap(row("person", VIOLET, "Omar", "Viewer"))], "Open More, then People, and tap ••• beside a person."),
+      step("Choose a role and save it.", [tap(pick(["Contributor", "Editor", "Viewer"], 1)), btns("Save role", "Save")], "Choose Make Contributor, Make Editor or Make Viewer, then confirm."),
       step("You can also sign out their devices, or remove them from the household.", [row("person", VIOLET, "Omar", "Editor"), tap(btns("Sign out devices", "Sign out their devices")), btns("Remove", "Remove from the household", CORAL)], "The same menu signs out their devices, or removes them from the household."),
     ] },
-  { id: "secure-share", group: "For the owner", for: OWNER, icon: "send", color: VIOLET, title: "Share a file securely",
+  { id: "secure-share", group: "Manage household", for: OWNER, icon: "send", color: VIOLET, title: "Share a file securely",
     about: "Send a locked link that only the person you name can open, with a code to their email.",
     good: ["The file is locked before it leaves your device", "Nobody else can open the link, even if it is passed on"], web: "dashboard", ios: "page/exports",
     steps: [
@@ -502,53 +527,53 @@ const GUIDES = [
       step("Add their email and how long it lasts.", [field("Email address", "accountant@example.com"), tap(pick(["1 day", "7 days", "30 days"], 1))]),
       step("They open the link and type a code we email them.", [tap(code("604 218")), done("Opened")]),
     ] },
-  { id: "shared-files", group: "For the owner", for: OWNER, icon: "lock.fill", color: CORAL, title: "See or stop what you shared",
+  { id: "shared-files", group: "Manage household", for: OWNER, icon: "lock.fill", color: CORAL, title: "See or stop what you shared",
     about: "Every file you sent, who may open it, and whether they did.",
     good: ["Know that it arrived", "Stop a link the moment it is no longer needed"], web: "owner/shares", ios: "page/shares",
     steps: [
-      step("Open For the owner, then Shared files.", [top("Shared files"), row("lock.fill", VIOLET, "Barakah 2026.pdf", "Opened")], "Open More, then Shared files."),
+      step("Open Manage household, then Shared files.", [top("Shared files"), row("lock.fill", VIOLET, "Barakah 2026.pdf", "Opened")], "Open More, then Shared files."),
       step("Choose Stop sharing. The link ends at once.", [row("lock.fill", VIOLET, "Barakah 2026.pdf"), tap(btn("Stop sharing", CORAL)), done("Stopped")]),
     ] },
-  { id: "app-owner-help", group: "For the owner", for: OWNER, icon: "hands.sparkles.fill", color: GOLD, title: "Let the App owner help with money",
-    about: "When you ask the App owner for help, let them see your yearly totals for a while.",
-    good: ["Only totals, never single transactions or anyone's Daily", "It ends by itself, or the moment you stop it"], web: "owner/apphelp", ios: "page/appOwner",
+  { id: "app-owner-help", group: "Manage household", for: ALL, icon: "hands.sparkles.fill", color: GOLD, title: "Let the Barakah admin help you",
+    about: "Need help? Choose what the Barakah admin may see, whether they may change it, and for how long. They can ask, but only you can say yes.",
+    good: ["Your Daily is yours to give. Only the Household owner gives Family and Zakat", "It ends by itself or when you stop it, and Activity lists what they opened"], web: "settings/apphelp", ownerWeb: "owner/apphelp", ios: "page/appOwner",
     steps: [
-      step("Open For the owner, then App owner.", [top("App owner"), row("hands.sparkles.fill", GOLD, "Help with money", "Off")], "Open More, then App owner."),
-      step("Choose for how long: 1 hour, 1 day or 7 days.", [tap(btn("1 day")), done("On until tomorrow")], "Choose For 1 hour, For 1 day or For 7 days, then Allow."),
-      step("Everyone in the household sees the banner. Choose Stop now to end it early.", [row("hands.sparkles.fill", GOLD, "The App owner can see your yearly totals"), tap(btn("Stop now", CORAL))]),
+      step("Open Settings, then Barakah admin. Choose Give access beside what you want help with.", [top("Barakah admin"), row("calendar", VIOLET, "Your Daily", "Closed"), tap(btn("Give access"))], "Open More, then Barakah admin. Choose Give access under what you want help with."),
+      step("Choose View only, or View and edit. Then choose for how long, and Allow.", [pick(["View only", "View and edit"], 0), tap(pick(["1 hour", "24 hours", "7 days"], 1)), done("On until tomorrow")]),
+      step("A banner shows while it is on. Choose Stop to end it at once.", [row("hands.sparkles.fill", GOLD, "The Barakah admin can look at your Daily"), tap(btn("Stop", CORAL))]),
     ] },
-  { id: "messages", group: "For the owner", for: OWNER, icon: "chat", color: GOLD, title: "Answer your family's messages",
+  { id: "messages", group: "Manage household", for: OWNER, icon: "chat", color: GOLD, title: "Answer your family's messages",
     about: "When someone asks for a person, their chat arrives here.",
     good: ["Help without leaving the app", "Close or delete a chat when it is done"], web: "owner/messages", ios: "page/chats",
     steps: [
-      step("Open For the owner, then Chats with you.", [top("Chats with you"), tap(row("chat", GOLD, "Sara", "New"))], "Open More, then Chats with you."),
+      step("Open Manage household, then Chats with you.", [top("Chats with you"), tap(row("chat", GOLD, "Sara", "New"))], "Open More, then Chats with you."),
       step("Write your answer and send it.", [it("Could you check March's rent?"), me("Fixed it, thank you!"), tap(btn("Send"))]),
       step("Close the chat when it is settled.", [tap(btn("Close chat", GREY)), done("Closed")]),
     ] },
-  { id: "assistant-controls", group: "For the owner", for: OWNER, icon: "sparkles", color: CORAL, title: "Choose who uses the assistant",
-    about: "Choose what each role in your family may do with the assistant. The App owner sets its features and limits.",
+  { id: "assistant-controls", group: "Manage household", for: OWNER, icon: "sparkles", color: CORAL, title: "Choose who uses the assistant",
+    about: "Choose what each role in your family may do with the assistant. The Barakah admin sets its features and limits.",
     good: ["Let viewers ask but not change", "Make an exception for one person"], web: "owner/assistant", ios: "page/assistant",
     steps: [
-      step("Open For the owner, then Assistant access.", [top("Assistant access"), tap(pick(["People", "Options"], 0))], "Open More, then Assistant access."),
+      step("Open Manage household, then Assistant access.", [top("Assistant access"), tap(pick(["People", "Options"], 0))], "Open More, then Assistant access."),
       step("Set what each role may do.", [sw("Editors can add transactions"), sw("Viewers can change transactions", false)]),
       step("Save.", [tap(btn("Save")), done("Everyone gets the new settings")]),
     ] },
-  { id: "owner-emails", group: "For the owner", for: OWNER, icon: "shield", color: CORAL, title: "Get an email when you are needed",
+  { id: "owner-emails", group: "Manage household", for: OWNER, icon: "shield", color: CORAL, title: "Get an email when you are needed",
     about: "An email when someone asks for you, reaches a limit, or a change could not be saved.",
     good: ["Hear about it without opening the app", "Choose which ones you get"], web: "owner/safety",
     steps: [
-      step("Open For the owner, then Alerts.", [top("Alerts"), tap(row("shield", CORAL, "Alerts"))]),
+      step("Open Manage household, then Alerts.", [top("Alerts"), tap(row("shield", CORAL, "Alerts"))]),
       step("Choose which emails you want.", [sw("Someone asks for me"), sw("Someone reaches a limit"), sw("A change could not be saved", false)]),
       step("Save.", [tap(btn("Save")), done("Saved")]),
     ] },
-  { id: "health", group: "For the owner", for: OWNER, icon: "lock.fill", color: CORAL, title: "Check sign-in activity",
+  { id: "health", group: "Manage household", for: OWNER, icon: "lock.fill", color: CORAL, title: "Check sign-in activity",
     about: "See wrong passwords, codes and passkeys on your household's accounts.",
     good: ["Spot someone guessing a password", "Only your own household"], web: "owner/safety/sign-ins", ios: "page/signins",
     steps: [
-      step("Open For the owner, then Alerts, then Sign-in activity.", [top("Alerts"), tap(pick(["Emails", "Sign-in activity"], 1))], "Open More, then Sign-in activity."),
+      step("Open Manage household, then Alerts, then Sign-in activity.", [top("Alerts"), tap(pick(["Emails", "Sign-in activity"], 1))], "Open More, then Sign-in activity."),
       step("Look at failed sign-ins.", [row("lock.fill", CORAL, "Failed sign-in", "3 hr ago")]),
     ] },
-  { id: "recovery-key", group: "For the owner", for: OWNER, icon: "key", color: GOLD, title: "Make the household's recovery key",
+  { id: "recovery-key", group: "Manage household", for: OWNER, icon: "key", color: GOLD, title: "Make the household's recovery key",
     about: "One key that can open the encrypted data if the server ever loses its own.",
     good: ["The last safety net for years of records", "Kept only by you"], web: "settings/recovery", ios: "page/security",
     steps: [
@@ -563,8 +588,9 @@ export function guidesFor(app, role, homes = []) {
   const [h1 = "USA", h2 = homes.length === 1 ? "" : "India"] = homes.filter(Boolean);
   const named = (text) => (typeof text === "string" ? text.replaceAll("{H1}", h1).replaceAll("{H2}", h2 || h1) : text);
   const items = (block) => (block.items ? { ...block, items: [...new Set(block.items.map(named))] } : block);
-  return GUIDES.filter((g) => g[app] && (g[`${app}For`] || g.for).includes(role)).map((g) => ({
-    id: g.id, group: g.group, icon: g.icon, color: g.color, title: g.title, about: g.about, good: g.good, open: g[app],
+  const off = !changesOn();
+  return GUIDES.filter((g) => !(off && CHANGE_GUIDES.has(g.id))).map((g) => (off && g.off ? { ...g, ...g.off, steps: g.off.steps || g.steps } : g)).filter((g) => g[app] && (g[`${app}For`] || g.for).includes(role)).map((g) => ({
+    id: g.id, group: g.group, icon: g.icon, color: g.color, title: g.title, about: g.about, good: g.good, open: (app === "web" && role === "owner" && g.ownerWeb) || g[app],
     steps: g.steps.map((s) => ({
       words: s[app],
       scene: s.scene.map(({ ios, ...block }) => items(Object.fromEntries(Object.entries(app === "ios" && ios ? { ...block, title: ios } : block).map(([k, v]) => [k, named(v)])))),

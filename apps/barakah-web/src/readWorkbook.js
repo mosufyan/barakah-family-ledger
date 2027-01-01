@@ -278,8 +278,10 @@ export function readWorkbook(given) {
 /** One page as CSV text, so the Daily import reads it as it reads any CSV file. */
 export function pageAsCsv(rows) {
   const cell = (value) => {
-    const words = String(value ?? "");
-    return /[",\n\r]/.test(words) ? `"${words.replaceAll('"', '""')}"` : words;
+    const plain = String(value ?? "");
+    // The import takes one ' off words such as '=x, which a CSV file adds. An Excel page never had it added.
+    const words = /^'+[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(plain) ? `'${plain}` : plain;
+    return /[",\n\r;\t]/.test(words) ? `"${words.replaceAll('"', '""')}"` : words;
   };
   return rows.map((row) => row.map(cell).join(",")).join("\n");
 }

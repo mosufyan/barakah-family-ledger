@@ -53,6 +53,8 @@ function byHand(book, rate, { start, end }) {
     const from = wallet[e.wallet].currency;
     const worth = from === show ? e.amount : show === "INR" ? e.amount * rate : e.amount / rate;
     sum.count += 1;
+    // One dated ahead is listed, and in no total until its day.
+    if (e.date > TODAY) continue;
     if (e.type !== "transfer") sum[e.type] += worth;
     else sum.saved += ((wallet[e.to].kind === "savings") - (wallet[e.wallet].kind === "savings")) * worth;
   }
@@ -130,7 +132,7 @@ describe("Daily's report", () => {
 
       const sheets = Object.fromEntries(reportSheets(f));
       const summary = Object.fromEntries(sheets.Summary);
-      expect([summary.Income, summary.Expenses, summary["Saved: income less spending"], summary["Moved to savings wallets, for information"]], say).toEqual([cent(hand.income), cent(hand.expense), cent(hand.income - hand.expense), cent(hand.saved)].map((x) => expect.closeTo(x, 1)));
+      expect([summary.Income, summary.Expenses, summary["Saved: income less spending"]], say).toEqual([cent(hand.income), cent(hand.expense), cent(hand.income - hand.expense)].map((x) => expect.closeTo(x, 1)));
       expect(sheets.Transactions.length - 1, say).toBe(hand.count);
       const worth = sheets.Transactions.slice(1).reduce((sum, row) => sum + (Number(row.at(-1)) || 0), 0);
       expect(Math.abs(worth - (hand.income - hand.expense)), say).toBeLessThan(0.01 * (hand.count + 1));

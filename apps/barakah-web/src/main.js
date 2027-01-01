@@ -8,11 +8,12 @@ import "@fontsource/newsreader/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
+import "./roleView.css";
 import "./daily/daily.css";
 import { icon } from "./daily/icons.js";
 import { categorySections, compareWords, lineSymbol, lineTitle, looseWords, monthSections, yearCompare } from "./yearList.js";
 import { facts, shareStrip, yearBars, yearFacts, yearKey } from "./daily/yearChart.js";
-import { dashboardFigures, totalFigures } from "./figures.js";
+import { dashboardFigures, pastRatesNote, ratesOf, totalFigures } from "./figures.js";
 import { activityList } from "./activity.js";
 import { activityHtml, bigFigure, dashboardHtml, homeSwitch, moonHtml, offerClearing, pageTop, pills, togetherName, yearRatesHtml, YEAR_HERE } from "./pages.js";
 import { currencyOf, flagOf, MONEY } from "./countries.js";
@@ -75,7 +76,7 @@ import {
   ZAKAT_LUMP_INVEST,
   zakatCategory,
   zakatCounts,
-  zakatFillsItself,
+  zakatAlwaysListed, zakatFillsItself,
 } from "./zakat.js";
 import {
   adjustedRateFromPercent,
@@ -90,7 +91,7 @@ import {
   rateForKarat,
   zakatMetal,
 } from "./metals.js";
-import { defaultFxForYear, fetchUsdInrRate } from "./fx.js";
+import { defaultFxForYear, fetchUsdInrRate, fetchUsdInrRateForYear, finishedYearRate } from "./fx.js";
 import {
   moneyAllocation,
   wealthMix,
@@ -161,6 +162,7 @@ import {
   cloudRates,
   cloudLogout,
   cloudLogoutAll,
+  cloudSmartAnswers,
   cloudMe,
   cloudChangePassword,
   cloudMfaDisable,
@@ -211,7 +213,7 @@ import {
   cloudCheckStart,
   cloudDaily,
 } from "./cloud.js";
-import { appHelpAction, appHelpBannerHtml, appHelpState, mountAppHelp, openPausedPage, openStartPage } from "./appHelp/ui.js";
+import { HELP_ACTIONS, appHelpAction, appHelpBannerHtml, appHelpState, mountAppHelp, openPausedPage, openStartPage } from "./appHelp/ui.js";
 import { mergeLedger } from "./ledgerMerge.js";
 import { DEFAULT_ASSISTANT_POLICY, siteLockdownBanner } from "../lib/assistant/policy.js";
 import {
@@ -219,6 +221,7 @@ import {
   renderAssistantSiteControls,
   syncAssistantOverrideCapsUi,
 } from "./assistant/siteControlsUi.js";
+import { understandOffer } from "./assistant/understandOffer.js";
 import { mountAssistantWidget, unmountAssistantWidget } from "./assistant/widget.js";
 import {
   forgetOwnerLiveInbox,
@@ -226,6 +229,8 @@ import {
   renderOwnerLiveInboxPanel,
 } from "./assistant/ownerChatUi.js";
 import { renderLandingPage } from "./landing.js";
+import { givenRole, roleChangeNote, ROLES } from "./roles.js";
+import { limitsHtml, roleCardHtml, roleOptionsHtml, rolePickerHtml, rolesHtml, rulesHtml } from "./roleView.js";
 import { isInstalledPwa } from "./pwaMode.js";
 import { mountTurnstile, readTurnstileToken } from "./turnstileUi.js";
 import { enhanceAppMotion, enhanceLandingMotion, enhanceSheetMotion } from "./lpMotion.js";
@@ -242,8 +247,9 @@ import { FAILED_SIGN_INS, needsOwner, overviewHtml, spaceHtml } from "./settings
 import { getTheme, initTheme, themeToggleHtml, toggleTheme } from "./theme.js";
 import { watchModals } from "./modalFocus.js";
 
-/** The country on Daily's screen, for the assistant. Daily itself loads only when it is opened. */
-function dailyCountry() {
+/** The country on the screen, for the assistant, or "" for all of them. Daily itself loads only when it is opened. */
+function shownCountry() {
+  if (tab === "transactions") return txnCountry === EVERY ? "" : txnCountry;
   try {
     return tab === "daily" ? localStorage.getItem("family-ledger-daily-country") || "" : "";
   } catch {
@@ -361,13 +367,20 @@ const activeTxnKind = (country = oneCountry(), type = txnType) => kindFor(countr
 /** The country a new line goes in: the household's first while every country is on show. */
 const oneCountry = () => (txnCountry === EVERY ? homesOf(state)[0] : txnCountry);
 
+/** The currency someone chose to see, kept in this browser as the iPhone app keeps it. */
+const savedCurrency = (what) => {
+  try { return localStorage.getItem(`family-ledger-${what}`) || ""; } catch { return ""; }
+};
+function saveCurrency(what, value) {
+  try { localStorage.setItem(`family-ledger-${what}`, value); } catch { /* Private browsing: it lasts until the page is closed. */ }
+}
 /** A country or a currency that is on show may have been taken away, here or on another device. */
 function keepChoices() {
   const [homes, money] = [homesOf(state), currenciesOf(state)];
   if (homes.length < 2 ? txnCountry !== homes[0] : txnCountry !== EVERY && !homes.includes(txnCountry)) txnCountry = homes[0];
   if (dashHome !== "both" && (homes.length < 2 || !homes.includes(dashHome))) dashHome = "both";
-  if (!money.includes(dashCurrency)) dashCurrency = "USD";
-  if (!money.includes(zakatCurrency)) zakatCurrency = "USD";
+  dashCurrency = [savedCurrency("dash-currency"), dashCurrency].find((code) => money.includes(code)) || "USD";
+  zakatCurrency = [savedCurrency("zakat-currency"), zakatCurrency].find((code) => money.includes(code)) || "USD";
 }
 /** India came first in the footer and in the table of years, and still does. */
 const indiaFirst = () => [...homesOf(state)].sort((a, b) => (b === "IN") - (a === "IN"));
@@ -433,7 +446,7 @@ let householdAccessRequests = [];
 let assistantPolicy = null;
 /** Changed in the Owner console but not saved. Kept while moving between its pages. */
 let assistantDraft = null;
-/** What the App owner allows this household: features, the most for each limit, and languages. */
+/** What the Barakah admin allows this household: features, the most for each limit, and languages. */
 let assistantAllowed = null;
 /** Which page of Settings and of the Owner console is open. */
 let settingsAt = {};
@@ -471,8 +484,8 @@ let ledgerUpdatedAt = null;
 let cloudSaveChain = Promise.resolve();
 let cloudSaveSeq = 0;
 let inviteToken = "";
-/** What the household should know about the App owner: help with money, or a handover. */
-let appHelp = { grant: null, handover: null };
+/** What the household should know about the Barakah admin: help with money, or a handover. */
+let appHelp = { help: null, handover: null };
 let pausedShown = false;
 let resetToken = "";
 let resetInfo = null;
@@ -524,9 +537,9 @@ function investTypesFor(kind, country, keep) {
 
 function roleLabel() {
   if (householdMember) {
-    if (householdMember.role === "owner") return "Owner";
+    if (householdMember.role === "owner") return "Household owner";
     if (householdMember.role === "editor") return viewer() ? "Editor · locked" : "Editor";
-    return "Viewer";
+    return ROLES[householdMember.role]?.name || "Viewer";
   }
   return viewer() ? (state.role === "owner" ? "Owner · locked" : "Viewer") : "Owner";
 }
@@ -915,7 +928,7 @@ async function addYear() {
   if (viewer()) return toast("Viewers can look but not change things");
   const next = (yearList().map(Number).at(-1) || new Date().getFullYear()) + 1;
   const y = await askDaily({
-    title: "Add a year", words: "Fixed costs are copied from the latest year. Everything else starts empty.", label: "Year", value: String(next), yes: "Add year",
+    title: "Add a year", words: "Fixed costs and your zakat rules are copied from the latest year. Everything else starts empty.", label: "Year", value: String(next), yes: "Add year",
     inputmode: "numeric", maxlength: 4, check: (typed) => (/^\d{4}$/.test(typed) && Number(typed) >= 2000 && Number(typed) <= 2100 ? "" : "Enter a year from 2000 to 2100, such as 2027."),
   });
   if (!y) return;
@@ -934,37 +947,19 @@ async function addYear() {
   persist(`Added year ${y}`);
   toast(`${y} added · fixed costs copied from ${prev?.id || "the earlier year"}`);
   render();
-  // Optional templates for expense / income / invest (fixed already copied).
-  // Prefer last-used country/type when that kind has prior lines; else first match.
-  const nudgeOrder = [
-    [oneCountry(), txnType],
-    ...["expense", "income", "invest"].flatMap((type) => [...new Set(["IN", ...homesOf(state)])].map((country) => [country, type])),
-  ];
-  let nudgeCountry = null;
-  let nudgeType = null;
-  for (const [country, type] of nudgeOrder) {
-    if (type === "fixed") continue;
-    const kind = activeTxnKind(country, type);
-    const cands = priorYearsWithLines(state.years, y, kind, txnListForKind);
-    if (cands.length) {
-      nudgeCountry = country;
-      nudgeType = type;
-      break;
-    }
-  }
-  if (nudgeCountry && nudgeType) {
-    void confirmDaily({
-      title: "Bring the rest too?",
-      words: `Fixed costs were copied from ${prev?.id || "last year"}. Bring its expenses, income and investments too?`,
-      yes: "Bring them",
-      safe: true,
-    }).then((yes) => {
-      if (!yes) return;
-      txnCountry = nudgeCountry;
-      txnType = nudgeType;
-      render();
-      openBringFromPriorSheet();
-    });
+  // A finished year whose own rate is not in the app: look it up. Nothing about the household is sent.
+  if (canFetchLiveFx(y) || finishedYearRate(y) !== null) return;
+  const started = nextYear.summary.fxRate;
+  try {
+    const { rate, asOf } = await fetchUsdInrRateForYear(y);
+    const now = state.years[y];
+    if (!String(asOf).startsWith(y) || now?.summary?.fxRate !== started || now.fxFrozen) return;
+    now.summary.fxRate = rate;
+    syncFxDerived(now);
+    persist(`Looked up the exchange rate of ${y}`);
+    render();
+  } catch {
+    if (currenciesOf(state).includes("INR")) toast(`Could not look up the rate of ${y}. You can type it on the Year page.`);
   }
 }
 
@@ -973,7 +968,7 @@ async function deleteYear() {
   if (viewer()) return toast("Viewers can look but not change things");
   const y = state.activeYear;
   if (yearList().length <= 1) return toast("Keep at least one year");
-  if (!(await confirmDaily({ title: `Delete ${y}?`, words: `Everything in ${y} is deleted for the whole family. This can't be undone.`, yes: `Delete ${y}` }))) return;
+  if (!(await confirmDaily({ title: `Delete ${y}?`, words: `Everything in ${y} is deleted for the whole family. This can't be undone. If anyone's Daily has transactions in ${y}, the year comes back with their totals, but without its fixed costs and Zakat.`, yes: `Delete ${y}` }))) return;
   delete state.years[y];
   state.activeYear = yearList().at(-1);
   persist(`Deleted year ${y}`);
@@ -1237,7 +1232,7 @@ function openExportMenu() {
           ${exportChipGroup(
             "export-currency",
             "Currency",
-            currenciesOf(state).map((code) => [code, `${code} (${MONEY.get(code).symbol.trim()})`, code === "USD" ? "US books" : `${homeName(homeWith(code))} books`]),
+            currenciesOf(state).map((code) => [code, `${code} (${MONEY.get(code).symbol.trim()})`, code === "USD" ? (homesOf(state).includes("US") ? "US books" : "US dollars") : `${homeName(homeWith(code))} books`]),
             dashCurrency
           )}
 
@@ -1706,7 +1701,7 @@ function renderBringFromPriorSheet() {
         <input type="checkbox" data-action="bring-include-amounts" ${
           bringSheet.includeAmounts ? "checked" : ""
         } />
-        <span>Include amounts from ${escapeHtml(sourceYearId)}</span>
+        <span>Copy the amounts too</span>
       </label>
       <div class="auth-actions">
         <button type="button" class="ghost" data-action="bring-from-prior-dismiss">Cancel</button>
@@ -1978,8 +1973,8 @@ function upsertZakatAsset(year, patch) {
   const currency = MONEY.has(patch.currency) ? patch.currency : "USD";
   const country = isHome(patch.country) ? patch.country : "US";
   let idx = -1;
+  // Only the same row is replaced: someone can own two kinds of gold.
   if (patch.id) idx = list.findIndex((r) => r.id === patch.id);
-  if (idx < 0) idx = list.findIndex((r) => r.category === category);
   const grams = Number(patch.grams);
   const liveRate = Number(patch.liveRatePerGram);
   const adjRaw = patch.adjustedRatePerGram;
@@ -2009,6 +2004,8 @@ function upsertZakatAsset(year, patch) {
       Number.isFinite(pctRaw) && pctRaw >= 0 && pctRaw <= 100 ? pctRaw : null,
     karat,
     counts: zakatCounts(patch.counts),
+    // New from today: 401(k), IRA and crypto have their own rows, so this one leaves them out.
+    ...(idx < 0 && category === ZAKAT_LUMP_INVEST.id ? { apart: true } : {}),
   };
   const tax = AFTER_TAX.has(category) ? zakatTax(patch.taxPct) : null;
   const penalty = AFTER_TAX.has(category) ? zakatPenalty(patch.penaltyPct) : null;
@@ -2049,7 +2046,8 @@ function openZakatAssetModal(opts = {}) {
     category: opts.row?.category || "gold",
     label: opts.row?.label || "",
     amount: opts.row ? Number(opts.row.amount) || 0 : 0,
-    currency: opts.row?.currency || zakatCurrency,
+    // A filled-in value is worked out in the currency on show.
+    currency: (opts.row?.manual && opts.row.currency) || zakatCurrency,
     country: opts.row?.country || homeWith(zakatCurrency),
     notes: opts.row?.manual ? String(opts.row.notes || "") : "",
     grams: opts.row?.grams || 0,
@@ -2101,10 +2099,10 @@ function openZakatAssetModal(opts = {}) {
       `<option value="${escapeAttr(k.id)}" ${k.id === seedKarat ? "selected" : ""}>${escapeHtml(k.label)}</option>`
   ).join("");
   const pctOptions = [
-    `<option value="" ${pctPreset === "" ? "selected" : ""}>Use live rate</option>`,
+    `<option value="" ${pctPreset === "" ? "selected" : ""}>Use the rate as it is</option>`,
     ...LIVE_RATE_PERCENT_PRESETS.map(
       (p) =>
-        `<option value="${p}" ${pctPreset === String(p) ? "selected" : ""}>${p}% of live</option>`
+        `<option value="${p}" ${pctPreset === String(p) ? "selected" : ""}>${p}% of the rate</option>`
     ),
     `<option value="custom" ${pctPreset === "custom" ? "selected" : ""}>Custom rate…</option>`,
   ].join("");
@@ -2171,8 +2169,8 @@ function openZakatAssetModal(opts = {}) {
               </select>
             </label>
             <div class="field zakat-metal-rate">
-              <span>Rate per gram <em class="field-hint">live</em></span>
-              <input data-zakat-asset="live-rate" type="number" inputmode="decimal" step="0.0001" min="0" value="${seedLive || ""}" readonly aria-label="Live rate per gram" />
+              <span>Rate per gram <em class="field-hint" data-zakat-rate-age>${seedLive > 0 ? "as saved" : ""}</em></span>
+              <input data-zakat-asset="live-rate" type="number" inputmode="decimal" step="0.0001" min="0" value="${seedLive || ""}" readonly aria-label="Rate per gram" />
               <button type="button" class="ghost zakat-metal-fetch" data-action="zakat-fetch-metal">Look up today’s price</button>
               <p class="field-hint-text" data-zakat-rate-hint></p>
             </div>
@@ -2184,26 +2182,26 @@ function openZakatAssetModal(opts = {}) {
               <label class="field is-derived">
                 <span>Calculated amount</span>
                 <input data-zakat-asset="calc-amount" type="text" readonly tabindex="-1" />
-                <p class="field-hint-text">Grams × live rate</p>
+                <p class="field-hint-text">Grams × rate</p>
               </label>
             </div>
             <div class="zakat-metal-pair">
               <label class="field">
-                <span>Adjust vs live <em class="field-hint">optional</em></span>
-                <select data-zakat-asset="adjust-pct" aria-label="Percent of live rate">
+                <span>Adjust the rate <em class="field-hint">optional</em></span>
+                <select data-zakat-asset="adjust-pct" aria-label="Percent of the rate">
                   ${pctOptions}
                 </select>
               </label>
               <label class="field">
                 <span>Adjusted rate / gram</span>
                 <input data-zakat-asset="adjust-rate" type="number" inputmode="decimal" step="0.0001" min="0" value="${escapeAttr(seedAdj)}" ${pctPreset && pctPreset !== "custom" ? "readonly" : ""} />
-                <p class="field-hint-text">% of live, or custom</p>
+                <p class="field-hint-text">A part of the rate, or your own</p>
               </label>
             </div>
             <label class="field is-derived zakat-metal-final">
               <span>Final value</span>
               <input data-zakat-asset="final-amount" type="text" readonly tabindex="-1" />
-              <p class="field-hint-text">Saved amount · grams × adjusted (or live)</p>
+              <p class="field-hint-text">Saved amount · grams × rate</p>
             </label>
           </div>
         </div>
@@ -2256,6 +2254,7 @@ function openZakatAssetModal(opts = {}) {
   const metalCalc = host.querySelector("[data-zakat-metal-calc]");
   const karatField = host.querySelector("[data-zakat-karat-field]");
   const rateHint = host.querySelector("[data-zakat-rate-hint]");
+  const rateAge = host.querySelector("[data-zakat-rate-age]");
   const fetchBtn = host.querySelector("[data-action='zakat-fetch-metal']");
 
   const moneyLabel = (n, currency) => {
@@ -2292,6 +2291,9 @@ function openZakatAssetModal(opts = {}) {
     adjustRateInput.readOnly = true;
   };
 
+  /** Gold saved with a value and no weight keeps that value until grams are typed. */
+  const unweighed = isMetalZakatCategory(seed.category) && !(Number(seed.grams) > 0) ? Number(seed.amount) || 0 : 0;
+
   const refreshMetalMath = () => {
     const currency = currencySelect.value;
     const live = Number(liveRateInput.value) || 0;
@@ -2304,8 +2306,7 @@ function openZakatAssetModal(opts = {}) {
       adjustedRatePerGram: adjRaw === "" ? null : adjRaw,
     });
     calcAmountInput.value = moneyLabel(calc, currency);
-    finalAmountInput.value = moneyLabel(final, currency);
-    plainAmountInput.value = String(final);
+    finalAmountInput.value = moneyLabel(grams > 0 ? final : unweighed, currency);
     const unit = MONEY.get(currency).symbol.trim();
     const karat =
       zakatMetal(categorySelect.value) === "gold"
@@ -2359,15 +2360,38 @@ function openZakatAssetModal(opts = {}) {
     refreshMetalMath();
   };
 
+  /** What the price in the form is for. Another metal or currency needs its own. */
+  let pricedFor = "";
+  let looking = false;
+  let lookUps = 0;
+  const priceKey = () => `${zakatMetal(categorySelect.value)} ${currencySelect.value}`;
+  const dropOldPrice = () => {
+    if (pricedFor === priceKey()) return;
+    const had = Number(liveRateInput.value) > 0;
+    pricedFor = priceKey();
+    host.dataset.rate24k = "";
+    rateAge.textContent = "";
+    liveRateInput.value = "";
+    if (adjustPctSelect.value === "custom") adjustPctSelect.value = "";
+    applyAdjustFromPercent();
+    if ((had || looking) && isMetalZakatCategory(categorySelect.value)) void lookUpPrice();
+  };
+  pricedFor = priceKey();
+
   currencySelect.addEventListener("change", () => {
     syncCurrencyCountry();
+    dropOldPrice();
     refreshMetalMath();
   });
   countrySelect.addEventListener("change", () => {
     currencySelect.value = currencyOf(countrySelect.value);
+    dropOldPrice();
     refreshMetalMath();
   });
-  categorySelect.addEventListener("change", syncMetalMode);
+  categorySelect.addEventListener("change", () => {
+    dropOldPrice();
+    syncMetalMode();
+  });
   karatSelect.addEventListener("change", applyKaratToLive);
   gramsInput.addEventListener("input", refreshMetalMath);
   adjustPctSelect.addEventListener("change", () => {
@@ -2380,11 +2404,11 @@ function openZakatAssetModal(opts = {}) {
     refreshMetalMath();
   });
 
-  fetchBtn.addEventListener("click", async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  async function lookUpPrice() {
     const metal = zakatMetal(categorySelect.value);
     if (!metal) return;
+    const mine = ++lookUps;
+    looking = true;
     const currency = currencySelect.value;
     const karat = normalizeGoldKarat(karatSelect.value);
     fetchBtn.disabled = true;
@@ -2396,8 +2420,11 @@ function openZakatAssetModal(opts = {}) {
         perDollar: rateIn(year, currency),
         karat: metal === "gold" ? karat : "24",
       });
+      // Something else was chosen meanwhile, and its own price is on the way.
+      if (mine !== lookUps) return;
+      rateAge.textContent = "today";
       host.dataset.rate24k = String(quote.ratePerGram24k);
-      liveRateInput.value = String(quote.ratePerGram);
+      liveRateInput.value = String(metal === "gold" ? rateForKarat(quote.ratePerGram24k, karatSelect.value) : quote.ratePerGram);
       applyAdjustFromPercent();
       refreshMetalMath();
       toast(
@@ -2406,12 +2433,21 @@ function openZakatAssetModal(opts = {}) {
           : `Silver · ${currency} ${quote.ratePerGram}/g`
       );
     } catch (err) {
+      if (mine !== lookUps) return;
       console.error("Metal rate fetch failed", err);
       toast(err?.message || "Could not look up today’s price. Try again.");
     } finally {
-      fetchBtn.disabled = false;
-      fetchBtn.textContent = "Look up today’s price";
+      if (mine === lookUps) {
+        looking = false;
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = "Look up today’s price";
+      }
     }
+  }
+  fetchBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    return lookUpPrice();
   });
 
   host.addEventListener("click", (e) => {
@@ -2433,12 +2469,15 @@ function openZakatAssetModal(opts = {}) {
     const live = Number(liveRateInput.value) || 0;
     const adjRaw = adjustRateInput.value.trim();
     const pctVal = adjustPctSelect.value;
+    if (metal && grams > 0 && !(live > 0) && !(Number(adjRaw) > 0)) return toast("Look up today’s price first, or type your own rate per gram.");
     const amount = metal
-      ? metalFinalAmount({
-          grams,
-          liveRatePerGram: live,
-          adjustedRatePerGram: adjRaw === "" ? null : adjRaw,
-        })
+      ? grams > 0
+        ? metalFinalAmount({
+            grams,
+            liveRatePerGram: live,
+            adjustedRatePerGram: adjRaw === "" ? null : adjRaw,
+          })
+        : unweighed
       : Number(plainAmountInput.value) || 0;
     const karat = zakatMetal(category) === "gold" ? normalizeGoldKarat(karatSelect.value) : "";
     let adjustPercent = null;
@@ -2480,6 +2519,9 @@ function openZakatAssetModal(opts = {}) {
   }
 }
 
+/** Another row of the same kind, so deleting this one brings no filled-in value back. */
+const zakatHasTwin = (year, row) => Boolean(row?.id) && zakatAssetsList(year).some((r) => r.category === row.category && r.id !== row.id);
+
 function openZakatDeleteModal(row) {
   if (!row?.category) return;
   if (viewer()) {
@@ -2497,7 +2539,7 @@ function openZakatDeleteModal(row) {
   if (stored?.id) host.dataset.zakatDeleteId = stored.id;
   host.className = "txn-modal-host";
   const label = row.label || stored?.label || row.category;
-  const clearsToZero = zakatFillsItself(row.category);
+  const clearsToZero = zakatFillsItself(row.category) && !zakatHasTwin(year, stored);
   const isMetal = isMetalZakatCategory(row.category);
   host.innerHTML = `
     <div class="auth-backdrop" data-action="zakat-delete-dismiss"></div>
@@ -2505,7 +2547,7 @@ function openZakatDeleteModal(row) {
       <p class="eyebrow">Household · Zakat</p>
       <h2 id="zakat-delete-title">Delete asset</h2>
       <p class="muted">${
-        isMetal
+        isMetal && clearsToZero
           ? `This clears <strong>${escapeHtml(label)}</strong> to zero. You type in gold and silver yourself.`
           : clearsToZero
             ? `This clears <strong>${escapeHtml(label)}</strong> to zero. Choose “Use auto” later to fill it from earlier years again.`
@@ -2549,7 +2591,7 @@ function confirmZakatDelete(row, stored) {
   // Built-in / auto categories: write a zero override so delete sticks
   // (clearing would restore prior-year auto-fill and look like delete failed).
   // Pure custom extras: remove the row entirely.
-  if (zakatFillsItself(category)) {
+  if (zakatFillsItself(category) && !zakatHasTwin(year, stored)) {
     upsertZakatAsset(year, {
       id: stored?.id,
       category,
@@ -2572,9 +2614,11 @@ function confirmZakatDelete(row, stored) {
 }
 
 /** Looks up the metal the nisab is measured in. Nothing about the household is sent. */
+const nisabAsked = new Set();
 async function priceNisab(year) {
   const metal = normalizeZakatRules(year.zakatRules)?.nisab;
   if (!metal) return;
+  nisabAsked.add(`${year.id} ${metal}`);
   try {
     const { ratePerGram } = await fetchMetalRatePerGram({ metal, currency: "USD" });
     // The ledger may have been read again meanwhile, or the choice changed.
@@ -2604,6 +2648,7 @@ function renderZakat(year) {
     priorYears: selectedYears,
     customCategories: customs,
     displayCurrency: display,
+    homes: homesOf(state),
   });
   const disabled = viewer() ? "disabled" : "";
   const money = moneyIn(display);
@@ -2628,7 +2673,7 @@ function renderZakat(year) {
           <div class="zakat-prior-picker-head">
             <div>
               <h2>Earlier years that count</h2>
-              <p class="muted zakat-prior-picker-hint">What was left over and invested in these years is added to your wealth.</p>
+              <p class="muted zakat-prior-picker-hint">What was left over and invested in these years is added for you. Gold and silver are only what you enter.</p>
             </div>
             <div class="zakat-prior-presets">
               <button type="button" class="ghost" data-action="zakat-prior-all" ${disabled}>All</button>
@@ -2651,8 +2696,12 @@ function renderZakat(year) {
           </div>
         </div>`;
   // Everything someone could own is in the form; the table shows what they have.
-  const shown = sheet.rows.filter((r) => r.manual || r.amountUsd || zakatFillsItself(r.category));
+  const shown = sheet.rows.filter((r) => r.manual || r.amountUsd || zakatAlwaysListed(r.category));
   const rules = sheet.rules || normalizeZakatRules({});
+  // A new year keeps the choice of nisab but not last year's price: look it up once, after this page is drawn.
+  if (rules.nisab && !rules.pricePerGram && !viewer() && canFetchLiveFx(year.id)) {
+    queueMicrotask(() => nisabAsked.has(`${year.id} ${rules.nisab}`) || priceNisab(year));
+  }
   const rate = `${Number((sheet.rate * 100).toFixed(3))}%`;
   const next = rules.due ? nextZakatDue(rules.due, today()) : null;
   const daysTo = next ? daysBetween(today(), next.on) : 0;
@@ -2728,7 +2777,7 @@ function renderZakat(year) {
         title: "Zakat",
         body: `${moonHtml(sheet.paidUsd > 0 ? bigFigure(`Left to give for ${escapeHtml(year.label)}`, money(sheet.left)) : bigFigure(`To give for ${escapeHtml(year.label)}`, money(sheet.due)), sheet.dueUsd > 0 || sheet.due > 0)}
           ${sheet.paidUsd > 0 ? `<p class="d-hero-note zakat-paid">${money(sheet.due)} due, ${money(sheet.paid)} given so far${sheet.leftUsd === 0 ? ". All given." : "."}</p>` : ""}
-          <p class="d-hero-note">${sheet.belowNisab ? `Your wealth is below the nisab of ${money(sheet.nisab)}, so none is due.` : `${rate} of ${money(sheet.total)}${sheet.landDueUsd ? ", and land and finds" : ""}, for a ${rules.solar ? "solar" : "lunar"} year.`}</p>
+          <p class="d-hero-note">${sheet.belowNisab ? `Your wealth is below the nisab of ${money(sheet.nisab)}, so none is due on it.${sheet.landDueUsd ? ` ${money(sheet.due)} is due on land and finds.` : ""}` : `${rate} of ${money(sheet.total)}${sheet.landDueUsd ? ", and land and finds" : ""}, for a ${rules.solar ? "solar" : "lunar"} year.`}</p>
           <div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${categoryBtn}</div>`,
       })}
       <div class="b-split">
@@ -3448,12 +3497,13 @@ function syncAssistantWidgetMount() {
     // Their own picture beside what they ask, as in the iPhone app.
     me: () => avatarHtml(householdMember, { labelled: false }),
     getStatus: cloudGetAssistantStatus,
+    understand: understandOffer({ member: householdMember.id, load: cloudSmartAnswers, open: () => { goFromGuide("settings/understand"); app.querySelector(".s-title")?.focus({ preventScroll: true }); } }),
     // On Daily, “add 5 dollars for coffee” means their own Daily.
-    ask: afterSaving((given) => cloudAssistantAsk({ ...given, place: tab, country: dailyCountry() })),
+    ask: afterSaving((given) => cloudAssistantAsk({ ...given, place: tab, country: shownCountry() })),
     confirmDraft: async (opts) => {
       await saveWaiting();
       try {
-        return await cloudAssistantDraftConfirm({ ...opts, expectedUpdatedAt: ledgerUpdatedAt });
+        return await cloudAssistantDraftConfirm({ ...opts, country: shownCountry(), expectedUpdatedAt: ledgerUpdatedAt });
       } catch (err) {
         if (err?.status !== 409) throw err;
         // Someone else saved first. Show the latest, or every retry would fail too.
@@ -3498,15 +3548,15 @@ function syncAssistantWidgetMount() {
         render();
       }
     },
-    cancelDraft: cloudAssistantDraftCancel,
+    cancelDraft: (opts) => cloudAssistantDraftCancel({ ...opts, country: shownCountry() }),
     escalateLive: cloudAssistantLiveEscalate,
     pollLive: cloudAssistantLivePoll,
     messageLive: cloudAssistantLiveMessage,
-    voiceTurn: afterSaving((given) => cloudAssistantVoiceTurn({ ...given, place: tab, country: dailyCountry() })),
+    voiceTurn: afterSaving((given) => cloudAssistantVoiceTurn({ ...given, place: tab, country: shownCountry() })),
     voiceS2sSession: cloudAssistantVoiceS2sSession,
     voiceS2sLocale: cloudAssistantVoiceS2sLocale,
     voiceS2sEndSession: cloudAssistantVoiceS2sEndSession,
-    voiceS2sTool: afterSaving(cloudAssistantVoiceS2sTool),
+    voiceS2sTool: afterSaving((given) => cloudAssistantVoiceS2sTool({ ...given, place: tab, country: shownCountry() })),
     voiceS2sLog: cloudAssistantVoiceS2sLog,
     escapeHtml,
     escapeAttr,
@@ -3633,7 +3683,7 @@ async function refreshHouseholdMeta() {
   }
 }
 
-/** The App owner's help and any handover, for the banner. */
+/** The Barakah admin's help and any handover, for the banner. */
 function refreshAppHelp() {
   const who = householdMember?.id;
   void appHelpState().then((next) => {
@@ -4273,8 +4323,11 @@ async function setOwnerPin() {
   }
 }
 
+/** Only the household owner sets, freezes or frees a year's exchange rates. The server holds to it too. */
+const setsRates = () => !viewer() && (!householdMember || householdMember.isOwner);
+
 function setFxFrozen(frozen) {
-  if (viewer()) return toast("Viewers can look but not change things");
+  if (!setsRates()) return toast("Only the household owner can freeze or change a year’s exchange rate");
   const year = activeYear();
   if (!year) return;
   const next = Boolean(frozen);
@@ -4294,7 +4347,7 @@ function setFxFrozen(frozen) {
 let rateTyped = "";
 
 async function fetchLiveFx() {
-  if (viewer()) return toast("Viewers can look but not change things");
+  if (!setsRates()) return toast("Only the household owner can freeze or change a year’s exchange rate");
   if (fxBusy) return;
   const yid = String(state.activeYear);
   let year = state.years[yid];
@@ -4731,7 +4784,7 @@ function askInvestSource(country, value) {
   const sent = Object.values(state.years).reduce((n, y) => n + listFor(y, country, "invest").filter(fromDaily).length, 0);
   const place = escapeHtml(inHome(country));
   const body = chosen
-    ? `<p class="muted">Daily stops working out investments in ${place} from money moved into investment wallets.${sent ? ` The ${plural(sent, "transaction")} it worked out ${sent === 1 ? "is" : "are"} deleted, in every year.` : ""} Then add what you invested, or pick the transfers from Daily that were investments.</p>`
+    ? `<p class="muted">Daily stops working out investments in ${place} from money moved into investment wallets.${sent ? ` The ${plural(sent, "transaction")} it worked out ${sent === 1 ? "is" : "are"} deleted, in every year.` : ""} Any you added before come back. Then add what you invested, or pick the transfers from Daily that were investments.</p>`
     : `<p class="muted">Daily works out investments in ${place} again, from money moved into investment wallets. Investments you added step aside.</p>`;
   const host = investDialog(chosen ? `Choose investments in ${inHome(country)} yourself?` : `Let Daily work out investments in ${inHome(country)}?`,
     `${body}<div class="auth-actions"><button type="button" class="primary" data-action="invest-source-confirm" data-home="${escapeAttr(country)}" data-value="${chosen ? "chosen" : "daily"}">${chosen ? "Choose them myself" : "Use Daily"}</button><button type="button" data-action="invest-close">Cancel</button></div>`);
@@ -4825,7 +4878,7 @@ function renderTransactions(year) {
   const bringCandidates = bringCandidatesForActive();
   const bringDefaultId = defaultBringSourceYearId(bringCandidates);
   const bringBtn =
-    !disabled && bringDefaultId && !every
+    !disabled && bringDefaultId && !every && txnType === "fixed"
       ? `<button type="button" data-action="bring-from-prior">Bring from ${escapeHtml(bringDefaultId)}</button>`
       : "";
 
@@ -4833,7 +4886,7 @@ function renderTransactions(year) {
   let footerLabel = `${escapeHtml(countryLabel)} ${typeLabel.toLowerCase()} in ${escapeHtml(year.label)}`;
   let footerValue = (!total ? "" : txnType === "income" ? "+" : txnType === "expense" ? "−" : "") + totalPrimary;
   let footerMeta = totalAlt;
-  let extraBefore = "";
+  const extraBefore = "";
 
   if (every) {
     footerLabel = `${txnType === "fixed" ? "Fixed costs a year" : typeLabel} in all countries, ${escapeHtml(year.label)}`;
@@ -4890,23 +4943,25 @@ function renderTransactions(year) {
 
 /** The year's exchange rates, set on the Year page. */
 function yearRates(year) {
-  const disabled = viewer() ? "disabled" : "";
+  const disabled = setsRates() ? "" : "disabled";
   const yid = String(year.id || year.label);
   const liveFxAllowed = canFetchLiveFx(yid);
   const fxFrozen = Boolean(year.fxFrozen);
-  const note = fxFrozen
+  const note = disabled
+    ? liveFxAllowed && !fxFrozen
+      ? `Follows today’s rate until the household owner freezes it. Every total in ${escapeHtml(yid)} uses it.`
+      : `${escapeHtml(yid)} keeps this rate in Family, Daily and Zakat. Only the household owner can change it.`
+    : fxFrozen
     ? `Frozen for ${escapeHtml(yid)}.${liveFxAllowed ? " Unfreeze it to follow today’s rate." : " Unfreeze it to change it."}`
     : liveFxAllowed
       ? `Follows today’s rate until you freeze it or type your own. Every total in ${escapeHtml(yid)} uses it.`
-      : currenciesOf(state).some((x) => x !== "USD" && x !== "INR")
-        ? `Type the rates of ${escapeHtml(yid)}. ${currenciesOf(state).includes("INR") ? `Rupees use the rate of 15 November ${escapeHtml(yid)}.` : "Until you do, usual ones are used."}`
-        : `Past years use the rate of 15 November ${escapeHtml(yid)}.`;
+      : pastRatesNote(escapeHtml(yid), ratesOf(state, year));
   return yearRatesHtml({
     year: yid,
     rates: totalFigures(state, year.id).rates,
     note,
     locked: Boolean(disabled || fxFrozen),
-    buttons: `<button type="button" data-action="fetch-fx" ${disabled || fxBusy || !liveFxAllowed || fxFrozen ? "disabled" : ""}>${fxBusy ? "Looking it up…" : "Get today’s rate"}</button>
+    buttons: disabled ? "" : `<button type="button" data-action="fetch-fx" ${disabled || fxBusy || !liveFxAllowed || fxFrozen ? "disabled" : ""}>${fxBusy ? "Looking it up…" : "Get today’s rate"}</button>
       <button type="button" data-action="${fxFrozen ? "unfreeze-fx" : "freeze-fx"}" ${disabled}>${fxFrozen ? "Unfreeze" : "Freeze the rate"}</button>`,
   });
 }
@@ -4947,8 +5002,14 @@ const SECURITY_EVENT_LABELS = {
   recovery_key_made: "Recovery key made",
   recovery_key_used: "Recovery key used",
   recovery_key_failed: "Wrong recovery key",
-  grant_given: "App owner given access",
-  grant_stopped: "App owner access ended",
+  grant_given: "Barakah admin given access",
+  family_view_given: "Barakah admin may look at Family",
+  family_edit_given: "Barakah admin may change Family",
+  daily_view_given: "Barakah admin may look at a Daily",
+  daily_edit_given: "Barakah admin may change a Daily",
+  family_access_stopped: "Barakah admin access to Family ended",
+  daily_access_stopped: "Barakah admin access to a Daily ended",
+  grant_stopped: "Barakah admin access ended",
 };
 
 function formatOpsTime(value) {
@@ -4958,7 +5019,7 @@ function formatOpsTime(value) {
   return date.toLocaleString();
 }
 
-/** This household's sign-in activity, for its owner. How the whole app is doing is the App owner's. */
+/** This household's sign-in activity, for its owner. How the whole app is doing is the Barakah admin's. */
 function renderOpsStatusCard() {
   if (opsStatusLoading && !opsStatus) return `<p class="muted">Loading…</p>`;
   if (!opsStatus || opsStatus.error) return `<p class="muted">Sign-in activity is unavailable right now.</p>`;
@@ -4968,7 +5029,7 @@ function renderOpsStatusCard() {
         <span class="muted">${escapeHtml(formatOpsTime(evt.createdAt))}</span></div>`).join("")
     : `<p class="muted">Nothing in the last 7 days.</p>`;
   return `<h3>Sign-in activity</h3>
-    <p class="muted">Wrong passwords and codes, recovery keys and App owner access on your household's accounts in the last 7 days. Email addresses are never shown.</p>
+    <p class="muted">Wrong passwords and codes, recovery keys and Barakah admin access on your household's accounts in the last 7 days. Email addresses are never shown.</p>
     <div class="ops-event-list stack-mt-10">${rows}</div>
     <div class="row stack-mt-10"><button type="button" data-action="refresh-ops-status" ${opsStatusLoading ? "disabled" : ""}>Refresh</button></div>`;
 }
@@ -5007,8 +5068,7 @@ function membersHtml() {
                     <span class="people-role-label">Role</span>
                     <span class="select-wrap people-role-wrap">
                       <select class="people-role-select" data-member-role="${escapeAttr(m.id)}" aria-label="Role for ${escapeAttr(m.email)}">
-                        <option value="editor" ${m.role === "editor" ? "selected" : ""}>Editor</option>
-                        <option value="viewer" ${m.role === "viewer" ? "selected" : ""}>Viewer</option>
+                        ${roleOptionsHtml(m.role)}
                       </select>
                     </span>
                   </label>
@@ -5040,7 +5100,9 @@ function membersHtml() {
         })
         .join("")
     : `<p class="muted people-empty">No members loaded</p>`;
-  return `<div class="card section panel-card"><div class="people-list">${members}</div></div>`;
+  return `<div class="card section panel-card"><div class="people-list">${members}</div></div>
+    <div class="card section panel-card"><h3>What each role can do</h3><div class="stack-mt-10">${rolesHtml()}</div></div>
+    <div class="card section panel-card"><h3>Rules and limits</h3><div class="stack-mt-10">${rulesHtml()}${limitsHtml()}</div></div>`;
 }
 
 function requestsHtml() {
@@ -5059,8 +5121,7 @@ function requestsHtml() {
                 <span class="people-role-label">Access</span>
                 <span class="select-wrap people-role-wrap">
                   <select class="people-role-select" data-access-role="${escapeAttr(req.id)}" aria-label="Access level for ${escapeAttr(req.email)}">
-                    <option value="viewer">Viewer</option>
-                    <option value="editor">Editor</option>
+                    ${roleOptionsHtml()}
                   </select>
                 </span>
               </label>
@@ -5098,17 +5159,12 @@ function invitesHtml() {
     : `<p class="muted people-empty">No invites yet</p>`;
 
   return `<div class="card section panel-card"><h3>Invite family</h3>
-              <p class="muted">Editors can change Family. Viewers can only look. They get an email with a link to join.</p>
+              <p class="muted">They get an email with a link to join, and a picture of what their role can do. You can change the role later.</p>
               <div class="fields-grid">
                 <div class="field"><label for="invite-email">Email</label><input id="invite-email" data-invite-email type="email" placeholder="family@email.com" autocomplete="email" /></div>
                 <div class="field"><label for="invite-name">Name (optional)</label><input id="invite-name" data-invite-name type="text" placeholder="Maryam" /></div>
-                <div class="field"><label for="invite-role">Access</label>
-                  <select id="invite-role" data-invite-role>
-                    <option value="editor">Editor — can edit</option>
-                    <option value="viewer">Viewer — read only</option>
-                  </select>
-                </div>
               </div>
+              <div class="stack-mt-10" data-invite-role>${rolePickerHtml("invite-role")}</div>
               <div class="row stack-mt-10">
                 <button type="button" class="primary" data-action="create-invite" ${cloudBusy ? "disabled" : ""}>Send invite email</button>
                 <button type="button" data-action="refresh-household">Refresh</button>
@@ -5129,10 +5185,11 @@ function profileHtml() {
                     : `<span class="muted avatar-hint">Default uses your initials</span>`
                 }
               </div></article></div>
-    <div class="card section panel-card"><h3>What you can do</h3><p class="muted">${
-      householdMember.isOwner ? "You own this household. You can change everything, and For the owner is yours alone."
+    <div class="card section panel-card"><h3>What you can do</h3><div class="stack-mt-10">${roleCardHtml(householdMember.role)}</div><p class="muted stack-mt-10">${
+      householdMember.isOwner ? "You own this household. You can change everything, and Manage household is yours alone."
         : householdMember.canEdit ? "You can add, change and delete transactions. Only the Owner can invite people or change the assistant."
-          : "You can see and export everything in Family, but not change it. Ask the Owner if you need to."
+          : householdMember.role === "contributor" ? "Everything in your Daily counts in Family. Ask the household owner if you need to change Family itself."
+            : "Your own Daily is just for you. It isn't counted in Family. Ask the household owner if it should be."
     } Your Daily is private to you.</p><div class="row stack-mt-10"><button type="button" data-action="logout">Sign out</button></div></div>`;
 }
 
@@ -5324,7 +5381,7 @@ function renderSettingsSpace(space) {
   } : {
     profile: profileHtml, security: (part) => ({ authenticator: authenticatorHtml, passkeys: passkeysHtml, password: passwordHtml, devices: devicesHtml })[part](),
     recovery: () => '<div class="card section panel-card"><p class="muted">Set these up now, while you can still sign in.</p><div class="stack-mt-10" data-recovery></div></div>',
-    guides: () => "<div data-guides></div>", people: membersHtml, backup: backupHtml, alerts: () => renderPushCard(Boolean(householdMember.isOwner), escapeHtml),
+    understand: () => '<div class="u-page" data-understand></div>', guides: () => "<div data-guides></div>", people: membersHtml, apphelp: () => '<div data-app-help><p class="muted">Loading…</p></div>', backup: backupHtml, alerts: () => renderPushCard(Boolean(householdMember.isOwner), escapeHtml),
     device: () => `<div class="card section panel-card"><h3>Look</h3><p class="muted">Light or dark, on this device.</p><div class="row stack-mt-10">${themeToggleHtml()}</div></div>${renderInstallCardHtml(escapeHtml)}`,
   };
   return spaceHtml({
@@ -5690,7 +5747,7 @@ function render() {
     ["zakat", "Zakat", "moon.stars.fill"],
     ["activity", "Activity", "clock"],
     ["settings", "Settings", "gear"],
-    ...(householdMember?.isOwner ? [["owner", "For the owner", "key"]] : []),
+    ...(householdMember?.isOwner ? [["owner", "Manage household", "key"]] : []),
   ];
   // These stay in the bar on every screen. Smaller screens keep the others under More.
   const mainTabs = householdMember ? 4 : 1;
@@ -5757,7 +5814,7 @@ function render() {
           </div>
         </div>
       </nav>
-      ${householdMember ? `<div class="b-ask" role="group" aria-label="Assistant"><button type="button" data-action="open-assistant">${icon("chat")}<span>Ask Barakah</span></button><button type="button" class="b-ask-talk" data-action="open-talk" aria-label="Talk to the assistant" title="Talk">${icon("mic")}</button></div>` : ""}
+      ${householdMember ? `<div class="b-ask" role="group" aria-label="Assistant"><button type="button" data-action="open-assistant" aria-label="Ask Barakah">${icon("chat")}<span>Ask Barakah</span></button><button type="button" class="b-ask-talk" data-action="open-talk" aria-label="Talk to the assistant" title="Talk">${icon("mic")}</button></div>` : ""}
     </header>
 
     <main class="main-anim">
@@ -5766,7 +5823,7 @@ function render() {
       ${
         householdMember && viewer()
           ? `<div class="banner viewer-banner" role="status">
-              <div><strong>Viewer · look only</strong><p class="muted stack-mt-4">You can look and export. Ask the Owner if you need to make changes.</p></div>
+              <div><strong>Viewer · look only</strong><p class="muted stack-mt-4">You can look and export. Ask the household owner if you need to make changes.</p></div>
               <button type="button" class="primary" data-action="logout">Sign out</button>
             </div>`
           : !householdMember && viewer()
@@ -5831,13 +5888,18 @@ function render() {
       });
   }
   const appHelpPage = app.querySelector("[data-app-help]");
-  if (appHelpPage && householdMember?.isOwner) {
-    void mountAppHelp(appHelpPage, { changed: async () => refreshAppHelp() });
+  if (appHelpPage && householdMember) {
+    void mountAppHelp(appHelpPage, { isOwner: Boolean(householdMember.isOwner), hasCode: Boolean(householdMember.mfaEnabled), changed: async () => refreshAppHelp() });
   }
   const passkeys = app.querySelector("[data-passkeys]");
   if (passkeys && householdMember) {
     const member = householdMember;
     void import("./passkeys/ui.js").then(({ mountPasskeys }) => mountPasskeys(passkeys, { member, done: toast }));
+  }
+  const understand = app.querySelector("[data-understand]");
+  if (understand && householdMember) {
+    const member = householdMember;
+    void import("./settings/understand.js").then(({ mountUnderstand }) => mountUnderstand(understand, { member, done: toast }));
   }
   const recovery = app.querySelector("[data-recovery]");
   if (recovery && householdMember) {
@@ -5846,7 +5908,7 @@ function render() {
   }
 }
 
-// Paused by the App owner while signed in: say so at once, whatever was being done.
+// Paused by the Barakah admin while signed in: say so at once, whatever was being done.
 window.addEventListener("barakah:paused", (event) => {
   if (householdMember) showPaused(event.detail);
 });
@@ -5863,6 +5925,7 @@ function chooseView(what, value) {
   if (what === "dash-home") dashHome = home;
   if (what === "dash-currency") dashCurrency = value;
   if (what === "zakat-currency") zakatCurrency = value;
+  if (what.endsWith("-currency")) saveCurrency(what, value);
   if (what === "txn-country") txnCountry = home;
   if (what === "txn-type") txnType = ["income", "invest", "fixed"].includes(value) ? value : "expense";
   if (what === "txn-view") txnView = value === "category" ? "category" : "month";
@@ -5987,8 +6050,8 @@ app.addEventListener("click", (e) => {
     unlockOwnerMode();
     return;
   }
-  if (action === "stop-help" || action === "stop-handover") {
-    void appHelpAction(action, async () => refreshAppHelp()).catch((err) => toast(err.message || "Could not stop it"));
+  if (HELP_ACTIONS.includes(action)) {
+    void appHelpAction(action, { help: appHelp.help, hasCode: Boolean(householdMember?.mfaEnabled), changed: async () => refreshAppHelp() }).catch((err) => toast(err.message || "Could not stop it"));
     return;
   }
   if (action === "logout" || action === "role-viewer") {
@@ -6142,8 +6205,9 @@ app.addEventListener("click", (e) => {
       priorYears: selectedYears,
       customCategories: state.customCategories?.zakat || [],
       displayCurrency: zakatCurrency,
+      homes: homesOf(state),
     });
-    const row = sheet.rows.find((r) => r.category === category) || { category, id };
+    const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatAssetModal({ row, item: findZakatAsset(year, { id, category }) });
     return;
   }
@@ -6161,8 +6225,9 @@ app.addEventListener("click", (e) => {
       priorYears: selectedYears,
       customCategories: state.customCategories?.zakat || [],
       displayCurrency: zakatCurrency,
+      homes: homesOf(state),
     });
-    const row = sheet.rows.find((r) => r.category === category) || { category, id };
+    const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatDeleteModal(row);
     return;
   }
@@ -6383,7 +6448,7 @@ app.addEventListener("input", (e) => {
     return;
   }
   if (t.dataset.rate) {
-    if (t.disabled || year.fxFrozen) return;
+    if (t.disabled || year.fxFrozen || !setsRates()) return;
     const rate = Number(t.value);
     // Without a rate, money in this currency would vanish from every total.
     if (!Number.isFinite(rate) || rate <= 0) return;
@@ -6395,11 +6460,14 @@ app.addEventListener("input", (e) => {
   if (t.dataset.summary) {
     const key = t.dataset.summary;
     if (t.readOnly || t.disabled) return;
+    if (key === "fxRate" && !setsRates()) return;
     if (key === "fxRate" && year.fxFrozen) {
       toast("The exchange rate is fixed. Unfix it to change it.");
       return;
     }
     const val = Number(t.value) || 0;
+    // Without a rate, rupees would count as dollars. The field shows the old one again when it is left.
+    if (key === "fxRate" && !(val > 0)) return;
     const err = validateAmount(val);
     if (err && val !== 0) toast(err);
     year.summary[key] = val;
@@ -6649,9 +6717,14 @@ document.addEventListener("click", (e) => {
       (el) => el.getAttribute("data-member-role") === id
     );
     const role = roleSel?.value || "viewer";
+    const them = householdMembers.find((x) => x.id === id);
+    if (!them || them.role === role) return;
+    const who = them.name || them.email;
+    void confirmDaily({ title: `Make ${who} ${ROLES[role].a}?`, words: `${ROLES[role].about} ${roleChangeNote(them.role, role, who)} They will need to sign in again.`.replace("  ", " "), yes: `Make ${ROLES[role].name}` }).then((yes) => {
+    if (!yes) return;
     cloudBusy = true;
     render();
-    cloudSetMemberRole({ id, role })
+    return cloudSetMemberRole({ id, role })
       .then(async (res) => {
         toast(res.message || "Role updated");
         await refreshHouseholdMeta();
@@ -6662,6 +6735,7 @@ document.addEventListener("click", (e) => {
         cloudBusy = false;
         render();
       });
+    });
     return;
   }
   if (action === "revoke-member-sessions") {
@@ -6687,7 +6761,7 @@ document.addEventListener("click", (e) => {
     if (!householdMember?.isOwner) return;
     const id = actionEl.dataset.id;
     if (!id) return;
-    void confirmDaily({ title: "Remove this person?", words: "They lose access to the household straight away.", yes: "Remove" }).then((yes) => {
+    void confirmDaily({ title: "Remove this person?", words: "They lose access to the household straight away. Their own Daily and its receipts are deleted for good. The totals it sent to Family stay.", yes: "Remove" }).then((yes) => {
       if (!yes) return;
       cloudBusy = true;
       render();
@@ -6870,7 +6944,7 @@ document.addEventListener("click", (e) => {
     if (!householdMember?.isOwner) return;
     const email = document.querySelector("[data-invite-email]")?.value || "";
     const name = document.querySelector("[data-invite-name]")?.value || "";
-    const role = document.querySelector("[data-invite-role]")?.value || "viewer";
+    const role = givenRole(document.querySelector("[data-invite-role] input:checked")?.value) || "viewer";
     cloudBusy = true;
     cloudCreateInvite({ email, role, name })
       .then(async (res) => {

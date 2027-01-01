@@ -1,3 +1,5 @@
+import { homesOf } from "../src/homes.js";
+import { LIMITS } from "../src/limits.js";
 import { TXN_LIST_MAX, normalizeState } from "../src/model.js";
 
 /** Fields that must stay on-device and never sync to the shared cloud ledger. */
@@ -23,7 +25,7 @@ const CLOUD_LEDGER_KEYS = [
 ];
 
 /** Soft cap so one save cannot fill the database (JSON text bytes). */
-export const LEDGER_MAX_BYTES = 1_500_000;
+export const LEDGER_MAX_BYTES = LIMITS.familyBytes;
 
 /**
  * Deep-ish clone of the ledger object with local-only secrets removed.
@@ -78,7 +80,15 @@ export function keepHomes(before, ledger) {
  */
 export function tooManyLines(ledger) {
   const years = ledger?.years && typeof ledger.years === "object" ? Object.values(ledger.years) : [];
-  return years.some((year) => year && typeof year === "object" && Object.values(year).some((list) => Array.isArray(list) && list.length > TXN_LIST_MAX));
+  const over = (year) => Object.values(year).some((list) => Array.isArray(list) && list.length > TXN_LIST_MAX);
+  return years.some((year) => year && typeof year === "object" && (over(year) || Object.values(year.more ?? {}).some((home) => home && typeof home === "object" && over(home))));
+}
+
+/** True when a save adds a country to a household that has the most already. The ones it has always stay. */
+export function tooManyCountries(before, ledger) {
+  const had = new Set(homesOf(before ?? {}));
+  const now = homesOf(normalizeState(structuredClone(ledger)));
+  return now.length > LIMITS.countries && now.some((code) => !had.has(code));
 }
 
 export function ledgerPayloadBytes(ledger) {

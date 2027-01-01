@@ -1,16 +1,17 @@
-import { MONEY, currencyOf } from "./countries.js";
+import { MONEY, currencyOf, digitsOf } from "./countries.js";
 import { listFor, moreIn, rateFor, rateIn } from "./homes.js";
 
 export const sum = (items = []) =>
   items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
 
 /** Minus sign goes before the currency symbol: -$5,177.87, never $-5,177.87. */
-const signed = (symbol, n, locale) => {
+const signed = (symbol, n, locale, digits = 2) => {
   // To the cent first: a sum that picked up a crumb (95000.00000001) is still a whole amount.
-  const value = Math.round(Number(n || 0) * 100) / 100 || 0;
+  const one = 10 ** digits;
+  const value = Math.round(Number(n || 0) * one) / one || 0;
   const body = Math.abs(value).toLocaleString(locale, {
-    minimumFractionDigits: value % 1 ? 2 : 0,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: value % 1 ? digits : 0,
+    maximumFractionDigits: digits,
   });
   return `${value < 0 && /[1-9]/.test(body) ? "-" : ""}${symbol}${body}`;
 };
@@ -23,7 +24,7 @@ export const usd = (n) => signed("$", n, "en-US");
 export function moneyIn(currency) {
   if (currency === "INR") return inr;
   const { symbol = "$" } = MONEY.get(currency) || {};
-  return (n) => signed(symbol, n, "en-US");
+  return (n) => signed(symbol, n, "en-US", digitsOf(currency));
 }
 
 /** Shows a year's money in one currency, whichever country it is in. */
@@ -101,16 +102,26 @@ export function txnBalance(expenses, income) {
   return { kind: "balanced", amount: 0, expenses: exp, income: inc, signed: 0 };
 }
 
+/** The ways people spell them: Sadaqah, Sadqa, Sadqha, Sadka, Sadkha; Zakat, Zakaat, Zakah; Fitrah, Fitra, Fithra, Fitrana. */
+const SADAQAH = /\bsada?[qk]h?ah?/, ZAKAT = /zaka+[th]/, FITRAH = /\bfith?rah?/, MOSQUE = /mosque|masjid/;
+const CLEAR_GIVING = new RegExp(`${[SADAQAH, ZAKAT, FITRAH, MOSQUE].map((x) => x.source).join("|")}|donation|donate|^charity(?:,|$)`);
+const GIVING_GROUP = /giving|gives|charit|donat|zakat|sada?q|religio|faith|islam|deen|mosque|masjid/i;
+/** Someone who keeps a category in a group called Giving has said what it is, whatever its name. */
+const ALL_GIVING = /\bgiving\b|charit|donation|zakat|\bsada?q/i;
+
 /**
  * Map an expense line into a giving bucket.
  * Built-in ids, custom aliases (mask/maask/fitra), and label keywords all count —
  * so India expense lines still roll up when category was saved before Mosque/Fitrah existed.
+ * A line from Daily carries its group. A clear name ("Mosque donation") is giving in any group; a word with
+ * two meanings counts only inside a giving group: "Face mask" and "Charity shop clothes" are shopping.
  */
 export function resolveGivingCategory(item) {
   const cat = String(item?.category || "")
     .toLowerCase()
     .trim();
   const label = String(item?.label || "").toLowerCase();
+  const group = String(item?.group || "");
 
   if (cat === "zakat" || /^zakat($|-|_)/.test(cat)) return "zakat";
   if (cat === "fitrah" || /^(fitrah|fitra|fithra)($|-|_)/.test(cat)) return "fitrah";
@@ -119,18 +130,17 @@ export function resolveGivingCategory(item) {
   if (cat === "donations" || /^(donation|donations|donate|charity)($|-|_)/.test(cat))
     return "donations";
 
+  const inGiving = ALL_GIVING.test(group) && !/gift/i.test(group);
   // Label / weak-category fallback (other, blank, or giving-ish custom ids).
-  const weak =
-    !cat ||
-    cat === "other" ||
-    /zakat|fitrah|fitra|mosque|masjid|mask|maask|sadaqah|sadqa|charity|donation/.test(cat);
-  if (!weak) return null;
-  if (/zakat/.test(label)) return "zakat";
-  if (/fitrah|fitra|fithra/.test(label)) return "fitrah";
+  const own = cat.replace(/^custom-/, "").replaceAll("-", " ");
+  const weak = !cat || cat === "other" || CLEAR_GIVING.test(own) || /\bmask\b|maask|charity/.test(own);
+  if (!inGiving && (!weak || (group && !GIVING_GROUP.test(group) && !CLEAR_GIVING.test(label)))) return null;
+  if (ZAKAT.test(label)) return "zakat";
+  if (FITRAH.test(label)) return "fitrah";
   if (/mosque|masjid|maask|\bmask\b/.test(label)) return "mosque";
-  if (/sadaqah|sadaqa|sadqa/.test(label)) return "sadaqah";
+  if (SADAQAH.test(label)) return "sadaqah";
   if (/donation|donate|charity|nonprofit|\bngo\b/.test(label)) return "donations";
-  return null;
+  return inGiving ? "donations" : null;
 }
 
 const GIVING = ["zakat", "sadaqah", "mosque", "fitrah", "donations"];

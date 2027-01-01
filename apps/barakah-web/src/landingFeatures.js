@@ -10,6 +10,7 @@ import { icon } from "./daily/icons.js";
 import { phoneClip, phoneShot } from "./guide/ui.js";
 import { CLIP_LIST } from "./clipList.js";
 import { guidesFor } from "./guides.js";
+import { changesOn } from "./assistant/changes.js";
 
 /** Each part of the page: its name, its picture, one line on why, and the features in it (a short name for the chip, and the guide that shows it). */
 export const PARTS = [
@@ -25,7 +26,7 @@ export const PARTS = [
     ["Your zakat", "zakat"], ["What you own", "zakat-assets"], ["Gold and silver prices", "gold"], ["Your scholar's rules", "zakat-rules"], ["Giving goals", "giving-goal"],
   ] },
   { id: "ask", icon: "hands.sparkles.fill", name: "Ask", line: "Ask in your own words, or just say it.", features: [
-    ["Ask a question", "ask"], ["About your Daily", "assistant-daily"], ["Make a change", "assistant-ledger"], ["Talk aloud", "talk"],
+    ["Ask a question", "ask"], ...(changesOn() ? [["About your Daily", "assistant-daily"], ["Make a change", "assistant-ledger"]] : []), ["Talk aloud", "talk"],
   ] },
   { id: "share", icon: "person.2.fill", name: "Share", line: "Each person sees what they should.", features: [
     ["Owner, Editor, Viewer", "roles"], ["Invite someone", "invite"], ["Send a file privately", "secure-share"], ["On your Home Screen", "widgets"],
@@ -35,7 +36,7 @@ export const PARTS = [
   ] },
 ];
 
-/** Only what the code does. Each line is checked against lib/vault.js, lib/auth.js, api/activity.js and the App console rules. */
+/** Only what the code does. Each line is checked against lib/vault.js, lib/auth.js, api/activity.js and the Admin console rules. */
 const SAFE = [
   ["What your family stores", "Family, Daily, receipts, chats and photos are encrypted before they are stored. Each record has its own AES-256 key, sealed with ML-KEM-1024, a post-quantum standard. Some things are not, such as household names, roles and dates."],
   ["Signing in", "Your password. The household's owner also needs a code from an authenticator app; everyone else can turn that on. Backup codes let you in if you lose it. Or add a passkey, and use your face, fingerprint or screen lock instead of both."],
@@ -47,9 +48,9 @@ const SAFE = [
 
 const ASKED = [
   ["Can we use more than one country?", "Yes, up to 12. Each keeps its own money. When Family adds them up it uses the rates you set for the year. Daily uses today's rate, and a finished month its own average."],
-  ["Who can see my Daily?", "Only you, until you share it. Sharing opens it to everyone in your household: the owner and Editors can add and change transactions, and Viewers only look. You can keep wallets private, and stop at any time."],
+  ["Who can see my Daily?", "Only you, until you share it. You choose the people, or everyone in your household, and whether they can view it or also edit. Viewers can only view. You can keep wallets private, and stop at any time."],
   ["How do we get in?", "Your household's owner invites you by email. To start a new household, ask for access here. The person who runs Barakah decides, and sends you a private link."],
-  ["What can the assistant do?", "It answers from the numbers your role can already see. Before it changes anything it shows you exactly what, and you confirm. The household's owner chooses what each role may do with it."],
+  ["What can the assistant do?", changesOn() ? "It answers from the numbers your role can already see. Before it changes anything it shows you exactly what, and you confirm. The household's owner chooses what each role may do with it." : "It answers questions from the numbers your role can already see, with totals and charts, and helps you plan. It doesn't add or change anything. The household's owner chooses who may use it."],
   ["What if I forget my password?", "Ask for a reset link by email. If you lose your authenticator, a backup code signs you in. A passkey you added works without either."],
   ["Can I take my data out?", "Yes. Everyone in the household can save reports as PDF or Excel, and their own Daily as a spreadsheet. The owner and Editors can also save a full backup file."],
 ];

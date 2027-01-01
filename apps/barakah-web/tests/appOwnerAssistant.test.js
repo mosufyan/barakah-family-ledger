@@ -30,8 +30,8 @@ beforeAll(async () => {
   app = (await createAppSession()).cookie.split(";")[0];
 }, 120_000);
 
-describe("the App owner's assistant settings for the whole app", () => {
-  it("only the App owner can read, change or test them, and only from the app itself", async () => {
+describe("the Barakah admin's assistant settings for the whole app", () => {
+  it("only the Barakah admin can read, change or test them, and only from the app itself", async () => {
     const owner = await a.cookie("owner");
     expect((await send(consoleGet, "/api/console/assistant", { cookie: owner })).status).toBe(401);
     expect((await send(consolePut, "/api/console/assistant", { method: "PUT", body: { assistant: { chatProvider: "claude" } }, cookie: owner })).status).toBe(401);
@@ -40,7 +40,7 @@ describe("the App owner's assistant settings for the whole app", () => {
     expect((await send(consoleGet, "/api/console/assistant")).status).toBe(200);
   });
 
-  it("apply to every household, are logged, and keep only the App owner's own settings", async () => {
+  it("apply to every household, are logged, and keep only the Barakah admin's own settings", async () => {
     const res = await send(consolePut, "/api/console/assistant", { method: "PUT", body: { assistant: { chatProvider: "claude", maintenanceMode: true, maintenanceMessage: "Back soon", enableChatLlm: true, chatProvider2: "x" } } });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -60,7 +60,7 @@ describe("the App owner's assistant settings for the whole app", () => {
 });
 
 describe("what a household owner sees and can change", () => {
-  it("never sees the App owner's settings, and cannot change them", async () => {
+  it("never sees the Barakah admin's settings, and cannot change them", async () => {
     const seen = await ownerSees(a);
     for (const key of APP_ONLY_KEYS) expect(seen.policy).not.toHaveProperty(key);
     expect(seen).not.toHaveProperty("services");
@@ -73,7 +73,7 @@ describe("what a household owner sees and can change", () => {
     expect(policy.incidentMessage).not.toBe("Hacked");
   });
 
-  it("stays inside what the App owner allows this household, and the other household is untouched", async () => {
+  it("stays inside what the Barakah admin allows this household, and the other household is untouched", async () => {
     expect((await allow(a, { smart: false, live: false, limits: { questions: 5, liveMinutes: 2 } })).status).toBe(200);
     expect((await ownerSaves(a, { enableChatLlm: true, enableVoiceS2s: true, chatMaxQuestionsPerMember: 150, chatMaxVoiceRealtimeMinutesPerMember: 60 })).status).toBe(200);
     const policy = await effective(a);
@@ -85,16 +85,16 @@ describe("what a household owner sees and can change", () => {
     expect(seen.allowed.features.enableChatLlm).toBe(false);
     expect(seen.allowed.caps.chatMaxQuestionsPerMember).toBe(5);
     expect(seen.policy.chatMaxQuestionsPerMember).toBe(5);
-    // The numbers are the App owner's alone now: a household owner cannot lower them either.
+    // The numbers are the Barakah admin's alone now: a household owner cannot lower them either.
     await ownerSaves(a, { chatMaxQuestionsPerMember: 3 });
     expect((await effective(a)).chatMaxQuestionsPerMember).toBe(5);
-    // Household b is untouched, and its owner cannot raise its number past the App owner's.
+    // Household b is untouched, and its owner cannot raise its number past the Barakah admin's.
     await ownerSaves(b, { chatMaxQuestionsPerMember: 150 });
     expect((await effective(b)).chatMaxQuestionsPerMember).not.toBe(150);
     expect((await effective(b)).chatMaxVoiceRealtimeMinutesPerMember).not.toBe(2);
   });
 
-  it("speaks only the languages the App owner allows", async () => {
+  it("speaks only the languages the Barakah admin allows", async () => {
     expect((await allow(a, { languages: ["en-US"] })).status).toBe(200);
     const policy = await effective(a);
     expect(policy.chatVoiceLocalesEnabled).toEqual(["en-US"]);
@@ -103,7 +103,7 @@ describe("what a household owner sees and can change", () => {
   });
 });
 
-describe("what the App owner decides per household", () => {
+describe("what the Barakah admin decides per household", () => {
   it("refuses anything outside the allowed ranges, and logs what it changes", async () => {
     expect((await allow(a, { limits: { questions: 99999 } })).status).toBe(400);
     expect((await allow(a, { nonsense: true })).status).toBe(400);
@@ -127,7 +127,7 @@ describe("what the App owner decides per household", () => {
     expect(await logged("household-defaults")).toBeGreaterThan(0);
   });
 
-  it("shows the App owner what each household may have, and can put one back to the defaults", async () => {
+  it("shows the Barakah admin what each household may have, and can put one back to the defaults", async () => {
     const seen = await (await send(consolePeople, `/api/console/household?id=${encodeURIComponent(a.id)}`)).json();
     expect(seen.own.limits.smart).toBe(20);
     expect(seen.allowance.aloud).toBe(true);
@@ -147,7 +147,7 @@ describe("the defaults for every household", () => {
     expect(after.defaults).toEqual(before.defaults);
   });
 
-  it("lets the App owner clear a daily limit back to the most allowed", async () => {
+  it("lets the Barakah admin clear a daily limit back to the most allowed", async () => {
     const save = (defaults) => send(consolePut, "/api/console/assistant", { method: "PUT", body: { defaults } });
     expect((await save({ limits: { questions: 12 } })).status).toBe(200);
     expect((await (await send(consoleGet, "/api/console/assistant")).json()).defaults.limits.questions).toBe(12);

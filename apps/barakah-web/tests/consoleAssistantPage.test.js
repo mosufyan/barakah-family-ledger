@@ -26,7 +26,7 @@ const appView = {
   models: null,
 };
 
-describe("the App owner's assistant page", () => {
+describe("the Barakah admin's assistant page", () => {
   it("sends no model when none was chosen, so a choice made on another device stays", () => {
     const html = appAssistantHtml({ ...appView, assistant: { ...appView.assistant, chatLlmModel: "", chatClaudeModel: "" } });
     expect(html.match(/<option value="" selected>The usual one<\/option>/g)).toHaveLength(2);

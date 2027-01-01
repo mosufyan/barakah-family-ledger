@@ -80,6 +80,9 @@ struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
         var box = encoder.singleValueContainer()
         try box.encode(description)
     }
+
+    /// The newest of these years that has begun. On 1 January the new one is often not there yet.
+    func newest(of years: [String]) -> String? { years.compactMap(Int.init).filter { $0 <= year }.max().map(String.init) }
 }
 
 /// A run of days, both ends included.
@@ -88,6 +91,8 @@ struct Period: Hashable {
 
     var length: Int { start.days(to: end) + 1 }
     func contains(_ day: Day) -> Bool { day >= start && day <= end }
+    /// Midnight on this phone after its last day.
+    var over: Date { end.adding(days: 1).local }
 
     /// The budget month that holds a day, when months begin on `startDay`.
     static func month(holding day: Day, startDay: Int) -> Period {

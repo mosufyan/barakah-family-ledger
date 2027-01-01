@@ -175,8 +175,12 @@ export const ZAKAT_CATEGORIES = [
 ];
 
 /** Categories earlier years can fill in. Clearing one of these has to be remembered. */
-const FILLED = new Set(["gold", "silver", "cash", "stocks", "mutual-funds", "bonds", "nps", "ppf", "pf", "investments"]);
-export const zakatFillsItself = (id) => FILLED.has(id);
+const LISTED = new Set(["gold", "silver", "cash", "stocks", "mutual-funds", "bonds", "nps", "ppf", "pf", "investments"]);
+/** These were part of "Other investments" until each got its own row. */
+const ONCE_OTHER = new Set(["401k", "ira", "crypto"]);
+export const zakatFillsItself = (id) => LISTED.has(id) || ONCE_OTHER.has(id);
+/** Shown on the website even at zero. */
+export const zakatAlwaysListed = (id) => LISTED.has(id);
 
 export const zakatCategory = (id) => ZAKAT_CATEGORIES.find((c) => c.id === id) || null;
 
@@ -223,6 +227,10 @@ const INVEST_TO_ZAKAT = {
   nps: "nps",
   ppf: "ppf",
   pf: "pf",
+  "401k": "401k",
+  ira: "ira",
+  "roth-ira": "ira",
+  crypto: "crypto",
 };
 
 /** Skipped entirely from invest auto-fill (not mapped, not residual). */
@@ -427,6 +435,7 @@ export function resolveZakatSheet({
   customCategories = [],
   displayCurrency = "USD",
   displayFx = null,
+  homes: chosen = HOMES,
 } = {}) {
   const known = (code) => (MONEY.has(String(code || "").toUpperCase()) ? String(code).toUpperCase() : "USD");
   const display = known(displayCurrency);
@@ -447,7 +456,9 @@ export function resolveZakatSheet({
   const rateOf = (code) => (code === "USD" || code === "INR" ? fx : rateIn(year || previousYear, code));
   const shownFx = rateOf(display);
   const show = (amountUsd) => usdToDisplay(amountUsd, display, shownFx);
-  const homes = [...new Set([...HOMES, ...priorList.flatMap(moreIn)])];
+  // The USA and India only in a household that has them, then every other country with lists in those years.
+  const listed = [...new Set([...HOMES.filter((x) => chosen.includes(x)), ...priorList.flatMap(moreIn)])];
+  const homes = listed.length ? listed : chosen;
   const placeNames = homes.map(homeName);
   const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
   const from = homes.length > 2 ? "investments in every country" : `investments in ${together}`;
@@ -480,6 +491,8 @@ export function resolveZakatSheet({
   const manualsForCategory = (catId) =>
     manualRows.filter((o) => String(o.category) === String(catId));
   const hasManualCategory = (catId) => manualsForCategory(catId).length > 0;
+  // An "Investments" value typed before retirement pots and crypto had their own rows includes them.
+  const inTypedLump = manualsForCategory(ZAKAT_LUMP_INVEST.id).some((o) => !o.apart);
 
   const categories = [
     ...defaultZakatCategories(),
@@ -553,8 +566,9 @@ export function resolveZakatSheet({
     let shown;
     let notes = "Edit to set value";
     if (cat.id === "cash") {
-      amountUsd = prevNetExInvestUsd;
-      shown = display === "USD" ? undefined : shownSum((y) => y.net);
+      // Years that spent more than they earned leave nothing over. They never cancel other wealth.
+      amountUsd = Math.max(0, prevNetExInvestUsd);
+      shown = display === "USD" ? undefined : amountUsd ? Math.max(0, shownSum((y) => y.net)) : 0;
       const priorCount = priorList.length;
       notes = amountUsd
         ? priorCount > 1
@@ -563,7 +577,7 @@ export function resolveZakatSheet({
         : priorCount
           ? "Filled in · nothing was left over after investing in earlier years"
           : "No earlier year yet";
-    } else if (hasBreakdown && invest.byCat[cat.id]) {
+    } else if (hasBreakdown && invest.byCat[cat.id] && !(inTypedLump && ONCE_OTHER.has(cat.id))) {
       amountUsd = invest.byCat[cat.id];
       shown = display === "USD" ? undefined : shownSum((y) => y.invest.byCat[cat.id]);
       notes =

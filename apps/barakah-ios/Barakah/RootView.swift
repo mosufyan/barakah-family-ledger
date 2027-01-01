@@ -22,7 +22,7 @@ struct RootView: View {
             case .ready:
                 VStack(spacing: 0) {
                     if store.stale { Stale() }
-                    if let until = store.household?.grantUntil, until > .now { HelpBanner(until: until) }
+                    if let help = store.household?.shownHelp { HelpBanners(help: help) }
                     if let call = assistant.call, assistant.callHidden { CallBar(call: call) }
                     tabs.modifier(AskBar()).modifier(DailyRequests())
                         .sheet(isPresented: $store.asking) { AssistantView() }

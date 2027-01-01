@@ -1,5 +1,5 @@
 /** Years and months side by side in Daily. These used to list the latest transactions instead. */
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { handleDailyRequest } from "../lib/assistant/daily.js";
 import { readDaily } from "../lib/assistant/dailyWords.js";
 import { DEFAULT_ASSISTANT_POLICY as policy } from "../lib/assistant/policy.js";
@@ -8,6 +8,10 @@ import { LEDGER } from "../e2e/household.js";
 import { readDailyBook, writeDailyBook } from "../lib/dailyBook.js";
 import { sql } from "../lib/db.js";
 import { freshBook } from "../src/daily/book.js";
+
+// The made-up household lives in December 2026, so the server's clock stands there too, whatever today is.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T18:00:00Z") }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const today = "2026-12-21";
 let n = 0;
@@ -51,14 +55,15 @@ it("says yes or no to the question that was asked", () => {
 
 it("compares months, each in the year that was said", () => {
   for (const said of ["compare the last two months", "compare this month with last month"]) expect(ask(said), said).toMatch(/November 2026: .*\$300\.00 spent[\s\S]*December 2026 so far: .*\$1,777\.00 spent/);
-  expect(ask("compare November 2025 and November 2026")).toBe("You spent **$40.00** in November 2025 and **$300.00** in November 2026: $260.00 more in November 2026.");
+  expect(ask("compare November 2025 and November 2026").split("\n\n")[0]).toBe("You spent **$40.00** in November 2025 and **$300.00** in November 2026: $260.00 more in November 2026.");
   expect(ask("compare November 2025 and December 2026")).toContain("**$40.00** in November 2025");
   expect(ask("compare February and March 2025")).toContain("**$900.00** in March 2025");
 });
 
 it("counts in words", () => {
   expect(ask("how much did I spend in the last two years")).toContain("You spent **$3,017.00** in Daily in the last 2 years.");
-  expect(ask("how much did I spend in the last two months")).toContain("You spent **$2,077.00** in Daily in the last 2 months.");
+  // The last two months are the finished ones, October and November. December is still running.
+  expect(ask("how much did I spend in the last two months")).toContain("You spent **$300.00** in Daily in the last 2 months.");
   expect(ask("show my last two transactions").match(/^- /gm)).toHaveLength(2);
 });
 

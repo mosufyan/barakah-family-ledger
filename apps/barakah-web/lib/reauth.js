@@ -4,7 +4,7 @@ import { error, rateLimited } from "./http.js";
 import { clearGlobalToken, takeGlobalToken } from "./rateLimit.js";
 import { noteMfaFailure, notePasswordFailure } from "./securityEvents.js";
 import { consumeRecoveryHash, matchTotpStep } from "./totp.js";
-import { decryptTotpSecret } from "./totpCrypto.js";
+import { memberPlace, readSecret } from "./authenticatorSecret.js";
 
 /**
  * Uses up an authenticator code or one of the saved recovery codes.
@@ -13,7 +13,7 @@ import { decryptTotpSecret } from "./totpCrypto.js";
 export async function useSecondFactor(member, code) {
   let step = null;
   try {
-    step = matchTotpStep(decryptTotpSecret(member.totp_secret), code, {
+    step = matchTotpStep(readSecret(memberPlace(member), member.totp_secret), code, {
       afterStep: member.totp_last_step == null ? null : Number(member.totp_last_step),
     });
   } catch {

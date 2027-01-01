@@ -1,0 +1,39 @@
+/* Pictures of the roles and limits. Each role keeps one colour everywhere: web, email and iPhone. */
+/* The same colours as ROLES in roles.js; the site allows no colours written in the page itself. */
+.rv-owner { --role: #a97418; }
+.rv-editor { --role: #4a7fb5; }
+.rv-contributor { --role: #7a5bb5; }
+.rv-viewer { --role: #2f8f83; }
+.rv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr)); gap: 0.85rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rv-grid legend { padding: 0 0 0.6rem; font-weight: 600; color: var(--ink); }
+/* The three to choose from stand side by side where they fit; the legend is a child too, so it is not counted below. */
+.rv-pick { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); }
+/* Four cards make two rows of two, never three and one. */
+.rv-grid:not(.rv-pick):has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15.5rem, 34%)), 1fr)); }
+.rv-card { display: grid; align-content: start; gap: 0.8rem; min-width: 0; padding: 1rem; border-radius: 1.25rem; background: color-mix(in srgb, var(--role) 11%, var(--card)); color: var(--ink); font-size: 0.92rem; font-weight: 400; line-height: 1.4; }
+.rv-card > p { margin: 0; color: var(--ink-soft); }
+.rv-head { display: flex; align-items: center; gap: 0.75rem; }
+.rv-icon { display: grid; place-items: center; flex: none; width: 2.9rem; height: 2.9rem; border-radius: 0.95rem; background: var(--role); font-size: 1.4rem; }
+.rv-head strong { display: block; font-size: 1.08rem; }
+.rv-card small, .rv-limits small { display: block; font-size: 0.84rem; color: var(--ink-soft); }
+.rv-lines, .rv-limits { list-style: none; margin: 0; padding: 0; display: grid; }
+.rv-lines li { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-top: 1px solid color-mix(in srgb, var(--role) 24%, transparent); }
+.rv-lines b { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: 50%; color: #fff; font-size: 0.82rem; }
+.rv-lines .is-yes b { background: #1b7a4b; }
+.rv-lines .is-no b { background: #b4412a; }
+.rv-pick .rv-card { position: relative; cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--role) 30%, transparent); }
+.rv-pick .rv-card:has(input:checked) { box-shadow: inset 0 0 0 3px var(--role); }
+.rv-pick .rv-card:has(input:focus-visible) { outline: 3px solid var(--role); outline-offset: 3px; }
+.rv-pick input { position: absolute; top: 1rem; right: 1rem; width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--role); }
+.rv-pick .rv-head { padding-right: 1.8rem; }
+.rv-limits { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.6rem; }
+.rv-limits li { display: flex; gap: 0.7rem; align-items: center; padding: 0.7rem 0.85rem; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+.rv-limits li > span:first-child { font-size: 1.35rem; }
+.rv-limits + .rv-limits { margin-top: 0.6rem; }
+.rv-rules li { background: color-mix(in srgb, #dda033 14%, var(--card)); }
+.rv-know { display: grid; gap: 0.6rem; margin-top: 1rem; text-align: left; }
+.rv-know summary { min-height: 2.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0 1rem; border-radius: 1rem; background: color-mix(in srgb, var(--brand) 10%, var(--card)); color: var(--ink); font-weight: 600; cursor: pointer; }
+.rv-know summary::-webkit-details-marker { display: none; }
+.rv-know summary::after { content: "+"; font-size: 1.3rem; color: var(--brand-text, var(--brand)); }
+.rv-know details[open] > summary { margin-bottom: 0.7rem; }
+.rv-know details[open] > summary::after { content: "−"; }

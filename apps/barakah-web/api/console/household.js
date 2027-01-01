@@ -17,7 +17,7 @@ async function memberOf(home, memberId) {
   return rows[0] || null;
 }
 
-/** One thing the App owner does to one household. Each is logged where the household can see it. */
+/** One thing the Barakah admin does to one household. Each is logged where the household can see it. */
 async function postHandler(request) {
   try {
     const cross = rejectCrossOrigin(request);
@@ -124,7 +124,7 @@ async function postHandler(request) {
   }
 }
 
-/** A household's people, by name and role: what the App owner needs to pick someone. Never an email. */
+/** A household's people, by name and role: what the Barakah admin needs to pick someone. Never an email. */
 async function getHandler(request) {
   try {
     const auth = await requireAppOwner(request);
@@ -135,7 +135,7 @@ async function getHandler(request) {
     }
     const rows = await sql(
       `select role, status, totp_enabled_at is not null as authenticator, ${columns("member")} from household_members
-       where household_id = $1 order by case role when 'owner' then 0 when 'editor' then 1 else 2 end, created_at`,
+       where household_id = $1 order by case role when 'owner' then 0 when 'editor' then 1 when 'contributor' then 2 else 3 end, created_at`,
       [home]
     );
     return json({

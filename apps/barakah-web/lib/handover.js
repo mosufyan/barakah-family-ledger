@@ -1,5 +1,5 @@
 /**
- * Handing a household to another of its members, when the App owner is asked to.
+ * Handing a household to another of its members, when the Barakah admin is asked to.
  * Nothing changes for 7 days, so the household's owner sees it coming and can stop it.
  */
 import { newId } from "./auth.js";
@@ -81,6 +81,8 @@ export async function runDueHandovers(now = new Date()) {
            and member_id in (select id from household_members where household_id = $1 and role = 'owner')`,
         [row.household_id]
       );
+      // What the old owner let the Barakah admin see ends too, and does not come back if they are ever the owner again.
+      await query(`update household_grants set revoked_at = now() where household_id = $1 and what = 'family' and revoked_at is null`, [row.household_id]);
       // One owner per household: the old owner steps down before the new one steps up.
       await query(`update household_members set role = 'editor', updated_at = now() where household_id = $1 and role = 'owner'`, [row.household_id]);
       await query(`update household_members set role = 'owner', updated_at = now() where household_id = $1 and id = $2`, [row.household_id, row.to_member]);

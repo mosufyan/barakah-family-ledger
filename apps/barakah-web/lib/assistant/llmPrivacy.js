@@ -6,14 +6,20 @@
  */
 
 import { MONEY } from "../../src/countries.js";
-import { aboutMoney, dateOrCount, yearIsAmount } from "./bareNumbers.js";
-import { amountsInWords, hasSmallMoney, plainDigits } from "./numberWords.js";
+import { aboutMoney, dateOrCount, numbersToHide, yearInWord, yearIsMoney } from "./bareNumbers.js";
+import { amountsInWords, hasSmallMoney, numbersInLetters, plainDigits } from "./numberWords.js";
 
 // Every repeat has an end, so that a long odd text cannot keep the server busy.
-const EMAIL_RE = /[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,253}\.[a-zA-Z]{2,24}\b/g;
+const EMAIL_RE = /[\p{L}\p{M}\p{N}._%+&'’-]{1,64}@[\p{L}\p{M}\p{N}.-]{1,253}\.[\p{L}\p{M}]{2,24}/gu;
+/** An international bank account number, in one piece or in fours. */
+const IBAN_RES = [/(?<![\p{L}\p{N}])[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![\p{L}\p{N}])/giu, /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?:[ -][A-Z0-9]{4}){2,7}(?:[ -][A-Z0-9]{1,4})?(?![\p{L}\p{N}])/gu];
 // Not the tail of an amount such as "₹2,87,650.00 (26.4%)".
 const PHONE_RE = /(?<![\w,.$₹])\+?\d[\d\s().-]{7,}\d/g;
 const PHONE_MIN_DIGITS = 9;
+/** "ph987 654 3210", "no.987 654 3210" */
+const JOINED_PHONE_RE = /(?<=[\p{L}_]\.?)\+?\d[\d\s().-]{7,}\d/gu;
+/** What is left once all else is hidden: four digits or more, wherever they stand. A token is stepped over. */
+const LEFT_DIGITS_RE = /⟦[^⟧]{0,12}⟧|(?<!\p{Nd})\p{Nd}{1,3}(?:[,٬'’]\p{Nd}{2,3})+(?:[.٫]\p{Nd}+)?(?!\p{Nd})|\p{Nd}{4,}(?:[.,٫]\p{Nd}+)*/gu;
 /** 123,456.78 and Indian grouping 1,23,456.78, or no commas at all. */
 const MINUS = "(?:(?<![0-9⟧])-)?"; // Not the dash of a range, 5,000-6,000.
 const AMOUNT = String.raw`${MINUS}(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?`;
@@ -71,6 +77,9 @@ export function amountNumber(value) {
   if (hasSmallMoney(given)) return null;
   const said = amountsInWords(given, { aboutMoney: true });
   if (said.length) return said.length === 1 ? said[0].value() : null;
+  // "fifty", with no "hundred" or "dollars" to it.
+  const { runs } = numbersInLetters(given);
+  if (runs.length === 1 && !(given.slice(0, runs[0].start) + given.slice(runs[0].end)).trim()) return runs[0].value;
   const text = plainDigits(given).replace(/[٬'’]/g, ",").replace(/٫/g, ".");
   const parts = [...text.matchAll(PART_RE)].map((found) => {
     const raw = found[0].replace(/[.,]+$/, "").replace(/[ \u00a0\u202f]/g, "");
@@ -92,13 +101,33 @@ const MAILTO_RE = /mailto:[^\s)>\]]+/gi;
 const URL_RE = /https?:\/\/[^\s)>\]]+/gi;
 const SECRETISH_RE = /\b(?:sk|pk|key|token|secret|bearer)[-_a-z0-9]{0,64}[:=]\s*['"]?[a-z0-9._-]{12,}/gi;
 
+/** Emails and account numbers go first and whole, before the digits in them could be taken for amounts. */
+const wholeIn = (text) => IBAN_RES.reduce((out, re) => out.replace(re, (m) => (m.replace(/\D/g, "").length >= 10 ? "[redacted-account]" : m)),
+  (/@/.test(String(text || "")) ? String(text).replace(MAILTO_RE, "[redacted-mailto]").replace(EMAIL_RE, "[redacted-email]") : String(text || "").replace(MAILTO_RE, "[redacted-mailto]")));
+
+const LINK_RE = /!?\[([^\]\n]{0,300})\]\([^)\n]{0,2000}\)/g;
+const ADDRESS_RES = [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s)>\]"*`]*/gi, /\bmailto:[^\s)>\]"*`]*/gi, /\bwww\.[^\s)>\]"*`]+/gi, /[^\s@()<>[\]"*`]{1,64}@[^\s@()<>[\]"*`]{1,253}\.[^\s@()<>[\]"*`]{2,24}/g,
+  // "evil.example/?q=⟦L1⟧": some screens make a link of it without "https".
+  /(?<![\p{L}\p{N}.-])[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,6}\.[a-z]{2,24}[/?#][^\s⟦]{0,300}⟦\S{0,300}/giu];
+/**
+ * The words of a reply a model wrote, with no link or address in them: Barakah never sends one out, so any that
+ * comes back is made up, and an amount put inside one would leave with a tap.
+ */
+export function withoutLinks(text) {
+  let out = String(text || "");
+  // Again until nothing changes: taking one out can join the pieces around it into another.
+  for (let before = "", n = 0; before !== out && n < 8; n++) {
+    before = out;
+    out = ADDRESS_RES.reduce((rest, re) => rest.replace(re, ""), out.replace(LINK_RE, "$1"));
+  }
+  return out.replace(/:\/\//g, " ").replace(/\bmailto:/gi, " ").replace(/\]\(/g, "] (");
+}
+
 /**
  * @param {string} text
  */
 export function redactPiiForExternalLlm(text) {
-  return String(text || "")
-    .replace(MAILTO_RE, "[redacted-mailto]")
-    .replace(EMAIL_RE, "[redacted-email]")
+  return wholeIn(text)
     .replace(PHONE_RE, (m) =>
       m.replace(/\D/g, "").length >= PHONE_MIN_DIGITS ? "[redacted-phone]" : m
     )
@@ -123,30 +152,89 @@ const writesMoney = (text) => [CURRENCY_RE, AFTER_RE].some((re) => text.search(r
 /** Decimals and 3+ digit integers; digits inside ⟦L1⟧ tokens follow a letter and are skipped. */
 const BARE_NUMBER_RE = /(?<![\w.,⟦])(?:(?<![0-9⟧])-)?\d+(?:\.\d+)?(?![\w⟧])/g;
 const YEAR_RE = /^(?:19|20)\d{2}$/;
-const NAME_PART_MIN = 3;
-const NAMED_RE = /"(?:description|new_description|category|person)"\s{0,20}:\s{0,20}"(?:[^"\\]|\\.){0,1000}"/g;
 
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Letters with a mark, by the plain letter under it: "e" → "éèêë…". Text and name may each have it or not. */
+const MARKED = new Map([["o", "øØ"], ["l", "łŁ"], ["d", "đĐð"], ["i", "ı"]]);
+for (let code = 0xc0; code < 0x1f00; code = code === 0x24f ? 0x1e00 : code + 1) {
+  const letter = String.fromCodePoint(code);
+  const base = letter.normalize("NFD")[0];
+  if (base !== letter && /[a-z]/i.test(base)) MARKED.set(base, `${MARKED.get(base) || ""}${letter}`);
+}
+/** The plain letters of a latin name; other scripts keep their marks, which are letters there. */
+const plainLetters = (text) => [...text.normalize("NFD").replace(/[\u064b-\u0652\u0670\u0640]/g, "").replace(/([a-z])[\u0300-\u036f]+/gi, "$1").normalize("NFC")]
+  .map((one) => ({ ø: "o", Ø: "O", ł: "l", Ł: "L", đ: "d", Đ: "D", ı: "i" })[one] || one).join("");
+const MARKS = "[\\u0640\\u064b-\\u065f\\u0670]*";
+const letterPattern = (one) => (/[اأإآٱ]/.test(one) ? `[اأإآٱ][\u0653-\u0655]*${MARKS}` : /\p{Script=Arabic}/u.test(one) ? `${escapeRegExp(one)}${MARKS}` : /[a-z]/i.test(one) ? `[${one}${MARKED.get(one) || ""}][\u0300-\u036f]*` : escapeRegExp(one));
+/** Written without spaces, or with endings joined on, so a name there has no edge to look for. */
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const JOINED_ENDINGS = /[\p{Script=Hangul}\p{Script=Telugu}\p{Script=Tamil}\p{Script=Kannada}\p{Script=Malayalam}]/u;
+/** Two-letter names that are also words. At the start of a sentence the capital says nothing. */
+const SHORT_WORDS = new Set("am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we".split(" "));
+
+/** @param {string} name @param {boolean} short a two-letter part, which counts only with its capital */
+function namePattern(name, short) {
+  const forms = short && /[a-z]/i.test(name) ? [...new Set([name[0].toUpperCase() + name.slice(1).toLowerCase(), name.toUpperCase()])] : [...new Set([name, name.normalize("NFD")])];
+  // "Jo In" is not the word "join": only a long name may be run together.
+  const space = NO_SPACES.test(name) || name.length > 7 ? "[\\s_.-]{0,3}" : "[\\s_.-]{1,3}";
+  const said = forms.map((form) => [...form].map((one) => (one === " " ? space : letterPattern(one))).join("")).join("|");
+  // "and", "for" and "with" are joined on in Arabic, as "ने" and "को" may be in Hindi.
+  const before = NO_SPACES.test(name) ? "" : /\p{Script=Arabic}/u.test(name) ? "(?<=(?<![\\p{L}\\p{M}])[وفبلك]{0,2})" : "(?<![\\p{L}\\p{M}])";
+  const after = NO_SPACES.test(name) || (JOINED_ENDINGS.test(name) && (name.length > 2 || /\p{Script=Hangul}/u.test(name))) ? "" : /\p{Script=Devanagari}/u.test(name) ? "(?=(?:ने|को|का|के|की|से|में|पर)?(?![\\p{L}\\p{M}]))" : "(?=s?(?![\\p{L}\\p{M}]))";
+  return new RegExp(`${before}(?:${said})${after}`, short ? "gu" : "giu");
+}
+
 /**
  * Full names first, then each word of a name, longest first.
  * @param {unknown} names
+ * @returns {{ name: string, re: RegExp, short: boolean }[]}
  */
 function nameVariants(names) {
   const seen = new Map();
   for (const raw of Array.isArray(names) ? names : []) {
     const full = String(raw || "").trim().replace(/\s+/g, " ");
     if (full.length < 2) continue;
-    seen.set(full.toLowerCase(), full);
-    for (const part of full.split(" ")) {
-      if (part.length >= NAME_PART_MIN && !seen.has(part.toLowerCase())) {
-        seen.set(part.toLowerCase(), part);
-      }
+    seen.set(full.toLowerCase(), { name: full, short: false });
+    for (const part of full.split(/[\s.'’-]+/)) {
+      if (part.length < 2 || seen.has(part.toLowerCase())) continue;
+      seen.set(part.toLowerCase(), { name: part, short: part.length === 2 });
     }
   }
-  return [...seen.values()].sort((a, b) => b.length - a.length);
+  return [...seen.values()].sort((a, b) => b.name.length - a.name.length).map((one) => ({ ...one, re: namePattern(plainLetters(one.name), one.short) }));
+}
+
+function replaceNames(text, names, put) {
+  let out = String(text || "");
+  for (const { name, re, short } of nameVariants(names)) {
+    out = out.replace(re, (m, ...rest) => {
+      const [at, all] = rest.slice(-2);
+      return short && SHORT_WORDS.has(m.toLowerCase()) && /(?:^|[.!?\n])\s*$/.test(all.slice(Math.max(0, at - 6), at)) ? m : put(name);
+    });
+  }
+  return out;
+}
+
+/** Whether a text holds anybody's name, in any of the ways that would be hidden. */
+export function saysName(text, names) {
+  let found = false;
+  replaceNames(text, names, () => { found = true; return " "; });
+  return found;
+}
+
+/**
+ * The names to hide for a household: each person's own and, for whoever saved none, the start of their email, which is
+ * what the app shows for them, with its first part.
+ * @param {({ name?: string | null, email?: string | null } | null | undefined)[]} members
+ */
+export function householdNames(members) {
+  return (members || []).flatMap((one) => {
+    if (one?.name) return [one.name];
+    const shown = String(one?.email || "").split("@")[0], first = shown.split(/[^\p{L}\p{M}]+/u).find((part) => part.length > 2);
+    return [...new Set([shown, first])].filter(Boolean);
+  });
 }
 
 function createCloaker({ amountsNeeded = true } = {}) {
@@ -156,15 +244,11 @@ function createCloaker({ amountsNeeded = true } = {}) {
   const nameTokens = new Map();
   let amounts = 0;
   let people = 0;
-  /** What a token stands for, where the words around it had a say. @type {Map<string, () => number | null>} */
-  const numbers = new Map();
-  const putAmount = (value, number) => {
+  const putAmount = (value) => {
     const token = `⟦L${++amounts}⟧`;
     map.set(token, value);
-    if (number) numbers.set(token, number);
     return token;
   };
-  const numberOf = (token) => (numbers.has(token) ? numbers.get(token)() : amountNumber(map.get(token)));
   const putName = (canonical) => {
     const key = canonical.toLowerCase();
     if (!nameTokens.has(key)) {
@@ -180,49 +264,71 @@ function createCloaker({ amountsNeeded = true } = {}) {
     const keeps = (piece) => dateOrCount(text, piece.start, piece.end);
     let out = "";
     let at = 0;
-    for (const { start, end, value } of amountsInWords(text, { keeps, aboutMoney: spending })) {
+    for (const { start, end } of amountsInWords(text, { keeps, aboutMoney: spending })) {
       if (start < at) continue;
-      out += text.slice(at, start) + putAmount(text.slice(start, end), value);
+      out += text.slice(at, start) + putAmount(text.slice(start, end));
       at = end;
     }
     return out + text.slice(at);
   };
 
   const amountsIn = (text, spending = false) =>
-    wordsIn(String(text || "").replace(CHART_VALUE_RE, (_m, before, value) => before + putAmount(value)).replace(FRACTION_RE, (m) => putAmount(m, () => null)), spending)
+    wordsIn(String(text || "").replace(CHART_VALUE_RE, (_m, before, value) => before + putAmount(value)).replace(FRACTION_RE, (m) => putAmount(m)), spending)
       .replace(CURRENCY_RE, (m) => putAmount(m))
       .replace(AFTER_RE, (m) => putAmount(m))
       .replace(SCALED_RE, (m) => (/^401k$/i.test(m) ? m : putAmount(m))) // A 401k is an account.
-      .replace(OTHER_DIGITS_RE, (m, at, all) => (dateOrCount(all, at, at + m.length) ? m : putAmount(m)))
+      .replace(OTHER_DIGITS_RE, (m, at, all) => {
+        const end = at + m.length;
+        return dateOrCount(all, at, end) && !(YEAR_RE.test(plainDigits(m)) && yearIsMoney(all, at, end, spending)) ? m : putAmount(m);
+      })
       .replace(GROUPED_RE, (m) => putAmount(m))
       .replace(/(?<![\w.])-?\d+(?:\.\d+)?(?=\s*%|\s*USD|\s*INR|\s*turns?\b)/gi, (m) => putAmount(m));
 
-  /** `spending`: the person's own words about money, where a small number is an amount too unless it is a day or a count. */
-  const bareNumbersIn = (text, spending) =>
+  /** `spending`: the person's own words about money, where a small number is an amount too unless it is a day or a count. `smallLater`: `hideAll` looks at those. */
+  const bareNumbersIn = (text, spending, smallLater) =>
     String(text || "").replace(BARE_NUMBER_RE, (m, at, all) => {
       const digits = m.replace(/^-/, "");
       const start = at + m.length - digits.length;
       // "10-15 thousand": the 15 thousand is hidden already.
       if (/^\s{0,2}[-–—/]\s{0,2}⟦L/.test(all.slice(at + m.length, at + m.length + 8))) return putAmount(m);
-      if (YEAR_RE.test(digits)) return spending && yearIsAmount(all, start, at + m.length) ? putAmount(m) : m;
+      if (YEAR_RE.test(digits)) return yearIsMoney(all, start, at + m.length, spending) ? putAmount(m) : m;
       if (digits.includes(".") || digits.length > 2) return dateOrCount(all, start, at + m.length, { datesOnly: true }) ? m : putAmount(m);
-      return spending && !dateOrCount(all, start, at + m.length) ? putAmount(m) : m;
+      return spending && !smallLater && !dateOrCount(all, start, at + m.length) ? putAmount(m) : m;
     });
 
-  const namesIn = (text, names) => {
-    let out = String(text || "");
-    for (const name of nameVariants(names)) {
-      const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(name)}(?![\\p{L}\\p{N}_])`, "giu");
-      out = out.replace(re, () => putName(name));
+  /** The last look: digits joined to letters or a full stop, "rent2500" and "no.98765", which the patterns above step over. */
+  const leftIn = (text, spending) =>
+    text.replace(LEFT_DIGITS_RE, (m, at, all) => {
+      if (m[0] === "⟦") return m;
+      const end = at + m.length;
+      const plain = plainDigits(m);
+      if (/^\d{4}\.\d{1,2}\.\d{1,2}$/.test(plain) || /^(?:20[123]\d,)+20[123]\d$/.test(plain) || dateOrCount(all, at, end, { datesOnly: true })) return m;
+      if (!YEAR_RE.test(plain)) return putAmount(m);
+      const joined = /[\p{L}\p{M}_]/u.test(`${all[at - 1] || ""}${all[end] || ""}`);
+      return (joined ? yearInWord(all, at, end) : !yearIsMoney(all, at, end, spending)) ? m : putAmount(m);
+    });
+  const joinedPhonesIn = (text) =>
+    text.replace(JOINED_PHONE_RE, (m) => (m.replace(/\D/g, "").length >= PHONE_MIN_DIGITS && !/\d{4}-\d{2}-\d{2}/.test(m) ? "[redacted-phone]" : m));
+
+  /** Emails go first, whole. Then amounts before other PII so money is never taken for a phone number. */
+  const cloak = (text, names, spending = false, smallLater = false) =>
+    leftIn(bareNumbersIn(replaceNames(joinedPhonesIn(redactPiiForExternalLlm(amountsIn(wholeIn(text), spending))), names, putName), spending, smallLater), spending);
+
+  /** Every number that is left and is not surely a date or a count. `unclear`: one may be either, so the text is not to go. */
+  const hideAll = (text) => {
+    const { hide, unclear } = numbersToHide(text);
+    let out = "", at = 0;
+    for (const { start, end } of hide) {
+      if (start < at) continue;
+      out += text.slice(at, start) + putAmount(text.slice(start, end));
+      at = end;
     }
-    return out;
+    return { text: out + text.slice(at), unclear };
   };
 
-  /** Amounts before PII so money is never taken for a phone number; names after so emails redact whole. */
-  const cloak = (text, names, spending = false) => bareNumbersIn(namesIn(redactPiiForExternalLlm(amountsIn(text, spending)), names), spending);
-
+  /** The model's words, with links taken out first so that no amount or name is ever put inside an address. */
   const restore = (s) => {
-    let restored = String(s || "");
+    let restored = withoutLinks(s);
     if (!restored.trim()) return "";
     let replaced = 0;
 
@@ -256,32 +362,12 @@ function createCloaker({ amountsNeeded = true } = {}) {
     return restored;
   };
 
-  /**
-   * For a reply that is JSON: amounts come back as plain numbers, quoted by the model or not.
-   * In a name or a category they come back exactly as they were written: "401k" stays "401k".
-   */
-  const restoreJson = (s) => {
-    let text = String(s || "").replace(NAMED_RE, (found) =>
-      found.replace(/⟦[LP]\d{1,6}⟧/g, (token) => (map.has(token) ? JSON.stringify(map.get(token)).slice(1, -1) : token)));
-    for (const [token, value] of map) {
-      if (!text.includes(token)) continue;
-      const number = token.startsWith("⟦L") ? numberOf(token) : null;
-      const inside = JSON.stringify(number === null ? String(value) : String(number)).slice(1, -1);
-      text = text.replace(new RegExp(String.raw`(:\s{0,20})${token}(?=\s{0,20}[,}])`, "g"), (_m, before) => before + (number === null ? `"${inside}"` : inside));
-      text = text.split(token).join(inside);
-    }
-    return text;
-  };
-
   let requiredAmounts = 0;
   const requireAmountsSoFar = () => {
     requiredAmounts = amounts;
   };
 
-  /** Each amount hidden so far: its token, how it was written, and its number or null. */
-  const hidden = () => [...map].filter(([token]) => token.startsWith("⟦L")).map(([token, said]) => ({ token, said, number: numberOf(token) }));
-
-  return { amountsIn, cloak, hidden, restore, restoreJson, requireAmountsSoFar };
+  return { amountsIn, cloak, hideAll, restore, requireAmountsSoFar };
 }
 
 /**
@@ -301,20 +387,22 @@ export function cloakLedgerFactsForLlm(text) {
  * and household names swapped for ⟦Ln⟧ / ⟦Pn⟧ tokens that only this server can restore.
  * `amountsNeeded: false` is for questions that may have nothing to do with the amounts in the facts.
  * A small bare number in the message is hidden when the message is about spending; `change` says that it is.
- * @param {{ userMessage?: string, grounded?: string, names?: string[], amountsNeeded?: boolean, change?: boolean }} params
+ * `strict` hides every number in the message, in digits or in letters, that is not surely a date or a count. When one
+ * may be either, `unclear` is true and the message comes back empty: it must not be sent.
+ * @param {{ userMessage?: string, grounded?: string, names?: string[], amountsNeeded?: boolean, change?: boolean, strict?: boolean }} params
  */
-export function prepareOutboundLlmPayload({ userMessage = "", grounded = "", names = [], amountsNeeded = true, change = false } = {}) {
+export function prepareOutboundLlmPayload({ userMessage = "", grounded = "", names = [], amountsNeeded = true, change = false, strict = false } = {}) {
   const cloaker = createCloaker({ amountsNeeded });
   // Cut first: more than this is never sent, and hiding details in it would only take time.
   const safeGrounded = cloaker.cloak(String(grounded || "").slice(0, 16_000), names);
   cloaker.requireAmountsSoFar();
   const asked = String(userMessage || "").slice(0, 4000);
-  const safeUser = cloaker.cloak(asked, names, change || aboutMoney(asked));
+  const cloaked = cloaker.cloak(asked, names, change || aboutMoney(asked), strict);
+  const { text: safeUser, unclear } = strict ? cloaker.hideAll(cloaked) : { text: cloaked, unclear: false };
   return {
-    userMessage: safeUser.slice(0, 2000),
+    userMessage: unclear ? "" : safeUser.slice(0, 2000),
+    unclear,
     grounded: safeGrounded.slice(0, 4000),
     restore: cloaker.restore,
-    restoreJson: cloaker.restoreJson,
-    hidden: cloaker.hidden,
   };
 }

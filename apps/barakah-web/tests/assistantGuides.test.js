@@ -29,23 +29,23 @@ describe("the assistant knows the Guide", () => {
       if (APPS.some((app) => guidesFor(app, role).some((x) => x.id === g.id))) continue;
       limits += 1;
       const answer = say(`How do I ${g.title}?`, role);
-      expect(answer, `${g.id} ${role}`).toMatch(/is something only the Owner(?: or an Editor)? can do/);
+      expect(answer, `${g.id} ${role}`).toMatch(/is something only the Household owner(?: or an Editor)? can do/);
       for (const app of APPS) for (const s of guidesFor(app, "owner").find((x) => x.id === g.id)?.steps ?? []) expect(answer).not.toContain(s.words);
     }
     expect(limits).toBeGreaterThan(25);
   });
 
-  it("has nothing for someone without a household role, the App owner's console included", () => {
+  it("has nothing for someone without a household role, the Barakah admin's console included", () => {
     for (const role of ["", "admin", "app_owner"]) expect(say("How do I use Siri?", role)).toBeNull();
     expect(answerFromGuides({ message: "How do I use Siri?" })).toBeNull();
-    for (const ask of ["How do I suspend a household?", "What is the App owner console?"]) for (const role of ROLES) expect(say(ask, role)).toBeNull();
+    for (const ask of ["How do I suspend a household?", "What is the Barakah admin console?"]) for (const role of ROLES) expect(say(ask, role)).toBeNull();
   });
 
   it.each([
     ["How do I add an expense?", "Add everyday spending"], ["how to set a budget", "Plan your budget"],
     ["How do I set this year's exchange rate?", "Set the year's exchange rates"], ["What are widgets?", "Add Barakah widgets"],
     ["What is the recovery key?", "Make the household's recovery key"], ["How do I invite my wife?", "Invite someone"],
-    ["How do I share my Daily with my husband?", "Share your Daily with the household"], ["How do I invite another household member?", "Invite someone"],
+    ["How do I share my Daily with my husband?", "Choose who sees your Daily"], ["How do I invite another household member?", "Invite someone"],
     ["How does zakat work?", "See what zakat is due"], ["How do I add a wallet?", "Know your balances"],
     ["Hey, can you show me how to turn on Face ID?", "Lock the app with Face ID"], ["How do I back up?", "Export everything, and bring it back"],
   ])("understands “%s”", (ask, title) => expect(heading(say(ask))).toBe(title));
@@ -70,7 +70,8 @@ describe("the assistant knows the Guide", () => {
   });
 
   it("leaves questions about money, and requests, as they were", () => {
-    const help = /^How do I (?:add|invite|export)\b/;
+    // Safety and privacy are questions about the app, so the guides answer them.
+    const help = /^How do I (?:add|invite|export)\b|\bsafe\b/;
     for (const { ask } of ALL_READS) if (!help.test(ask)) for (const role of ROLES) expect(say(ask, role), ask).toBeNull();
     for (const ask of [
       "how much did I spend on zakat", "What is zakat due?", "what is my zakat this year", "How do I see how much I spent?", "What is in the Travel wallet?",
@@ -109,7 +110,7 @@ describe("by voice", () => {
 
   it("every way in uses the signed-in member, never the request", () => {
     const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-    expect(read("api/assistant/ask.js")).toContain("answerFromGuides({ message, member: auth.member, app: appOf(request) })");
-    for (const file of ["api/assistant/voice/turn.js", "api/assistant/voice/realtime-tool.js"]) expect(read(file)).toMatch(/member: auth\.member,[\s\S]*app: appOf\(request\)/);
+    expect(read("lib/assistant/oneAnswer.js")).toContain("answerFromGuides({ message, member, app })");
+    for (const file of ["api/assistant/ask.js", "api/assistant/voice/turn.js", "api/assistant/voice/realtime-tool.js"]) expect(read(file)).toMatch(/member: auth\.member,[\s\S]*app: appOf\(request\)|app: appOf\(request\),[\s\S]*member: auth\.member/);
   });
 });

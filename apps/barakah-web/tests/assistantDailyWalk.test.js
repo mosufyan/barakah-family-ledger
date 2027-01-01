@@ -11,7 +11,7 @@ it("answers what the full website walk found wrong or refused", () => {
   const say = (q) => readDaily(q, { book: b, today: "2026-12-25", rate: 92.95 });
   expect(say("How much is in India savings bank?").message).toBe("India savings bank holds **₹1,000.00** today.");
   expect(say("What is my total in retirement accounts?").message).toContain("Your retirement wallets hold **$2,000.00** today");
-  expect(say("Compare November and December spending").message).toBe("You spent **$120.00** in November 2026 and **$187.00** in December 2026: $67.00 more in December 2026.");
+  expect(say("Compare November and December spending").message.split("\n\n")[0]).toBe("You spent **$120.00** in November 2026 and **$187.00** in December 2026: $67.00 more in December 2026.");
   expect(say("How much did I spend on internet in rupees?").message).toContain("**₹6,506.50** on Internet");
   expect(say("spent 20 dollars on groceries yesterday")).toMatchObject({ kind: "change", action: "add", entry: { type: "expense", amount: 20, category: "groceries", date: "2026-12-24" } });
   expect(say("How much did I spend on groceries yesterday?").kind).toBe("answer");

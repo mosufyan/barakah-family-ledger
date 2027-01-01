@@ -22,6 +22,21 @@ export function defaultFxForYear(yearId) {
   return FX_NOV15_DEFAULTS[y] ?? 90;
 }
 
+/**
+ * The rate of 15 November, or the last trading day before it, for every year that has one.
+ * 2009 on: European Central Bank (Frankfurter). Before that: US Federal Reserve (DEXINUS).
+ * Only for a year that is being added. `defaultFxForYear` stays as it was, because years
+ * already saved without a rate are read with it.
+ */
+const NOV15_RATES = {
+  2000: 46.83, 2001: 48.03, 2002: 48.23, 2003: 45.44, 2004: 45.03, 2005: 45.61, 2006: 45.26, 2007: 39.18, 2008: 48.78,
+  2009: 46.254, 2010: 45.165, 2011: 50.68, 2012: 54.685, 2013: 63.12, 2014: 61.816, 2015: 66.146, 2016: 67.755, 2017: 65.215,
+  2018: 71.977, 2019: 71.745, 2020: 74.642, 2021: 74.397, 2022: 80.86, 2023: 83.08, 2024: 84.43, 2025: 88.68, 2026: 94.25,
+};
+
+/** The rate a finished year starts with when it is added, or null when it is not known here or the year is still open. */
+export const finishedYearRate = (yearId) => (canFetchLiveFx(yearId) ? null : NOV15_RATES[String(yearId)] ?? null);
+
 export function currentCalendarYearId() {
   return String(new Date().getFullYear());
 }

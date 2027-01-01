@@ -18,8 +18,8 @@ final class FamilyFilms: FilmTests {
         go("more")
         film("roles") {
             find("People"); tap("People")
-            step(); pause(2.5)
-            step(); down(0.25); pause(1.5)
+            step(); pause(1); find("Roles and limits"); tap("Roles and limits"); pause(1.6); down(0.5); pause(1)
+            step(); down(0.4); pause(1.8)
         }
     }
 
@@ -99,7 +99,7 @@ final class FamilyFilms: FilmTests {
         go("more")
         film("reports") {
             find("Reports and backup"); tap("Reports and backup")
-            step(); pause(2)
+            step(); pause(0.8); down(0.55); pause(1.6); up(0.5); pause(0.4)
             step(); tap("Make the PDF"); pause(5)
         }
     }

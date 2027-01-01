@@ -20,6 +20,7 @@ final class DailyStore: ObservableObject {
     @Published private(set) var saves = 0
     /// What is on screen may be out of date.
     @Published private(set) var stale = false
+    @Published private(set) var familyNote: String?
     /// Months before or after this one, for Overview and Budget together.
     @Published var month = 0
     /// The country on the screen, or nothing for all of them. Remembered on this phone until someone signs out.
@@ -40,6 +41,8 @@ final class DailyStore: ObservableObject {
     private var session = UUID()
     private var loading: Task<Void, Never>?
     private var last: Task<Void, Error>?
+    /// Changes being saved now.
+    private var changing = 0
 
     var period: Period { Period.month(holding: sums.today, startDay: book.budget.startDay).moved(month) }
     var isEmpty: Bool { book.wallets.isEmpty }
@@ -49,6 +52,8 @@ final class DailyStore: ObservableObject {
         let updatedAt: String?
         /// The server also brought Barakah up to date.
         let barakah: Bool?
+        /// Why Family could not take something from this Daily.
+        let familyNote: String?
         let sharing: Sharing?
         let others: [Person]?
         let people: [Person]?
@@ -72,14 +77,34 @@ final class DailyStore: ObservableObject {
         let currency: String?
         let count: Int?
     }
+    /// What someone may do in a Daily shared with them.
+    struct Right: Codable, Equatable { var edit = false }
+    struct Shared: Codable, Equatable { let id: String; var edit = false }
     struct Sharing: Decodable, Equatable {
         var on = false
+        /// The whole household, with people who join later. Otherwise only `people`.
+        var everyone: Right?
+        var people: [Shared]?
         var `private`: [String] = []
         var log: [Change] = []
+
+        /// A website from before sharing person by person never sends `people`. It knows only "off", and
+        /// "everyone, view and edit", and would read anything narrower as everyone.
+        var isOld: Bool { people == nil }
+        var read: Sharing {
+            var now = self
+            if isOld { now.everyone = on ? Right(edit: true) : nil }
+            return now
+        }
     }
+    static let needsNewest = "This needs the newest Barakah website. Try again after it is updated."
+    /// Who someone chose to share with.
+    struct Who: Equatable { var everyone: Right?; var people: [Shared] = [] }
     /// Nothing while this is the person's own Daily.
     @Published private(set) var whose: Whose?
     @Published private(set) var sharing = Sharing()
+    /// Whether `sharing` came from the server. Until then nothing about sharing is sent.
+    private(set) var knowsSharing = false
     @Published private(set) var others: [Person] = []
     @Published private(set) var people: [Person] = []
     @Published private(set) var log: [Change] = []
@@ -94,20 +119,61 @@ final class DailyStore: ObservableObject {
     /// Whether this phone may change what is on the screen. The server checks again.
     var canChange: Bool { whose?.canEdit ?? true }
     var isOwn: Bool { whose == nil }
-    func name(_ id: String?) -> String { people.first { $0.id == id }?.name ?? "Someone who left" }
-    var everyoneElse: [Person] { people.filter { $0.id != me } }
+    /// The Barakah admin is nobody in the household (lib/adminAccess.js).
+    func name(_ id: String?) -> String { id == "barakah-admin" ? "Barakah admin" : people.first { $0.id == id }?.name ?? "Someone who left" }
+    /// The owner first, then by name.
+    var everyoneElse: [Person] {
+        people.filter { $0.id != me }.sorted {
+            ($0.role == "owner") != ($1.role == "owner") ? $0.role == "owner" : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+    var myRole: String? { people.first { $0.id == me }?.role }
+    /// Who can see one's own Daily, in a word or two that go before "can see it".
+    var seenBy: String {
+        guard sharing.on else { return "Only you" }
+        if sharing.everyone != nil { return "Everyone" }
+        let shown = sharing.people ?? []
+        return shown.count == 1 ? name(shown[0].id) : "\(shown.count) people"
+    }
     /// The person's own figures stay in widgets while they look at someone else's.
     private var ownWidget: Snapshot.Daily?
     private var ownQuick: [Snapshot.Quick]?
 
     /// Opens someone else's shared Daily, or one's own again with nothing.
+    /// One at a time, and only once the changes made here are saved: a new Daily on the screen drops what is still waiting.
     func visit(_ person: Person?) async {
+        let before = moving
+        let task = Task {
+            await before?.value
+            await settle()
+            await open(person)
+        }
+        moving = task
+        await task.value
+    }
+    private var moving: Task<Void, Never>?
+    /// Seconds to wait for the changes on their way before saying they may be lost.
+    static var patience = 10.0
+
+    /// Waits for every change made here to be saved, or given up with a word about it.
+    func settle() async {
+        let mine = session, end = Date.now.addingTimeInterval(Self.patience)
+        while mine == session, !waiting.isEmpty || changing > 0 {
+            guard end > .now else {
+                unsaved = "The server did not answer, so your last change may not be saved. Look for it in \(whose.map { "\($0.name)'s" } ?? "your") Daily before adding it again."
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+    }
+
+    private func open(_ person: Person?) async {
         if isOwn { (ownWidget, ownQuick) = (widget, quick) }
         session = UUID()
         loading?.cancel()
         (loading, last, updatedAt) = (nil, nil, nil)
-        (month, stale, saving, notice) = (0, false, false, nil)
-        waiting = []
+        (month, stale, saving, notice, familyNote) = (0, false, false, nil, nil)
+        (waiting, changing, knowsSharing) = ([], 0, false)
         whose = person.map { Whose(id: $0.id, name: $0.name, canEdit: false) }
         log = []
         phase = .loading
@@ -117,16 +183,41 @@ final class DailyStore: ObservableObject {
     /// Siri, backups and restoring always mean one's own Daily.
     func goHome() async { if !isOwn { await visit(nil) } }
 
-    /// Turns sharing of one's own Daily on or off, and says which wallets stay private.
-    func share(on: Bool, hidden: [String]) async throws {
+    /// Says who may open one's own Daily, and which wallets stay private.
+    /// - Parameter who: left out, only the private wallets change, so someone stopped on another device is never let in again from here.
+    func share(on: Bool, hidden: [String], who: Who? = nil) async throws {
         guard isOwn else { throw DailyProblem("Open your own Daily to change sharing.") }
-        struct Ask: Encodable { let on: Bool; let `private`: [String] }
-        let json = String(decoding: try JSONEncoder().encode(Ask(on: on, private: hidden)), as: UTF8.self)
+        guard phase == .ready, knowsSharing else { throw DailyProblem("Your sharing is not loaded yet. Try again in a moment.") }
         let mine = session
+        var on = on
+        let old = sharing.isOld, narrow = who.map { on && ($0.everyone?.edit != true || !$0.people.isEmpty) } ?? false
+        if old {
+            guard !narrow else { throw DailyProblem(Self.needsNewest) }
+            // It needs `on` every time, so it is given what holds now, never what this phone last saw.
+            if who == nil {
+                let now = try JSONDecoder().decode(Answer.self, from: try await Server.call("api/daily", query: ["today": "\(Day.today)"]))
+                guard let given = now.sharing else { throw DailyProblem(Self.needsNewest) }
+                on = given.on
+            }
+            guard mine == session else { return }
+        }
+        struct Ask: Encodable { let on: Bool?; let `private`: [String]; let everyone: Right?; let people: [Shared]? }
+        let ask = Ask(on: on && who == nil && !old ? nil : on, private: hidden, everyone: who?.everyone, people: who?.people)
+        let json = String(decoding: try JSONEncoder().encode(ask), as: UTF8.self)
         let data = try await Server.call("api/daily", method: "POST", json: json)
         guard mine == session else { return }
         let answer = try JSONDecoder().decode(Answer.self, from: data)
-        if let given = answer.sharing { sharing = given }
+        if let given = answer.sharing { sharing = given.read }
+        // An older website answered after all, and may have opened it to everyone: closed again at once.
+        if narrow, answer.sharing?.isOld != false {
+            let off = String(decoding: try JSONEncoder().encode(Ask(on: false, private: hidden, everyone: nil, people: nil)), as: UTF8.self)
+            do { _ = try await Server.call("api/daily", method: "POST", json: off) } catch {
+                await refresh()
+                throw DailyProblem("The website is older than this app and may have shared your Daily with everyone. Open Sharing and choose Only me.")
+            }
+            await refresh()
+            throw DailyProblem(Self.needsNewest)
+        }
         (others, people) = (answer.others ?? others, answer.people ?? people)
         // Another device may have added something meanwhile. Its version is taken only together with its book:
         // the time alone would let the next edit here write over what was added there.
@@ -165,7 +256,9 @@ final class DailyStore: ObservableObject {
             guard mine == session, !Task.isCancelled else { return }
             // They stopped sharing, or left: back to one's own, saying why.
             if whose != nil, let failure = error as? Server.Failure, failure.status == 404 {
-                await visit(nil)
+                await settle()
+                guard mine == session else { return }
+                await open(nil)
                 notice = "This Daily is not shared with you any more."
                 return
             }
@@ -180,10 +273,12 @@ final class DailyStore: ObservableObject {
         updatedAt = answer.updatedAt
         (others, people) = (answer.others ?? others, answer.people ?? people)
         if whose != nil { (whose, log) = (answer.of ?? whose, answer.log ?? []) } else {
-            sharing = answer.sharing ?? Sharing()
+            sharing = answer.sharing?.read ?? Sharing()
+            knowsSharing = answer.sharing != nil
             me = answer.me ?? me
         }
         if !same { show(answer.book ?? .fresh()) }
+        familyNote = answer.familyNote
         if answer.barakah == true { filled() }
     }
 
@@ -272,6 +367,9 @@ final class DailyStore: ObservableObject {
     /// - Parameter quiet: a change nobody tapped for, such as bills due today, gives no success buzz.
     func change(quiet: Bool = false, _ edit: @escaping (inout DailyBook) throws -> Void) async throws {
         let before = last, mine = session
+        changing += 1
+        // Counted for this Daily only: opening another starts again from none.
+        defer { if mine == session { changing -= 1 } }
         let task = Task {
             _ = try? await before?.value
             guard mine == session else { throw CancellationError() }
@@ -359,10 +457,11 @@ final class DailyStore: ObservableObject {
                 let json = String(decoding: try JSONEncoder().encode(Body(book: next, expectedUpdatedAt: updatedAt, of: whose?.id)), as: UTF8.self)
                 let data = try await Server.call("api/daily", method: "PUT", json: json)
                 guard mine == session else { throw CancellationError() }
-                struct Saved: Decodable { let updatedAt: String; let barakah: Bool? }
+                struct Saved: Decodable { let updatedAt: String; let barakah: Bool?; let familyNote: String? }
                 let saved = try JSONDecoder().decode(Saved.self, from: data)
                 updatedAt = saved.updatedAt
                 show(next)
+                familyNote = saved.familyNote
                 if saved.barakah == true { filled() }
                 Task { await getRates() }
                 stale = false
@@ -395,10 +494,11 @@ final class DailyStore: ObservableObject {
         session = UUID()
         loading?.cancel()
         (loading, last, updatedAt, asked, askedCategory, askedCountry) = (nil, nil, nil, nil, nil, nil)
-        (month, stale, saving) = (0, false, false)
+        (month, stale, saving, familyNote) = (0, false, false, nil)
         (country, live, ratesAt) = (nil, [:], .distantPast)
         (whose, sharing, others, people, log, me, notice, ownWidget, ownQuick) = (nil, Sharing(), [], [], [], nil, nil, nil, nil)
         UserDefaults.standard.removeObject(forKey: Self.countryKey)
+        (changing, knowsSharing) = (0, false)
         phase = .loading
         (book, agreed, waiting, unsaved) = (.fresh(), .fresh(), [], nil)
         tidying?.cancel()
@@ -413,7 +513,7 @@ final class DailyStore: ObservableObject {
     var widget: Snapshot.Daily? {
         guard isOwn else { return ownWidget }
         guard phase == .ready, !isEmpty else { return nil }
-        let now = sums.progress(Period.month(holding: sums.today, startDay: book.budget.startDay))
+        let month = Period.month(holding: sums.today, startDay: book.budget.startDay), now = sums.progress(month)
         let useful = now.income > 0
         // In the order the person keeps them, each in its own money.
         let shown = book.wallets.filter { !$0.archived && $0.inNetWorth && (sums.country == nil || $0.place == sums.country) }.prefix(4)
@@ -421,7 +521,8 @@ final class DailyStore: ObservableObject {
             title: !useful ? "Spent this month" : now.left < 0 ? "Overspent by" : "Left to spend", amount: sums.total(useful ? abs(now.left) : now.spent),
             detail: [useful ? "\(sums.total(now.perDay)) a day" : "", sums.country.map { Land.of($0).short } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "), used: useful ? 1 - now.share : 0,
             worth: sums.total(sums.worth()),
-            wallets: shown.map { .init(title: $0.name, value: $0.currency.text(balances[$0.id] ?? 0)) }
+            wallets: shown.map { .init(title: $0.name, value: $0.currency.text(balances[$0.id] ?? 0)) },
+            until: month.over
         )
     }
 

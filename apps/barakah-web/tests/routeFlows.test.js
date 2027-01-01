@@ -16,6 +16,8 @@ import { POST as replyChat } from "../api/owner/assistant/reply.js";
 import { GET as ownerChats } from "../api/owner/assistant/sessions.js";
 import { GET as rates } from "../api/rates.js";
 import { GET as session } from "../api/session.js";
+import { applyAdminIntent, describeAdminIntent } from "../lib/assistant/adminTools.js";
+import { createDraft } from "../lib/assistant/drafts.js";
 import { sql, withHousehold } from "../lib/db.js";
 import { makeTwoHouseholds, snapshotHousehold } from "./helpers/households.js";
 
@@ -111,6 +113,46 @@ describe("an assistant draft", () => {
     expect(after.status).toBeLessThan(500);
     const [left] = await withHousehold(b.id, () => sql(`select count(*)::int as n from assistant_drafts where id = $1 and household_id = $2`, [b.ids.draft, b.id]));
     expect(left.n).toBe(1);
+  });
+});
+
+describe("an owner's card about people", () => {
+  const card = (intent) => withHousehold(a.id, () => createDraft({ memberId: a.people.owner, intent }));
+  const sessionsOf = async (id) => (await withHousehold(a.id, () => sql(`select id from household_sessions where member_id = $1`, [id]))).length;
+  const confirm = (draft, cookie) => call(confirmDraft, "/api/assistant/draft/confirm", { cookie, body: { id: draft.id, checksum: draft.checksum, typedConfirm: "CONFIRM" } });
+
+  it("signs out the owner's other devices and leaves the one that confirmed", async () => {
+    const [here, other] = [await a.cookie("owner"), await a.cookie("owner")];
+    const r = await confirm(await card({ action: "member_revoke_sessions", payload: { id: a.people.owner } }), here);
+    expect(r).toMatchObject({ status: 200, summary: "Your other devices were signed out." });
+    expect(await sessionsOf(a.people.owner)).toBe(1);
+    expect((await get(rates, "/api/rates", here)).status).toBe(200);
+    expect((await get(rates, "/api/rates", other)).status).toBe(401);
+  });
+
+  it("signs another person out everywhere, and only them", async () => {
+    const [mine, theirs] = [await a.cookie("owner"), await a.cookie("editor")];
+    await a.cookie("editor");
+    const r = await confirm(await card({ action: "member_revoke_sessions", payload: { id: a.people.editor } }), mine);
+    expect(r.status).toBe(200);
+    expect(await sessionsOf(a.people.editor)).toBe(0);
+    expect((await get(rates, "/api/rates", theirs)).status).toBe(401);
+    expect((await get(rates, "/api/rates", mine)).status).toBe(200);
+  });
+
+  it("without a known session, the owner is signed out everywhere", async () => {
+    await a.cookie("owner");
+    const owner = { id: a.people.owner, role: "owner" };
+    const done = await withHousehold(a.id, () => applyAdminIntent({ action: "member_revoke_sessions", payload: { id: a.people.owner } }, { member: owner, ledger: {} }));
+    expect(done).toMatchObject({ ok: true, keptSession: false });
+    expect(await sessionsOf(a.people.owner)).toBe(0);
+  });
+
+  it("says that a person's Daily and receipts go for good when they are taken out", async () => {
+    const said = await withHousehold(a.id, () => describeAdminIntent({ action: "member_remove", payload: { id: a.people.viewer } }, { member: { id: a.people.owner } }));
+    const effect = said.details.rows.find((r) => r.label === "Effect").value;
+    expect(effect).toMatch(/Daily and its receipts are deleted for good/);
+    expect(effect).toMatch(/totals it sent to Family stay/);
   });
 });
 

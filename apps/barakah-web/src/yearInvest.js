@@ -7,6 +7,7 @@
 import { countsBy, countryOf, GROWS, investingGuess } from "./daily/book.js";
 import { currencyOf } from "./countries.js";
 import { isHome } from "./homes.js";
+import { totalsFollowLines } from "./model.js";
 
 /** Homes whose investments are chosen in Year, not sent by Daily. */
 export const investChosen = (state, country) => Array.isArray(state?.investChosen) && state.investChosen.includes(country);
@@ -69,7 +70,10 @@ export function monthlyLines({ yearId, month, last, make }) {
 
 /* ---------- Changes, the same on the website and the iPhone ---------- */
 
-/** Turns choosing investments on or off for a home. Turning it on takes away the lines Daily worked out, in every year. */
+/**
+ * Turns choosing investments on or off for a home. Turning it on takes away the lines Daily worked out, in every
+ * year, and brings back the ones typed or picked before Daily took over.
+ */
 export function setInvestSource(state, country, chosen, { listFor, setListFor, fromDaily }) {
   const now = new Set(cleanInvestChosen(state.investChosen));
   let removed = 0;
@@ -79,7 +83,13 @@ export function setInvestSource(state, country, chosen, { listFor, setListFor, f
       const list = listFor(year, country, "invest");
       const kept = list.filter((x) => !fromDaily(x));
       removed += list.length - kept.length;
-      setListFor(year, country, "invest", kept);
+      const have = new Set(kept.map((x) => x.id));
+      const { [`${country}:invest`]: aside = [], ...others } = year.typedBefore ?? {};
+      setListFor(year, country, "invest", [...kept, ...aside.filter((x) => !have.has(x.id))]);
+      if (Object.keys(others).length) year.typedBefore = others;
+      else delete year.typedBefore;
+      // Or the next reading makes a line up from the old total.
+      totalsFollowLines(year);
     }
   } else now.delete(country);
   state.investChosen = [...now];

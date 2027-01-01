@@ -54,7 +54,8 @@ import notify
         let keep = app.switches.firstMatch
         if keep.exists, keep.value as? String == "1" { keep.switches.firstMatch.tap() }
         app.buttons.matching(identifier: "Sign in").allElementsBoundByIndex.last?.tap()
-        pause(4)
+        // A busy Mac can take longer than a moment, and a second try would then begin on a page that is going away.
+        pause(4); for _ in 0..<52 where app.secureTextFields["Password"].exists { pause(0.5) }
     }
 
     /// The simulator's stand-in for a face that matches.
@@ -176,11 +177,13 @@ import notify
         var last = -1.0
         for _ in 0..<14 {
             let one = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-            if one.exists, one.frame.midY > 120, one.frame.midY < app.frame.height * 0.74 { return one }
+            // The title bar sits lower when banners are above it, and covers what is behind it.
+            let bar = app.navigationBars.firstMatch, top = max(120, bar.exists ? bar.frame.maxY + 24 : 0)
+            if one.exists, one.frame.midY > top, one.frame.midY < app.frame.height * 0.74 { return one }
             // The last thing on a page cannot come any higher. It still moves a little, as the bar below changes size.
             if one.exists, last > 0, abs(one.frame.midY - last) < 80, one.isHittable { return one }
             last = one.exists ? one.frame.midY : -1
-            if one.exists, one.frame.midY <= 120 { up(0.25) } else { down(0.35) }
+            if one.exists, one.frame.midY <= top { up(0.25) } else { down(0.35) }
         }
         XCTFail("never found \(words)", line: line)
         return app.staticTexts[words]

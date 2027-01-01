@@ -6,8 +6,8 @@ import { takeToken } from "../../../lib/rateLimit.js";
 import { passwordProblem, refusal } from "../../../lib/reauth.js";
 import { applyCookies } from "../../../lib/responseHeaders.js";
 import { generateTotpSecret, otpauthUri } from "../../../lib/totp.js";
+import { memberPlace, secretToStore } from "../../../lib/authenticatorSecret.js";
 import {
-  encryptTotpSecret,
   totpEncryptionConfigured,
 } from "../../../lib/totpCrypto.js";
 import { otpauthQrDataUrl } from "../../../lib/totpQr.js";
@@ -46,7 +46,7 @@ async function postHandler(request) {
     }
     if (!totpEncryptionConfigured()) {
       return applyCookies(
-        error(503, "This isn't available yet. Ask the App owner."),
+        error(503, "This isn't available yet. Ask the Barakah admin."),
         rlCookie
       );
     }
@@ -59,7 +59,7 @@ async function postHandler(request) {
     }
 
     const secret = generateTotpSecret();
-    const cipher = encryptTotpSecret(secret);
+    const cipher = await secretToStore(memberPlace(auth.member), secret, auth.member.household_id);
     const expires = new Date(Date.now() + PENDING_MINUTES * 60 * 1000);
     await sql(
       `update household_members

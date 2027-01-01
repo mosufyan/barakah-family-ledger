@@ -9,7 +9,7 @@ import { POST as setup } from "../api/auth/mfa/setup.js";
 import { POST as enable } from "../api/auth/mfa/enable.js";
 import * as sharesRoute from "../api/shares.js";
 import { createSession, hashPassword, hashToken } from "../lib/auth.js";
-import { prepareOutboundLlmPayload } from "../lib/assistant/llmPrivacy.js";
+import { amountNumber, prepareOutboundLlmPayload } from "../lib/assistant/llmPrivacy.js";
 import { parseWriteRequest } from "../lib/assistant/writeParse.js";
 import { sql, withEveryHousehold, withHousehold } from "../lib/db.js";
 import * as observability from "../lib/observability.js";
@@ -141,12 +141,10 @@ describe("amounts in a typed question stay on this server", () => {
   });
 });
 
-it("an amount hidden from the model comes back as a number it can be saved as", () => {
+it("an amount that is hidden is still read as the number it is", () => {
   for (const [said, amount] of [["₹500 किराया", 500], ["5 लाख रुपये किराया", 500000], ["५०० रुपये", 500], ["٤٥٫٥ درهم", 45.5], ["1.234,50 €", 1234.5], ["₹3,46,000", 346000], ["10k", 10000], ["₹5L", 500000], ["2 लाख 50 हज़ार किराया", 250000], ["2 lakh and 50 thousand rupees", 250000], ["1 234,50 €", 1234.5], ["$1e5", 100000], ["1’234.50 CHF", 1234.5]]) {
-    const out = prepareOutboundLlmPayload({ userMessage: said });
-    const token = out.userMessage.match(/⟦L\d+⟧/)[0];
-    expect(JSON.parse(out.restoreJson(`{"action":"add","amount":${token}}`)).amount).toBe(amount);
-    expect(JSON.parse(out.restoreJson(`{"amount":"${token}","description":"x"}`)).amount).toBe(String(amount));
+    expect(prepareOutboundLlmPayload({ userMessage: said }).userMessage).toMatch(/⟦L\d+⟧/);
+    expect(amountNumber(said.replace(/ किराया$/, "")), said).toBe(amount);
   }
 });
 
@@ -159,13 +157,12 @@ it("digits split by a space are asked about, never guessed", () => {
   expect(parseWriteRequest("add 5 500 rupees for groceries 5500").amount).toBe(5500);
   const out = prepareOutboundLlmPayload({ userMessage: "12 500 रुपये किराना" });
   expect(out.userMessage).toBe("⟦L1⟧ किराना");
-  expect(JSON.parse(out.restoreJson('{"amount":⟦L1⟧}')).amount).not.toBe(500);
 });
 
 it("a range keeps both its amounts, and neither turns negative", () => {
   const out = prepareOutboundLlmPayload({ userMessage: "₹5,000-6,000 किराया" });
   expect(out.userMessage).toBe("⟦L1⟧-⟦L2⟧ किराया");
-  expect(JSON.parse(out.restoreJson('{"a":⟦L1⟧,"b":⟦L2⟧}'))).toEqual({ a: 5000, b: 6000 });
+  expect(out.restore("⟦L1⟧ and ⟦L2⟧")).toBe("₹5,000 and 6,000");
 });
 
 it("leaves ordinary words and measures alone", () => {

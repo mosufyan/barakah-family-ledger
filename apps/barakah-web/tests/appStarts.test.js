@@ -40,7 +40,7 @@ const join = (token, email, extra = {}) =>
   call(useStart, "/api/start", { method: "POST", body: { token, email, name: "Made-up Ana", password: "made-up-password-1", ...extra } });
 
 describe("start links for new households", () => {
-  it("only the App owner can make them, and the link is shown once", async () => {
+  it("only the Barakah admin can make them, and the link is shown once", async () => {
     await setUp();
     expect((await call(makeStart, "/api/console/starts", { method: "POST", body: { email: "a@example.test", householdName: "X" }, cookie: homeOwner })).status).toBe(401);
     expect((await call(makeStart, "/api/console/starts", { method: "POST", body: { email: "a@example.test", householdName: "X" } })).status).toBe(401);
@@ -90,7 +90,7 @@ describe("start links for new households", () => {
     expect((await join(taken.token, email)).status).toBe(409);
   });
 
-  it("sends requests from the public page to the App owner, not to the first household", async () => {
+  it("sends requests from the public page to the Barakah admin, not to the first household", async () => {
     await setUp();
     const id = newId();
     await sql(`insert into access_requests (id, first_name, last_name, email, reason) values ($1, 'Made-up', 'Visitor', 'visitor@example.test', 'A family')`, [id]);

@@ -407,7 +407,7 @@ WST|Samoan Tala|WST_|2|2.835|WS
 XAF|Central African CFA Franc|XAF_|0|614|CM
 XCD|East Caribbean Dollar|EC$|2|2.7|AG
 XCG|Caribbean guilder|Cg.|2|1.79|CW
-XOF|West African CFA Franc|F_CFA|0|614|SN
+XOF|West African CFA Franc|F_CFA_|0|614|SN
 XPF|CFP Franc|XPF_|0|111.7|PF
 YER|Yemeni Rial|YER_|0|236.9|YE
 ZAR|South African Rand|ZAR_|2|17.75|ZA
@@ -416,7 +416,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
 
 const rows = (text) => text.trim().split("\n").map((line) => line.split("|"));
 export const COUNTRIES = new Map(rows(COUNTRY_LINES).map(([code, name, currency, short]) => [code, { code, name, currency, short: short || name }]));
-export const MONEY = new Map(rows(MONEY_LINES).map(([code, name, symbol, digits, about, home]) => [code, { code, name, symbol: symbol.replace("_", "\u00a0"), digits: Number(digits), about: Number(about), home }]));
+export const MONEY = new Map(rows(MONEY_LINES).map(([code, name, symbol, digits, about, home]) => [code, { code, name, symbol: symbol.replaceAll("_", "\u00a0"), digits: Number(digits), about: Number(about), home }]));
 
 export const countryName = (code) => COUNTRIES.get(code)?.short ?? code;
 export const currencyOf = (code) => COUNTRIES.get(code)?.currency ?? "USD";

@@ -65,7 +65,7 @@ async function postHandler(request) {
     // Bot check before rate-limit buckets so anonymous Turnstile failures do not
     // burn per-email / per-caller sign-in quotas.
     if (turnstileRequired() && !turnstileConfigured()) {
-      return error(503, "This isn't available yet. Ask the App owner.");
+      return error(503, "This isn't available yet. Ask the Barakah admin.");
     }
     if (turnstileConfigured()) {
       const bot = await verifyTurnstileToken(body.turnstileToken, {

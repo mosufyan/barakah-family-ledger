@@ -4,8 +4,11 @@
  */
 import * as webpush from "web-push";
 import { newId } from "./auth.js";
-import { currentHousehold, sql } from "./db.js";
-import { openedAppText, sealedAppText } from "./vault.js";
+import { currentHousehold, household, sql } from "./db.js";
+import { openText, sealText, serverMarks } from "./dataCrypto.js";
+import { placeFor } from "./households.js";
+import { sealsRest } from "./sealing.js";
+import { openedAppText, recoveryKey, sealedAppText } from "./vault.js";
 import { publicAppOrigin } from "./email.js";
 import { logEvent } from "./observability.js";
 import { takeGlobalToken } from "./rateLimit.js";
@@ -58,11 +61,29 @@ export async function pushKeys() {
   return { publicKey: rows[0].public_key, privateKey: openedAppText("push", rows[0].private_key) };
 }
 
+/**
+ * A device's address and keys, once they are sealed: all three are in `p256dh`, `auth` is empty, and
+ * `endpoint` holds a mark only this server can make, so the device is still found by its address.
+ */
+export const devicePlace = (home, memberId) => placeFor(home, `push-device:${memberId}`);
+export const deviceMarks = (endpoint) => serverMarks("push-endpoint", endpoint).map((mark) => `idx:${mark}`);
+/** Every form this address may be stored in. */
+const storedAs = (endpoint) => [endpoint, ...deviceMarks(endpoint)];
+const deviceOf = (row, home) => (row.p256dh.startsWith("pq1:") ? openText(devicePlace(home, row.member_id), row.p256dh) : row);
+
 const topicsOf = (row) => Object.fromEntries(PUSH_TOPICS.map((t) => [t, row[`topic_${t}`] !== false]));
 
 /** Turn alerts on for a device, or change which ones it gets. */
 export async function saveSubscription({ memberId, sessionId, subscription, topics = {} }) {
   const on = PUSH_TOPICS.map((t) => topics?.[t] !== false);
+  let row = subscription;
+  if (await sealsRest()) {
+    const home = household();
+    const { endpoint, p256dh, auth } = subscription;
+    row = { endpoint: deviceMarks(endpoint)[0], p256dh: sealText(devicePlace(home, memberId), { endpoint, p256dh, auth }, await recoveryKey(home)), auth: "" };
+  }
+  // The same device in the other form, or under an earlier key: one device is one row.
+  await sql(`delete from push_subscriptions where endpoint = any($1::text[]) and endpoint <> $2`, [storedAs(subscription.endpoint), row.endpoint]);
   await sql(
     `insert into push_subscriptions
        (id, member_id, session_id, endpoint, p256dh, auth, topic_ledger, topic_access, topic_chat)
@@ -72,7 +93,7 @@ export async function saveSubscription({ memberId, sessionId, subscription, topi
        p256dh = excluded.p256dh, auth = excluded.auth,
        topic_ledger = excluded.topic_ledger, topic_access = excluded.topic_access,
        topic_chat = excluded.topic_chat, updated_at = now()`,
-    [newId(), memberId, sessionId, subscription.endpoint, subscription.p256dh, subscription.auth, ...on]
+    [newId(), memberId, sessionId, row.endpoint, row.p256dh, row.auth, ...on]
   );
   await sql(
     `delete from push_subscriptions where member_id = $1 and id not in
@@ -87,17 +108,17 @@ export async function saveSubscription({ memberId, sessionId, subscription, topi
  * sign-in. If someone else turned it on, it ends instead of following them.
  */
 export async function resumeSubscription({ memberId, sessionId, endpoint }) {
-  await sql(`delete from push_subscriptions where endpoint = $1 and member_id <> $2`, [endpoint, memberId]);
+  await sql(`delete from push_subscriptions where endpoint = any($1::text[]) and member_id <> $2`, [storedAs(endpoint), memberId]);
   const rows = await sql(
     `update push_subscriptions set session_id = $3, updated_at = now()
-     where endpoint = $1 and member_id = $2 returning *`,
-    [endpoint, memberId, sessionId]
+     where endpoint = any($1::text[]) and member_id = $2 returning *`,
+    [storedAs(endpoint), memberId, sessionId]
   );
   return rows[0] ? topicsOf(rows[0]) : null;
 }
 
 export async function removeSubscription({ memberId, endpoint }) {
-  await sql(`delete from push_subscriptions where endpoint = $1 and member_id = $2`, [endpoint, memberId]);
+  await sql(`delete from push_subscriptions where endpoint = any($1::text[]) and member_id = $2`, [storedAs(endpoint), memberId]);
 }
 
 /** Who the push services can contact. They insist on https, which a local run lacks. */
@@ -112,9 +133,10 @@ function deliveryUrl(endpoint) {
   return stand ? `${stand}/${encodeURIComponent(endpoint)}` : endpoint;
 }
 
-async function deliver(row, payload, keys) {
+async function deliver(row, payload, keys, home) {
+  const device = deviceOf(row, home);
   const request = webpush.generateRequestDetails(
-    { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+    { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
     JSON.stringify(payload),
     {
       vapidDetails: { subject: contact(), ...keys },
@@ -122,7 +144,7 @@ async function deliver(row, payload, keys) {
       urgency: "normal",
     }
   );
-  const res = await fetch(deliveryUrl(row.endpoint), {
+  const res = await fetch(deliveryUrl(device.endpoint), {
     method: request.method,
     headers: request.headers,
     body: request.body,
@@ -133,14 +155,14 @@ async function deliver(row, payload, keys) {
   if (res.status === 404 || res.status === 410) {
     await sql(`delete from push_subscriptions where id = $1`, [row.id]);
   }
-  if (!res.ok) logEvent("warn", "push_rejected", { status: res.status, host: new URL(row.endpoint).hostname });
+  if (!res.ok) logEvent("warn", "push_rejected", { status: res.status, host: new URL(device.endpoint).hostname });
   return res.ok;
 }
 
-async function deliverAll(rows, payload) {
+async function deliverAll(rows, payload, home) {
   if (!rows.length) return 0;
   const keys = await pushKeys();
-  const results = await Promise.allSettled(rows.map((row) => deliver(row, payload, keys)));
+  const results = await Promise.allSettled(rows.map((row) => deliver(row, payload, keys, home)));
   for (const r of results) {
     if (r.status === "rejected") {
       logEvent("warn", "push_failed", { detail: String(r.reason?.message || "error").slice(0, 200) });
@@ -182,7 +204,7 @@ export async function notify({ topic, payload, to = {}, exceptMemberId = "", eve
       const turn = await takeGlobalToken({ label: `push-${topic}`, max: 1, windowMs: every.ms, extra: every.key });
       if (!turn.ok) return 0;
     }
-    return await deliverAll(rows, payload);
+    return await deliverAll(rows, payload, home);
   } catch (err) {
     logEvent("warn", "push_failed", { detail: String(err?.message || err).slice(0, 200) });
     return 0;
@@ -192,13 +214,13 @@ export async function notify({ topic, payload, to = {}, exceptMemberId = "", eve
 /** A test alert to one of the member's own devices. */
 export async function sendTest({ memberId, endpoint }) {
   const rows = await sql(
-    `select * from push_subscriptions where endpoint = $1 and member_id = $2`,
-    [endpoint, memberId]
+    `select * from push_subscriptions where endpoint = any($1::text[]) and member_id = $2`,
+    [storedAs(endpoint), memberId]
   );
   return deliverAll(rows, {
     title: "Notifications are working",
     body: "This device will get Barakah alerts.",
     open: "",
     tag: "test",
-  });
+  }, currentHousehold());
 }
