@@ -752,6 +752,8 @@ function headed(result) {
  */
 export function heldToTheQuestion(result, { question, tongue = "", ledger, daily = false, members = [], member = null } = {}) {
   if (!result?.answer || result.draft || result.pending) return result;
+  // Worked out by a rule that read the whole question, so nothing of it can be missing.
+  if (result.whole && !tongue) return headed(result);
   // "There is nothing in your Daily on that day", then only that Family can't say either: the first half is the answer.
   const [own, familys] = result.answer.split("\n\n**For your whole family**\n");
   if (/^(?:I'm not sure |Family keeps one total a month)/.test(familys || "")) return heldToTheQuestion({ ...result, answer: own }, { question, tongue, ledger, daily, members, member });

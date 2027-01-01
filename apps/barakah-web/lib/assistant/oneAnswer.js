@@ -29,6 +29,7 @@ import { readDailyBook } from "../dailyBook.js";
 import { spanWords } from "./formTime.js";
 import { MONTH_NAMES } from "./insights.js";
 import { countsInDigits } from "./plainQuestion.js";
+import { inSeason } from "./plainAsks.js";
 import { handleWriteRequest } from "./writeRequest.js";
 import { CHANGES_OFF, changesOn } from "../../src/assistant/changes.js";
 import { VIEWER_WRITE_MESSAGE } from "./permissions.js";
@@ -143,9 +144,9 @@ async function answerAny(given) {
 
 /** The answer for the time that was said, or this year when none was. `asked` is the question with what a short reply leaned on, for the step above. */
 async function answerOnce(given) {
-  const { message, recent, app = "", ledger, members = [], member = null, grokApiKey, llmQuotaAvailable = true } = given;
+  const { recent, app = "", ledger, members = [], member = null, grokApiKey, llmQuotaAvailable = true } = given;
   const policy = policyFor(member, given.policy);
-  const today = dayGiven(given.today), place = text(given.place), country = text(given.country);
+  const today = dayGiven(given.today), message = inSeason(given.message, today), place = text(given.place), country = text(given.country);
   const waiting = text(given.pending).trim(), pending = ASKS_ANEW.test(placeReply(message, waiting)) ? "" : waiting;
   const home = { ledger, members, member, policy, place, country, today };
 
@@ -161,7 +162,7 @@ async function answerOnce(given) {
   const first = guide || reply || pending || told || theirs ? { question: placeReply(asked, pending) } : await readFirst({ ...home, message: asked });
   const { question } = first;
   // An answer that left out a word of the question, or that has only the person's own part of the family's, is a guess, so the question is read by its form where they allow that.
-  const half = Boolean(first.answer && !isOwnWording(message) && (first.answer.familys || notCovered(question, first.answer.answer, { means: MEANS })));
+  const half = Boolean(first.answer && !first.answer.whole && !isOwnWording(message) && (first.answer.familys || notCovered(question, first.answer.answer, { means: MEANS })));
   const reworded = guide || reply || pending || told || theirs || (first.answer && !half) || leans || looksTold(message) ? null : await askedPlainly({ ...home, grokApiKey, llmQuotaAvailable, message: question, said: message, app });
   let mine = theirs || (sure(told) ? await answerTold(told, { member, policy, today }) : null);
   const usual = guide || reply || mine || (half && reworded) || first.answer || reworded ? null : await handleDailyRequest({ ...home, message: question, pending });
@@ -176,7 +177,7 @@ async function answerOnce(given) {
   // An answer worked out from a form has every part of the question in it already, in any language.
   let result = guide || reply || mine || reworded?.usedLlm ? found : heldToTheQuestion(found, { question, tongue: first.tongue, ledger, daily: Boolean(daily), members, member });
 
-  const settledHere = guide || reply || pending || mine || result.draft || result.pending;
+  const settledHere = guide || reply || pending || mine || first.answer?.whole || result.draft || result.pending;
   // No answer from the usual steps: the same form the AI service would fill in is tried here, with nothing sent.
   const read = settledHere || leans || clearlyOther(message) || reworded?.usedLlm ? null : await answerHere({ ...home, message, app });
   // The same check for it as for the usual steps: a limit that does not show was not read.

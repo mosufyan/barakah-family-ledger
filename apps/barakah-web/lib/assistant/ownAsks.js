@@ -21,7 +21,7 @@ const MONTHS = MONTH_NAMES.map((m) => m.toLowerCase());
 const A_MONTH = `(${MONTHS.map((m) => (m === "may" ? m : `${m}|${m.slice(0, 3)}`)).join("|")}|sept)`;
 
 /** The month a question wants something by: "by dec 2029", "by the end of 2028", "in 3 years". */
-function monthBy(text, today) {
+export function monthBy(text, today) {
   const now = today.slice(0, 7);
   const named = text.match(new RegExp(`\\b(?:by|before|until|till) (?:the )?(?:(?:end|start|beginning|middle) of )?${A_MONTH}\\b(?: (20\\d\\d))?`));
   if (named) {

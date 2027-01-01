@@ -5,6 +5,9 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerAssistantQuestion } from "../lib/assistant/ask.js";
+import { ALL_READS } from "./assistantQuestions.js";
+import { QUESTIONS as MANY } from "./assistantManyAsk.js";
+import { QUESTIONS as THOUSAND } from "./assistantThousand.js";
 import { answerMember } from "../lib/assistant/oneAnswer.js";
 import { DEFAULT_ASSISTANT_POLICY } from "../lib/assistant/policy.js";
 import { writeDailyBook } from "../lib/dailyBook.js";
@@ -63,7 +66,7 @@ beforeEach(async () => {
 afterAll(() => { vi.useRealTimers(); });
 
 describe("a question that looks back to a year nobody kept", () => {
-  for (const message of ["Has Netflix gone up in price?", "Has my rent gone up?", "Did groceries get more expensive?", "Have our costs gone up since last year?", "Compare 2025 and 2026", "Is food dearer than in 2024 and 2025?"]) {
+  for (const message of ["Has Netflix gone up in price?", "Has my rent gone up?", "Has the dollar gone up?", "Has dollar gone up?", "Did groceries get more expensive?", "Have our costs gone up since last year?", "Compare 2025 and 2026", "Is food dearer than in 2024 and 2025?"]) {
     it(`is answered at once: ${message}`, async () => {
       const started = performance.now();
       const found = await answerAssistantQuestion({ message, ledger, member, members: [member], policy: DEFAULT_ASSISTANT_POLICY, today: TODAY });
@@ -74,3 +77,10 @@ describe("a question that looks back to a year nobody kept", () => {
     }, 120000);
   }
 });
+
+it("no question of any kind runs without end for a household with one year", async () => {
+  const all = [...new Set([...THOUSAND, ...MANY, ...ALL_READS].map((q) => q.ask || q.question || q.q || q.message).flat().filter((x) => typeof x === "string"))], failed = [];
+  for (const message of all) try { await answerAssistantQuestion({ message, ledger, member, members: [member], policy: DEFAULT_ASSISTANT_POLICY, today: TODAY }); } catch (problem) { failed.push(`${message}: ${problem.message}`); }
+  expect(all.length).toBeGreaterThan(20000);
+  expect(failed).toEqual([]);
+}, 300000);
