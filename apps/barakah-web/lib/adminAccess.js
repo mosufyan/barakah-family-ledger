@@ -4,7 +4,7 @@
  * people, change roles or sharing, delete a year, set or freeze a rate, export or back up.
  */
 import { createHash } from "node:crypto";
-import { homeName, homesOf, kindFor, LIST_TYPES, listFor } from "../src/homes.js";
+import { homeName, homesOf, kindFor, listFor, SHOWN_TYPES } from "../src/homes.js";
 import { categoriesForKind, categoryMeta } from "../src/categories.js";
 import { MONEY, currencyOf } from "../src/countries.js";
 import { dailySums, newId, titleOf } from "../src/daily/book.js";
@@ -82,11 +82,11 @@ export async function lookAtFamily(home, { page, year }, now = new Date()) {
   if (page === "zakat") {
     const names = new Map(zakatChoices(state).map((c) => [c.id, c.label]));
     return { data: {
-      ...base, categories: zakatChoices(state), currencies: [...MONEY.keys()],
+      ...base, ...(at.zakatFrozen ? { frozen: at.zakatFrozen.on } : {}), categories: zakatChoices(state), currencies: [...MONEY.keys()],
       lines: (at.zakatAssets || []).map((x) => ({ id: coded(grant, x.id), category: x.category, categoryName: names.get(x.category) || x.category, label: x.label || "", amount: Number(x.amount) || 0, currency: x.currency || "USD", notes: x.notes || "" })),
     } };
   }
-  const lists = homesOf(state).flatMap((country) => LIST_TYPES.map((type) => {
+  const lists = homesOf(state).flatMap((country) => SHOWN_TYPES.map((type) => {
     const kind = kindFor(country, type);
     return {
       kind, type, place: homeName(country), currency: currencyOf(country),
@@ -116,7 +116,7 @@ export async function changeFamily(home, body, clock = () => new Date()) {
     const at = Object.hasOwn(state.years, String(year)) ? state.years[year] : null;
     if (!at) return stop(404, "That year was not found");
     if (action !== "add") {
-      const all = page === "zakat" ? at.zakatAssets || [] : homesOf(state).flatMap((country) => LIST_TYPES.flatMap((type) => listFor(at, country, type)));
+      const all = page === "zakat" ? at.zakatAssets || [] : homesOf(state).flatMap((country) => SHOWN_TYPES.flatMap((type) => listFor(at, country, type)));
       line = { ...line, id: all.find((x) => coded(grant, x.id) === line.id)?.id || "" };
     }
     let intent;
@@ -128,7 +128,7 @@ export async function changeFamily(home, body, clock = () => new Date()) {
       intent = { action: { add: "zakat_asset_add", change: "zakat_asset_edit", remove: "zakat_asset_delete" }[action], yearId: year,
         payload: action === "remove" ? { id: line.id } : { ...(action === "change" ? { id: line.id } : {}), category: line.category, label: line.label ?? "", amount: line.amount, currency: line.currency, notes: line.notes ?? "" } };
     } else {
-      const lists = homesOf(state).flatMap((country) => LIST_TYPES.map((type) => [kindFor(country, type), country, type]));
+      const lists = homesOf(state).flatMap((country) => SHOWN_TYPES.map((type) => [kindFor(country, type), country, type]));
       const list = lists.find(([kind]) => kind === body.kind);
       if (!list) return stop(400, "Choose a list");
       const was = listFor(at, list[1], list[2]).find((x) => x.id === line.id);
@@ -251,7 +251,7 @@ export async function changeDaily(home, body, clock = () => new Date()) {
     const saved = await writeDailyBook({ memberId: personId, book: all.book, baseUpdatedAt: whole.updatedAt, by: ADMIN.id });
     if (!saved) return stop(409, CHANGED);
     await keepReceiptsOf(personId, all.book, saved.updatedAt);
-    await keepBarakahCurrent({ member: person, book: all.book, today });
+    await keepBarakahCurrent({ member: person, book: saved.book, today });
     return { data: { updatedAt: saved.updatedAt } };
   });
 }

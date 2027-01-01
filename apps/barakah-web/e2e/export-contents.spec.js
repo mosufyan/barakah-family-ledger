@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LEDGER } from "./household.js";
-import { expect, openApp, openPlace, openTab, signedIn } from "./fixtures.js";
+import { expect, makeReport, openApp, openPlace, openReports, openTab, signedIn } from "./fixtures.js";
 import { pdfPages } from "./pdfText.js";
 import { openBackup, readBackup } from "../src/backupLock.js";
 import { readData } from "../src/barakahData.js";
@@ -118,32 +118,15 @@ async function shownOnPage(page) {
   };
 }
 
-/** Opens the export studio from Settings and picks an option, on a phone too, where the options fold away. */
-async function openStudio(page) {
-  await openPlace(page, "settings/backup");
-  await page.locator('[data-action="export-menu"]').click();
-  const sheet = page.locator(".export-sheet");
-  await expect(sheet).toBeVisible();
-  return sheet;
-}
-async function choose(sheet, name, value) {
-  const chip = sheet.locator("label.export-chip", { has: sheet.page().locator(`input[name="${name}"][value="${value}"]`) });
-  if (!(await chip.isVisible())) await sheet.locator("[data-export-controls-toggle]").click();
-  await chip.click();
-  await expect(sheet.locator(`input[name="${name}"][value="${value}"]`)).toBeChecked();
-}
-
-/** Downloads one kind of file from the studio into the scratch folder and gives back its bytes. */
+/** Downloads one kind of file into the scratch folder and gives back its bytes. */
 async function download(page, kind, name) {
-  const sheet = await openStudio(page);
-  await choose(sheet, "export-format", kind);
-  const go = sheet.locator("[data-export-go]");
-  await expect(go).toHaveText(kind === "csv" ? "Download CSV" : "Download Excel");
-  const [file] = await Promise.all([page.waitForEvent("download"), go.click()]);
+  const done = await makeReport(page, kind);
+  const [file] = await Promise.all([page.waitForEvent("download"), done.getByRole("button", { name: "Download" }).click()]);
   expect(file.suggestedFilename()).toBe(`barakah-2026.${kind === "csv" ? "csv" : "xlsx"}`);
   const path = join(folder, `${signedIn.info().project.name}-${name}-${file.suggestedFilename()}`);
   await file.saveAs(path);
-  await expect(sheet).toHaveCount(0);
+  await done.getByRole("button", { name: "Done" }).click();
+  await expect(done).toHaveCount(0);
   return readFile(path);
 }
 
@@ -219,9 +202,9 @@ function checkTransactions(rows, ledger) {
   const year = ledger.years["2026"];
   const more = year.more?.AE;
   const lists = [
-    ["Expense", "India", year.items, RUPEES], ["Income", "India", year.income, RUPEES], ["Investment", "India", year.indiaInvestItems, RUPEES], ["Fixed (monthly)", "India", year.indiaFixed, RUPEES],
-    ["Expense", "USA", year.usaItems, 1], ["Income", "USA", year.usaIncome, 1], ["Investment", "USA", year.usaInvestItems, 1], ["Fixed (yearly)", "USA", year.usaFixed, 1],
-    ...(more ? [["Expense", "UAE", more.expense, DIRHAMS], ["Income", "UAE", more.income, DIRHAMS], ["Investment", "UAE", more.invest, DIRHAMS], ["Fixed (monthly)", "UAE", more.fixed, DIRHAMS]] : []),
+    ["Expense", "India", year.items, RUPEES], ["Income", "India", year.income, RUPEES], ["Investment", "India", year.indiaInvestItems, RUPEES],
+    ["Expense", "USA", year.usaItems, 1], ["Income", "USA", year.usaIncome, 1], ["Investment", "USA", year.usaInvestItems, 1],
+    ...(more ? [["Expense", "UAE", more.expense, DIRHAMS], ["Income", "UAE", more.income, DIRHAMS], ["Investment", "UAE", more.invest, DIRHAMS]] : []),
   ];
   const cents = (n) => Math.round(n * 100) / 100;
   expect(rows[0].slice(0, 6)).toEqual(["Type", "Country", "Label", "Category", "Amount (₹)", "Amount ($)"]);
@@ -400,14 +383,12 @@ signedIn("the PDF report has the right figures, rupees grouped the Indian way, a
   await useLedger(page, ledger);
   await openApp(page);
   const shown = await shownOnPage(page);
-  const sheet = await openStudio(page);
-  await choose(sheet, "export-currency", "INR");
-  if (!(await sheet.locator('[data-pdf-preset="full"]').isVisible())) await sheet.locator("[data-export-controls-toggle]").click();
-  await sheet.locator('[data-pdf-preset="full"]').click();
-  await expect(sheet.locator('[data-pdf-section="ledger"]')).toBeChecked();
-  const go = sheet.locator("[data-export-go]");
-  await expect(go).toHaveText("Generate / Print PDF");
-  const report = await printedReport(page, () => go.click());
+  const reports = await openReports(page, "pdf");
+  await reports.locator('[name="currency"]').selectOption("INR");
+  await reports.locator('[name="preset"]').selectOption("full");
+  await expect(reports.locator('[name="part-ledger"]')).toBeChecked();
+  await reports.locator("[data-reports-make]").click();
+  const report = await printedReport(page, () => page.getByRole("button", { name: "Print or save as PDF" }).click());
 
   // The words: nothing broken, and every rupee amount grouped 3 then 2s with no decimals or exactly two.
   expect(report.words).not.toMatch(BAD);
@@ -446,10 +427,9 @@ signedIn("the PDF report has the right figures, rupees grouped the Indian way, a
   listed("India investments", year.indiaInvestItems, RUPEES, 1);
   listed("USA investments", year.usaInvestItems, 1, 1);
   listed("UAE investments", year.more.AE.invest, DIRHAMS, 1);
-  // The USA's fixed costs are by the year, every other country's by the month.
-  expect(table("USA fixed yearly")).toEqual([["Internet", inr((70 / 12) * RUPEES), inr(70 * RUPEES)]]);
-  expect(table("India fixed monthly")).toEqual([["House maintenance", "₹2,850", "₹34,200"]]);
-  expect(table("UAE fixed monthly")).toEqual([["Dubai wifi", inr((310 / DIRHAMS) * RUPEES), inr(((310 * 12) / DIRHAMS) * RUPEES)]]);
+  // The old fixed costs are still saved, and in no report.
+  expect(year.usaFixed.length + year.indiaFixed.length + year.more.AE.fixed.length).toBe(3);
+  expect(report.words).not.toMatch(/fixed|House maintenance|Dubai wifi/i);
   // Typed words that look like a formula are only ever words here.
   for (const risky of RISKY) expect(report.words).toContain(risky);
 
@@ -526,7 +506,7 @@ signedIn("no layout of the PDF leaves a heading alone at the foot of a sheet, ho
 /** Saves "Everything" from Settings as one kind of locked file, and gives back the download. */
 async function saveEverything(page, kind) {
   await openPlace(page, "settings/backup");
-  await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await page.getByRole("button", { name: "Export everything" }).click();
   const dialog = page.locator("dialog.secure-share");
   await dialog.getByRole("radio", { name: new RegExp(kind) }).check();
   await dialog.getByLabel("Password for this file").fill(PASSWORD);
@@ -573,6 +553,8 @@ signedIn("a locked Barakah backup holds every year, opens with its password only
   const box = dialog.locator('[name="ledger"]');
   if (!(await box.isChecked())) await box.check();
   await dialog.getByRole("button", { name: "Replace" }).click();
+  // Asked once more, since what is there now goes.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Replace" }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => saved.length).toBeGreaterThan(before);
   expect(amounts(saved.at(-1).ledger)).toEqual(amounts(ledger));
@@ -613,6 +595,7 @@ signedIn("a locked Excel backup holds the same figures as the year's own file, a
   const before = saved.length;
   await dialog.getByRole("checkbox", { name: /2026/ }).check();
   await dialog.getByRole("button", { name: "Bring in" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Replace" }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => saved.length).toBeGreaterThan(before);
   expect(amounts(saved.at(-1).ledger)).toEqual(amounts(ledger));

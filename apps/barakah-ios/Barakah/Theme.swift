@@ -37,13 +37,16 @@ struct HeroGlow: View {
                 let w = box.size.width, h = max(1, box.size.height)
                 // The top reaches far above the screen, so the glow fades in where the page shows
                 // rather than starting with a line under the switches.
+                // A colour that white words only just read on gets less glow, which would make it lighter,
+                // and a little shade, so the quieter white words on it read as well.
+                let strength = min(1, max(0, (PageColour.contrast("#FFFFFF", color) - 4.5) / 1.2))
                 let seam = min(0.98, reach / h), full = min(1, seam + 160 / h)
                 ZStack {
-                    glow("#F2A541", 0.5, w * 0.7, .bottomTrailing, x: w * 0.3, y: -120)
-                    glow("#6B5CF0", 0.62, w * 0.85, .bottomLeading, x: -w * 0.35, y: 70)
-                    glow("#E0577E", 0.55, w * 0.7, .bottomTrailing, x: w * 0.3, y: 130)
-                    glow("#2FD3B0", 0.3, w * 0.6, .bottomLeading, x: -w * 0.3, y: -260)
-                    LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+                    glow("#F2A541", 0.5 * strength, w * 0.7, .bottomTrailing, x: w * 0.3, y: -120)
+                    glow("#6B5CF0", 0.62 * strength, w * 0.85, .bottomLeading, x: -w * 0.35, y: 70)
+                    glow("#E0577E", 0.55 * strength, w * 0.7, .bottomTrailing, x: w * 0.3, y: 130)
+                    glow("#2FD3B0", 0.3 * strength, w * 0.6, .bottomLeading, x: -w * 0.3, y: -260)
+                    LinearGradient(colors: [.black.opacity(0.14 * (1 - strength)), .black.opacity(0.16 + 0.04 * (1 - strength))], startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: w, height: h, alignment: .bottom)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: seam), .init(color: .black, location: full)], startPoint: .top, endPoint: .bottom))
@@ -121,7 +124,7 @@ struct Panel<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(Color("CardFill"), in: .rect(cornerRadius: 24, style: .continuous))
+        .background(Color.card, in: .rect(cornerRadius: 24, style: .continuous))
     }
 }
 

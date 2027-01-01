@@ -1,11 +1,11 @@
 import { expect } from "@playwright/test";
-import { openApp, signedIn } from "./fixtures.js";
+import { makeReport, openApp, signedIn } from "./fixtures.js";
 
 const KINDS = [
   ["csv", /\.csv$/, "text/csv"],
   ["excel", /\.xlsx$/, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
-  ["card-summary", /\.png$/, "image/png"],
-  ["card-full", /\.png$/, "image/png"],
+  ["picture", /\.png$/, "image/png"],
+  ["full", /\.png$/, "image/png"],
 ];
 
 async function openExport(page, share) {
@@ -22,18 +22,18 @@ async function openExport(page, share) {
     });
   }, share);
   await openApp(page);
-  await page.locator('[data-action="export-menu"]').click();
 }
 
-const pick = (page, kind) =>
-  page.evaluate((value) => document.querySelector(`input[name="export-format"][value="${value}"]`).click(), kind);
+const close = async (done) => {
+  await done.getByRole("button", { name: "Done" }).click();
+  await expect(done).toHaveCount(0);
+};
 
 signedIn("every file can go to the device's share window", async ({ page }) => {
   await openExport(page, "works");
-  const button = page.locator("[data-export-share]");
-  await expect(button).toBeHidden();
   for (const [kind, name, type] of KINDS) {
-    await pick(page, kind);
+    const done = await makeReport(page, kind);
+    const button = done.locator('[data-way="send"]');
     await expect(button).toBeInViewport({ ratio: 1 });
     await button.click();
     await expect.poll(() => page.evaluate(() => window.shared.length)).toBe(1);
@@ -41,22 +41,22 @@ signedIn("every file can go to the device's share window", async ({ page }) => {
     expect(file.name).toMatch(name);
     expect(file.type).toBe(type);
     expect(file.size).toBeGreaterThan(500);
+    await close(done);
   }
-  await pick(page, "pdf");
-  await expect(button).toBeHidden();
+  // A PDF is made by the browser's own print window, so there is no file to hand on.
+  await expect((await makeReport(page, "pdf")).locator('[data-way="send"]')).toHaveCount(0);
 });
 
 signedIn("closing the share window is not an error", async ({ page }) => {
   await openExport(page, "closed");
-  await pick(page, "csv");
-  await page.locator("[data-export-share]").click();
+  await (await makeReport(page, "csv")).locator('[data-way="send"]').click();
   await expect.poll(() => page.evaluate(() => window.shared.length)).toBe(1);
   await expect(page.getByText("Could not share")).toHaveCount(0);
 });
 
 signedIn("a browser that cannot share files shows no share button", async ({ page }) => {
   await openExport(page, "");
-  await pick(page, "csv");
-  await expect(page.locator("[data-export-go]")).toHaveText("Download CSV");
-  await expect(page.locator("[data-export-share]")).toBeHidden();
+  const done = await makeReport(page, "csv");
+  await expect(done.getByRole("button", { name: "Download" })).toBeVisible();
+  await expect(done.locator('[data-way="send"]')).toHaveCount(0);
 });

@@ -59,7 +59,7 @@ export function ledgerCategory(type, line, choices, canAdd) {
  * @typedef {{ category: string, name: string, group?: string, amount: number }} DailyLine
  * @typedef {{
  *   member: string, country: string, type: "income" | "expense" | "invest", period: string, lines: DailyLine[],
- *   skip?: string[], to?: Record<string, string>, replace?: string[], owner?: boolean,
+ *   beside?: boolean, skip?: string[], to?: Record<string, string>, replace?: string[], owner?: boolean,
  * }} DailySend owner may add categories to the ledger; skip and to are by Daily category; replace holds ids of entries typed in this list of the ledger. Fixed expenses are only a list to look at and are in no total, so they are left alone
  */
 
@@ -141,7 +141,8 @@ export function planDailySend(state, ask) {
   const listed = new Set(lines.map((line) => line.id));
   // Sent before, and since deleted in Daily. Or months that the whole year now covers.
   const gone = list.filter((x) => !listed.has(x.id) && (wholeYear ? isYear(x.id) || isMonth(x.id) : x.id.startsWith(here)));
-  const typed = list.filter((x) => !x.id.startsWith("daily-"));
+  // `beside`: src/daily/familyInvest.js has settled which typed lines stay, so none gives way here.
+  const typed = ask.beside ? [] : list.filter((x) => !x.id.startsWith("daily-"));
   // Keeping Barakah up to date replaces every line typed in the list: Daily holds the year now.
   const replace = new Set(ask.replaceTyped === true ? typed.map((x) => x.id) : ask.replace || []);
   const replaced = typed.filter((x) => replace.has(x.id));
@@ -276,8 +277,8 @@ function applyOne(state, ask, auto) {
  * @param {DailySend | { asks: DailySend[], auto?: boolean }} given several at once are recorded as one change; `auto` is Daily keeping its totals up to date
  */
 export function applyDailySend(state, given) {
-  // A home that chooses its own investments in Year never has them sent by Daily.
-  const asks = (Array.isArray(given?.asks) ? given.asks : [given]).filter((ask) => !(ask?.type === "invest" && investChosen(state, ask.country)));
+  // A home that chooses its own investments in Year never has them sent by Daily, unless a person said how theirs count.
+  const asks = (Array.isArray(given?.asks) ? given.asks : [given]).filter((ask) => !(ask?.type === "invest" && !ask.beside && investChosen(state, ask.country)));
   if (!asks.length) return { ok: false, same: true, message: "Family already has these totals." };
   const done = [];
   for (const ask of asks) {

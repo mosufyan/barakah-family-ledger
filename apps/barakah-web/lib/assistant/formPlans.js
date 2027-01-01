@@ -1,5 +1,5 @@
 /** The kinds of question about later, and about what is set aside, owed or planned. Used by formAnswer.js only. */
-import { dailySums, GROWS } from "../../src/daily/book.js";
+import { dailySums, GROWS, HOLDS_CASH, knownText, putInBy, shareText } from "../../src/daily/book.js";
 import { currencyOf } from "../../src/countries.js";
 import { homeName } from "../../src/homes.js";
 import { addDays, addMonths, monthHolding } from "../../src/daily/day.js";
@@ -15,6 +15,8 @@ const cap = (t) => (/^\p{Ll}\p{Lu}/u.test(t) ? t : t.charAt(0).toUpperCase() + t
 const clean = (name) => String(name).replace(/["`\n[\]*_]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "Other";
 const lines = (...list) => list.flat().filter((x) => x !== null && x !== undefined && x !== false).join("\n");
 const own = (c) => { if (!c.own) return false; if (!c.mine) c.useOwn(); return true; };
+/** No time was named, or all of it. */
+export const wholeTime = (form) => ["", "today", "all", undefined].includes(form.when?.period) && !form.when?.from;
 const perMonth = (a) => (a ? a.n * A_MONTH[a.per] : 0);
 /** "2 years and 3 months". */
 export function long(months) {
@@ -302,10 +304,20 @@ export const PLANS = {
     if (!own(c)) return NO_DAILY;
     const period = c.time("this_year"), { found, lost } = c.things([...c.form.things, ...c.form.than_things]), start = addDays(period.start, -1);
     if (lost.length) return `${missing(c, lost)} Your investments are ${c.figures.wallets.filter((w) => GROWS.includes(w.kind)).map((w) => w.name).join(", ") || "none yet"}.`;
-    const put = (id) => c.figures.rows("transfer", c.unit).filter((r) => r.date >= period.start && r.date <= period.end).reduce((n, r) => n + (r.to === id ? c.figures.convert(c.figures.sums.arrived(r.entry), c.figures.sums.moneyOf(id), c.unit) : r.wallet === id ? -r.amount : 0), 0), was = new Map(c.held("investments", found, start).map((x) => [x.wallet.id, x.amount]));
+    const sums = c.figures.sums, put = (id) => sums.book.entries.filter((e) => e.date >= period.start && e.date <= period.end && sums.hasCounted(e)).reduce((n, e) => n + c.figures.convert(putInBy(sums.book, e, id, sums.arrived), sums.moneyOf(id), c.unit), 0), was = new Map(c.held("investments", found, start).map((x) => [x.wallet.id, x.amount]));
     onlyWallets(c, found);
     const each = c.held("investments", found, period.end).filter((x) => HOLDS.investments(x.wallet)).map((x) => ({ ...x, in: put(x.wallet.id), was: was.get(x.wallet.id) || 0 })).map((x) => ({ ...x, gain: x.amount - x.was - x.in })).sort((a, b) => (c.form.order === "least" ? a.gain - b.gain : b.gain - a.gain));
     if (!each.length) return `${c.head("Investments", period)}\n\nYou have no investment wallets in Daily yet.`;
+    // No time was named, or all of it: since the start, from what each wallet says was put in, as Wallets shows it.
+    if (wholeTime(c.form)) {
+      const list = each.map((x) => x.wallet).filter((w) => HOLDS_CASH.includes(w.kind)), all = sums.investing(list), say = (n) => c.money(c.figures.convert(n, sums.currency, c.unit));
+      if (!list.length) return null;
+      const word = (x) => (x.gain === null ? "what you put in is not recorded, so I can't say its gain or loss" : x.gain === 0 ? "no gain or loss" : `a ${x.gain > 0 ? "gain" : "loss"} of`);
+      const rows = list.map((w) => ({ w, ...all.each.get(w.id) })).sort((a, b) => ((b.percent ?? -Infinity) - (a.percent ?? -Infinity)) * (c.form.order === "least" ? -1 : 1)), known = rows.filter((x) => x.percent !== null), unit = (x) => (n) => c.money(n, x.w.currency);
+      return lines(c.head(found.length ? c.title("worth", found) : "Investments", `today, ${dayName(c.today)}`), "", c.form.order && known.length > 1 && `**${clean(known[0].w.name)}** did ${c.form.order === "least" ? "worst" : "best"}${known.length < rows.length ? " of those with what you put in recorded" : ""}.`,
+        `Worth **${say(all.worth)}** now. ${all.gain === null ? "What you put in is not recorded, so I can't say the gain or loss." : `You put in **${say(all.putIn)}**: ${word(all)}${all.gain ? ` **${say(Math.abs(all.gain))}**${all.percent === null ? "" : ` (${shareText(Math.abs(all.percent))})`}` : ""}.${knownText(all) ? ` ${knownText(all)}.` : ""}`}`, "",
+        rows.map((x) => `- **${clean(x.w.name)}:** worth ${unit(x)(x.worth)}, ${x.putIn === null ? "" : `${unit(x)(x.putIn)} put in, `}${word(x)}${x.gain ? ` ${unit(x)(Math.abs(x.gain))}` : ""}`), all.known < all.count && "\nOpen a wallet in Daily and choose **Add what you put in**.");
+    }
     const total = each.reduce((n, x) => n + x.gain, 0), say = (n) => `${n < 0 ? "down" : "up"} **${c.money(Math.abs(n))}**`;
     if (each.every((x) => Math.abs(x.gain) < 0.005)) return lines(c.head(found.length ? c.title("worth", found) : "Investments", period), "", `**No gain or loss is written down** for that time. Daily knows of one only once you add it, so I can't say how they did. Now worth ${c.money(sumOf(each))}.`, "", each.map((x) => `- **${clean(x.name)}:** ${c.money(x.in)} put in, worth ${c.money(x.amount)}`));
     return lines(c.head(found.length ? c.title("worth", found) : "Investments", period), "", c.form.order && each.length > 1 ? `**${clean(each[0].name)}** did ${c.form.order === "least" ? "worst" : "best"}: ${say(each[0].gain)}.` : `In all ${say(total)}, now worth ${c.money(sumOf(each))}.`, "", each.map((x) => `- **${clean(x.name)}:** ${say(x.gain)}${x.was + Math.max(0, x.in) > 0 ? ` (${percent(Math.abs(x.gain), x.was + Math.max(0, x.in))})` : ""}, ${c.money(x.in)} put in, worth ${c.money(x.amount)}`), "", "This goes by what is written in Daily. A gain counts once it is added there.");

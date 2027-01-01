@@ -199,6 +199,8 @@ export function normalizeZakatRules(raw) {
     pricedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.pricedOn) ? raw.pricedOn : "",
     solar: raw.solar === true,
     longTerm: raw.longTerm != null && percent > 0 && percent <= 100 ? percent : 100,
+    /** What investments from earlier years count as: "invested", also when it is missing, or "worth". */
+    ...(raw.investBy === "invested" || raw.investBy === "worth" ? { investBy: raw.investBy } : {}),
     ...(due ? { due } : {}),
   };
 }
@@ -269,17 +271,25 @@ export function priorYearsNetExInvestUsd(yearsMap, currentYearId) {
   return Number(total.toFixed(2));
 }
 
+/** From this year on, a year where nothing is chosen leaves out the one just before: that money has not been held for a year. */
+export const SKIPS_LAST_FROM = 2027;
+/** The earlier years that count when nothing is chosen. */
+export function usualZakatPriorYearIds(availableIds = [], yearId = "") {
+  const ids = availableIds.map(String).filter(Boolean);
+  return Number(yearId) >= SKIPS_LAST_FROM ? ids.filter((id) => id !== previousYearId(yearId)) : ids;
+}
+
 /**
  * Resolve which prior year ids feed Zakat cash + invest auto-fill.
- * - `savedIds == null` → all available (default)
+ * - `savedIds == null` → the usual ones for `yearId` (all of them up to 2026)
  * - `savedIds === []` → none
  * - otherwise → intersection with available (order preserved)
  */
-export function resolveZakatPriorYearIds(savedIds, availableIds = []) {
+export function resolveZakatPriorYearIds(savedIds, availableIds = [], yearId = "") {
   const available = (Array.isArray(availableIds) ? availableIds : [])
     .map((id) => String(id))
     .filter(Boolean);
-  if (savedIds == null) return available.slice();
+  if (savedIds == null) return usualZakatPriorYearIds(available, yearId);
   const want = new Set(
     (Array.isArray(savedIds) ? savedIds : []).map((id) => String(id))
   );
@@ -337,7 +347,7 @@ export function usdToDisplay(amountUsd, displayCurrency = "USD", fx = 1) {
 /**
  * Combine the invest lines of every country into zakat category buckets (USD).
  */
-export function previousYearInvestBreakdown(previousYear) {
+export function previousYearInvestBreakdown(previousYear, counts = () => true) {
   if (!previousYear) {
     return { byCat: {}, mapped: 0, residual: 0, total: 0, exact: { byCat: {}, total: 0 }, fx: 1 };
   }
@@ -349,9 +359,9 @@ export function previousYearInvestBreakdown(previousYear) {
   let mapped = 0;
   let residual = 0;
 
-  const addItem = (item, asUsd) => {
+  const addItem = (item, asUsd, country) => {
     const amount = num(asUsd);
-    if (!amount) return;
+    if (!amount || !counts(item, country)) return;
     const rawCat = String(item.category || "")
       .toLowerCase()
       .trim();
@@ -369,13 +379,13 @@ export function previousYearInvestBreakdown(previousYear) {
   };
 
   for (const item of previousYear.indiaInvestItems || []) {
-    addItem(item, num(item.amount) / fx);
+    addItem(item, num(item.amount) / fx, "IN");
   }
   for (const item of previousYear.usaInvestItems || []) {
-    addItem(item, item.amount);
+    addItem(item, item.amount, "US");
   }
   for (const country of moreIn(previousYear)) {
-    for (const item of listFor(previousYear, country, "invest")) addItem(item, num(item.amount) / rateFor(previousYear, country));
+    for (const item of listFor(previousYear, country, "invest")) addItem(item, num(item.amount) / rateFor(previousYear, country), country);
   }
 
   return {
@@ -389,7 +399,7 @@ export function previousYearInvestBreakdown(previousYear) {
 }
 
 /** Sum invest breakdowns across every prior year (USD buckets). */
-export function priorYearsInvestBreakdown(priorYears = []) {
+export function priorYearsInvestBreakdown(priorYears = [], counts = undefined) {
   const list = Array.isArray(priorYears) ? priorYears.filter(Boolean) : [];
   if (!list.length) {
     return { byCat: {}, mapped: 0, residual: 0, total: 0, fx: 1 };
@@ -399,7 +409,7 @@ export function priorYearsInvestBreakdown(priorYears = []) {
   let residual = 0;
   let fx = 1;
   for (const year of list) {
-    const part = previousYearInvestBreakdown(year);
+    const part = previousYearInvestBreakdown(year, counts);
     fx = part.fx || fx;
     for (const [cat, amount] of Object.entries(part.byCat || {})) {
       byCat[cat] = Number(((byCat[cat] || 0) + num(amount)).toFixed(2));
@@ -416,6 +426,42 @@ export function priorYearsInvestBreakdown(priorYears = []) {
   };
 }
 
+const investKind = (item) => String(item?.category || "other").toLowerCase().trim();
+const memberMark = (id) => String(id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+
+/**
+ * "Today's worth" in place of what was invested, only for what someone already shows in Family (`investWorth`) for this
+ * same year, and all of it: a worth that leaves money out (`part`) would make the Zakat too low. Their Daily's own lines
+ * step aside for it. Anything else keeps what was invested and is named in `missing`.
+ * A kind with transfers picked by hand does not say whose they are, so it stays as invested: money is never counted twice.
+ * @returns {{ counts: (item: object, country: string) => boolean, worth: { country: string, kind: string, amount: number }[], missing: { country: string, kind: string }[] }}
+ */
+export function worthInstead(priorYears, year, investWorth) {
+  const lines = priorYears.flatMap((y) => [...new Set([...HOMES, ...moreIn(y)])].flatMap((country) => listFor(y, country, "invest")
+    .filter((item) => num(item.amount) && !INVEST_SKIP_FOR_ZAKAT.has(investKind(item))).map((item) => ({ item, country, kind: investKind(item) }))));
+  const picked = new Set(lines.filter((x) => x.item.source).map((x) => `${x.country} ${x.kind}`));
+  const shown = (country, kind) => (picked.has(`${country} ${kind}`) ? [] : Object.entries(investWorth?.[country] ?? {})
+    .map(([member, kinds]) => [member, [kinds?.[kind], kinds?.[kind]?.last].find((x) => x && String(x.year) === String(year?.id))])
+    .filter(([, x]) => x && !x.part && Number.isFinite(Number(x.worth))));
+  const whose = (item, country) => shown(country, investKind(item)).find(([member]) => memberMark(member) && String(item.id ?? "").startsWith(`daily-${memberMark(member)}-${country}invest-`));
+  const [worth, missing] = [new Map(), new Map()];
+  for (const { item, country, kind } of lines) {
+    const mine = whose(item, country);
+    if (mine) worth.set(`${country} ${kind} ${mine[0]}`, { country, kind, amount: Math.max(0, num(mine[1].worth)) });
+    else missing.set(`${country} ${kind}`, { country, kind });
+  }
+  return { counts: (item, country) => !whose(item, country), worth: [...worth.values()], missing: [...missing.values()] };
+}
+
+/** Money of a country and kind that no earlier year's list has, as one more part to add, at `year`'s own rates. */
+function investPart(list, year) {
+  const make = (items) => ({ ...(year || {}), summary: year?.summary || {}, indiaInvestItems: [], usaInvestItems: [], more: items });
+  const more = {};
+  const first = { US: [], IN: [] };
+  for (const { country, kind, amount } of list) (first[country] || ((more[country] ||= { invest: [] }).invest)).push({ category: kind, amount });
+  return { ...make(more), usaInvestItems: first.US, indiaInvestItems: first.IN };
+}
+
 const countryLabel = (code) => (isHome(code) ? homeName(code) : "");
 
 /**
@@ -426,6 +472,12 @@ const countryLabel = (code) => (isHome(code) ? homeName(code) : "");
  * Cash and investments auto-fill from sums across `priorYears` (all years
  * before the active one). When `priorYears` is omitted, falls back to a single
  * `previousYear` for backward compatibility.
+ *
+ * A frozen year answers from its copy, whatever else is given; `live` works it out from the records all the same.
+ * `investWorth` is Family's own (who shows today's worth), for a year that counts investments by worth.
+ * `investedBefore` is money put in before Barakah: `[{ country, kind, amount }]` in the country's own money, one sum for
+ * each country and kind and never a wallet. Nothing fills it in yet: a person's wallets have to offer their starting
+ * amounts (`start`), and only after that person says yes.
  */
 export function resolveZakatSheet({
   year,
@@ -436,7 +488,11 @@ export function resolveZakatSheet({
   displayCurrency = "USD",
   displayFx = null,
   homes: chosen = HOMES,
+  investWorth = null,
+  investedBefore = [],
+  live = false,
 } = {}) {
+  if (year?.zakatFrozen && !live) return frozenZakatSheet(year.zakatFrozen, displayCurrency);
   const known = (code) => (MONEY.has(String(code || "").toUpperCase()) ? String(code).toUpperCase() : "USD");
   const display = known(displayCurrency);
   const priorList = Array.isArray(priorYears)
@@ -461,7 +517,8 @@ export function resolveZakatSheet({
   const homes = listed.length ? listed : chosen;
   const placeNames = homes.map(homeName);
   const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
-  const from = homes.length > 2 ? "investments in every country" : `investments in ${together}`;
+  const byWorth = year?.zakatRules?.investBy === "worth" ? worthInstead(priorList, year, investWorth) : null;
+  const from = byWorth?.worth.length ? "today’s worth where it is shown, and what was invested for the rest" : homes.length > 2 ? "investments in every country" : `investments in ${together}`;
   const fromLoose = from;
   const homeFor = (ov) => (isHome(ov.country) ? ov.country : "");
 
@@ -471,13 +528,19 @@ export function resolveZakatSheet({
   const prevSavingsUsd = Number(
     priorList.reduce((s, y) => s + num(yearMetrics(y).savings), 0).toFixed(2)
   );
-  const invest = priorYearsInvestBreakdown(priorList);
+  const added = [...(byWorth?.worth ?? []), ...investedBefore.filter((x) => isHome(x?.country) && num(x.amount) > 0)];
+  const addedYear = added.length ? investPart(added, year) : null;
+  const invest = addedYear || byWorth ? joinInvest(priorYearsInvestBreakdown(priorList, byWorth?.counts), previousYearInvestBreakdown(addedYear)) : priorYearsInvestBreakdown(priorList);
   // Money from an earlier year is shown at that year's own rate, so it is the same amount as in Family.
   const own = priorList.map((y) => {
     const m = yearMetrics(y), rate = display === "INR" ? num(m.fx) || fx : display === "USD" ? 1 : rateIn(y, display);
-    const saved = num(m.incomePool) - num(m.spendPool), mapped = previousYearInvestBreakdown(y).exact;
+    const saved = num(m.incomePool) - num(m.spendPool), mapped = previousYearInvestBreakdown(y, byWorth?.counts).exact;
     return { net: saved - num(m.investPool), savings: saved, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd) => usd * rate };
   });
+  if (addedYear) {
+    const mapped = previousYearInvestBreakdown(addedYear).exact;
+    own.push({ net: 0, savings: 0, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd) => usd * (display === "USD" ? 1 : shownFx) });
+  }
   const shownSum = (pick) => Number(own.reduce((s, y) => s + y.show(num(pick(y))), 0).toFixed(2));
   const hasBreakdown = invest.mapped > 0;
 
@@ -717,5 +780,43 @@ export function resolveZakatSheet({
     prevSavings: shownSum((y) => y.savings),
     investTotalUsd: invest.total,
     investTotal: shownSum((y) => y.invest.total),
+    overUsd: Number(Math.max(0, paidUsd - dueUsd).toFixed(2)),
+    over: dueUsd >= paidUsd ? 0 : Number(Math.max(0, show(paidExact) - dueShown).toFixed(2)),
+    /** Investments counted by what was invested, because nobody shows all of what they are worth today. */
+    investMissing: byWorth?.missing ?? [],
+    frozen: null,
+  };
+}
+
+const joinInvest = (a, b) => {
+  const byCat = { ...a.byCat };
+  for (const [cat, amount] of Object.entries(b.byCat)) byCat[cat] = Number(((byCat[cat] || 0) + amount).toFixed(2));
+  const [mapped, residual] = [a.mapped + b.mapped, a.residual + b.residual].map((x) => Number(x.toFixed(2)));
+  return { byCat, mapped, residual, total: Number((mapped + residual).toFixed(2)), fx: a.fx };
+};
+
+/**
+ * The sheet of a frozen year, only from its copy (src/zakatYear.js makes it). Money it was not frozen with is shown in
+ * dollars: there is no frozen rate for it. Settled, nothing is left to give, and due and given stay as they were.
+ */
+export function frozenZakatSheet(copy, displayCurrency = "USD") {
+  const { sums } = copy;
+  const currency = Object.hasOwn(copy.money, displayCurrency) ? displayCurrency : "USD";
+  const shown = copy.money[currency];
+  return {
+    ...sums,
+    ...shown,
+    leftUsd: copy.settled ? 0 : sums.leftUsd,
+    left: copy.settled ? 0 : shown.left,
+    displayCurrency: currency,
+    rules: copy.rules,
+    nisabGrams: copy.rules?.nisab ? nisabGrams(copy.rules)[copy.rules.nisab] : 0,
+    rows: copy.rows.map(({ in: inMoney, ...row }) => {
+      const [amount, counted] = inMoney?.[currency] ?? [row.amountUsd, row.countedUsd];
+      return { ...row, rule: zakatCategory(row.category)?.rule || "", amount, counted };
+    }),
+    investMissing: [],
+    /** What was really apart, also when the year counts as fully given. */
+    frozen: { on: copy.on, by: copy.by, settled: copy.settled === true, years: copy.years, payments: copy.payments, currencies: Object.keys(copy.money), apart: Math.max(shown.left, shown.over), apartUsd: Math.max(sums.leftUsd, sums.overUsd) },
   };
 }

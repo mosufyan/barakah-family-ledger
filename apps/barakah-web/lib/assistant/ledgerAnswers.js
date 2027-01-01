@@ -11,10 +11,11 @@ import { CHANGES, countsEverything, notPlaced, notUnderstood, notUsed, onlyTold,
 import { homeMetrics, yearMetrics } from "../../src/calc.js";
 import { categoryMeta } from "../../src/categories.js";
 import { MONEY, currencyOf } from "../../src/countries.js";
-import { currenciesOf, HOMES, LIST_TYPES, homeName, homesOf, inHome, kindFor, listFor, placesOf, rateFor, rateIn, targetFor } from "../../src/homes.js";
+import { currenciesOf, HOMES, SHOWN_TYPES, homeName, homesOf, inHome, kindFor, listFor, placesOf, rateFor, rateIn, targetFor } from "../../src/homes.js";
 import { normalizeState, txnLineDate } from "../../src/model.js";
 import { linePeriod } from "../../src/yearList.js";
-import { islamicName, nextZakatDue, resolveZakatPriorYearIds, resolveZakatSheet } from "../../src/zakat.js";
+import { islamicName, nextZakatDue } from "../../src/zakat.js";
+import { zakatSheetOf } from "../../src/zakatYear.js";
 import {
   extractYearIdsFromMessage,
   ledgerFxStatus,
@@ -55,12 +56,11 @@ const METRIC = {
   income: /\b(?:incomes?|earn(?:s|ed|ing|ings)?|came in|comes? in|money in|received?)\b/,
   expense: /\b(?:spen[dt](?:s|ing)?|expen(?:se|ses|diture)|costs?|paid|pay|bills?|outgoings?)\b/,
   invest: /\binvest(?:s|ed|ing|ment|ments)?\b/,
-  fixed: /\b(?:fixed|recurring)\b/,
   saved: /\b(?:sav(?:e|ed|ing|ings)|surplus|deficit)\b/,
   net: /\b(?:net|balance|left(?: over)?|remain(?:s|ing)?)\b/,
 };
 const METRIC_NAME = {
-  income: "Income", expense: "Expenses", invest: "Investments", fixed: "Fixed costs", saved: "Savings", net: "Left over",
+  income: "Income", expense: "Expenses", invest: "Investments", saved: "Savings", net: "Left over",
 };
 
 const US_PLACE = /\b(?:usa|united states|america|american)\b|\bu\.s\.(?:a\.)?/i;
@@ -79,7 +79,7 @@ const FILLER = new Set(
   by per at as or but not no yes if than then vs versus compare compared comparison between both more most less least big biggest
   large largest high highest low lowest small smallest top bottom single average expensive cheap cheapest only just also about into out up down
   spend spent spending expense expenditure cost pay paid bill outgoing income earn earned earning earnings received receive come came
-  invest invested investing investment save saved saving savings net left over remain remaining balance fixed recurring monthly yearly annual
+  invest invested investing investment save saved saving savings net left over remain remaining balance monthly yearly annual
   usa india indian america american united states dollar rupee usd inr home homes house household country countries side
   transaction entry entries item record line detail ledger account accounts category categories breakdown break
   source chart graph pie diagram summary summarize summarise overview snapshot plain language report looking look going go
@@ -193,13 +193,12 @@ function figures(year, homes) {
   // The USA and India are always there to ask about, even with nothing in them.
   for (const country of new Set([...HOMES, ...homes])) {
     const { income, expense, invest } = homeMetrics(m, country);
-    const fixed = listFor(year, country, "fixed").reduce((s, r) => s + num(r.amount), 0);
     f.rates[country] = country === "IN" ? fx : rateFor(year, country);
-    f[country] = { income, expense, invest, fixed, saved: round(income - expense), net: round(income - expense - invest) };
+    f[country] = { income, expense, invest, saved: round(income - expense), net: round(income - expense - invest) };
   }
   f.both = {
     income: round(m.incomePool), expense: round(m.spendPool), invest: round(m.investPool),
-    fixed: round(Object.keys(f.rates).reduce((s, x) => s + f[x].fixed / f.rates[x], 0)), saved: m.savings, net: m.net,
+    saved: m.savings, net: m.net,
   };
   return f;
 }
@@ -287,15 +286,17 @@ const ACTS = /\b(?:buy|sell|invest\w*|put|hold|keep|trade|get|pick|own|go up|go 
 export const NO_ADVICE = "I can't give personal investment advice, such as what to buy, sell or keep, or what a price will do. A licensed adviser can look at your whole position.\n\nI can show your own figures, for example “how much have I invested this year?” or “what are my investments worth?”.";
 /** "What does my Rainy day fund hold": how much is in something of theirs, and no advice. */
 const HOLDS_NOW = /\b(?:what|how much)(?:'s| is| do| does)? (?:in )?(?:my|our|the) (?:(?!should|best|good|better)[\p{L}\p{N}'&-]+ ){1,6}?(?:holds?|have|has|contains?|keep|got|worth)\b(?! or\b)/iu;
-export const asksInvestAdvice = (text) => { const t = String(text || "").replace(/[’‘]/g, "'"); return !HOLDS_NOW.test(t) && INVESTS.test(t) && WHETHER.test(t) && (ACTS.test(t) || /\bwhich \w+(?: \w+)? (?:is|are) (?:the )?(?:best|better|good|safest)\b/i.test(t)) && !/\b(?:did|have|has|had|was|were|spent|paid|much|many|country|countries|month|months|year|years|(?:i|we) (?:will|'ll|am going to|are going to)|(?:will|do|can|could) (?:i|we)|(?:predict|forecast|estimate)\w*|invested|my (?:budget|goal)|zakat|halal|haram|record|add|log|barakah|daily|wallet|app)\b/i.test(t) && !/\d/.test(t); };
+/** "What's my gain on my investments": their own figure so far, and no advice. */
+const MY_GAIN = /\b(?:what|how much)(?:'s| is| are)? (?:my|our) (?:total |overall )?(?:gains?|loss(?:es)?|profits?|returns?)\b(?!.*\b(?:should|will|would|could|buy|sell|best|better|if)\b)/i;
+export const asksInvestAdvice = (text) => { const t = String(text || "").replace(/[’‘]/g, "'"); return !HOLDS_NOW.test(t) && !MY_GAIN.test(t) && INVESTS.test(t) && WHETHER.test(t) && (ACTS.test(t) || /\bwhich \w+(?: \w+)? (?:is|are) (?:the )?(?:best|better|good|safest)\b/i.test(t)) && !/\b(?:did|have|has|had|was|were|spent|paid|much|many|country|countries|month|months|year|years|(?:i|we) (?:will|'ll|am going to|are going to)|(?:will|do|can|could) (?:i|we)|(?:predict|forecast|estimate)\w*|invested|my (?:budget|goal)|zakat|halal|haram|record|add|log|barakah|daily|wallet|app)\b/i.test(t) && !/\d/.test(t); };
 export const ONLY_MONEY = `I can only help with Barakah: your Daily, your family's money and Zakat.\nTry “How much did we spend this year?”, “Suggest a budget for me” or “How much zakat is due?”`;
 const TRY = "Try “How much did we spend this year?”, “What was our biggest expense?” or “How much zakat is due?”";
 
 const IN_LIST = "Open the transaction in Family to change or delete it. The Owner has not turned that on for you in the assistant.";
 /** While it makes no cards: where the same thing is done by hand. */
-const BY_HAND = { add: "Tap **+** in Daily to add a transaction. Fixed costs and investments are added on their own list in **Family**.", change: "Open the transaction in **Daily** to change or delete it. Fixed costs and investments are changed on their own list in **Family**." };
+const BY_HAND = { add: "Tap **+** in Daily to add a transaction. Investments a home chooses itself are added in **Family**, under **Invest**.", change: "Open the transaction in **Daily** to change or delete it. Investments added by hand are changed in **Family**, under **Invest**." };
 const HOW_TO = [
-  [/\b(?:add|create|start|new)\b.*\byears?\b/, ({ canWrite }) => (canWrite ? "Years appear by themselves once Daily has transactions in them. To add one by hand, open the **⋯** menu at the top of **Family** and choose **Add a year**. Fixed costs are copied from the latest year." : "")],
+  [/\b(?:add|create|start|new)\b.*\byears?\b/, ({ canWrite }) => (canWrite ? "Years appear by themselves once Daily has transactions in them. To add one by hand, open the **⋯** menu at the top of **Family** and choose **Add a year**." : "")],
   [/\byears?\b/, () => "Use the **‹ ›** year arrows at the top of **Family**, **Daily** or **Zakat**. You can also just ask me about any year, for example “How much did we spend in 2025?”."],
   [/\b(?:ask|talk|speak|contact|reach|message|chat)\b.*\b(?:owner|person|human|someone|agent)\b/, ({ owner }) =>
     owner
@@ -351,7 +352,7 @@ function helpAnswer(text, ctx) {
     return [
       "Here is what I can do for you:",
       asks,
-      `- **${list([ctx.caps.add && "Add", ctx.caps.edit && "change", ctx.caps.delete && "delete"].filter(Boolean)).replace(/^./, (c) => c.toUpperCase())}** expenses, income, investments and fixed costs`,
+      `- **${list([ctx.caps.add && "Add", ctx.caps.edit && "change", ctx.caps.delete && "delete"].filter(Boolean)).replace(/^./, (c) => c.toUpperCase())}** expenses, income and investments`,
       ctx.caps.categories ? "- Add or delete **categories**" : null,
       ctx.owner && ctx.caps.ledgerOps ? "- Set or freeze the **exchange rate**" : null,
       ctx.owner ? "- **Invite people**, change roles, download a backup or save a report" : null,
@@ -439,8 +440,10 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
   const z = ledgerZakatDue(ledger, yearId);
   const every = homesOf(ledger), fx = num(state.summary?.fxRate) || num(z.fx);
   // A household with nothing in America sees every amount in its own money too.
-  const all = (n) => (every.includes("US") ? "" : ownToo(n, state, every.slice(0, 1)));
-  const due = `- **Zakat due (${Number(((z.rate || 0.025) * 100).toFixed(3))}%):** ${usd(z.dueUsd)}${ownToo(z.dueUsd, state, every, { INR: z.dueInr })}${z.belowNisab ? `, because this is below your nisab of ${usd(z.nisabUsd)}${all(z.nisabUsd)}` : ""}`;
+  // A frozen year reads at the rates it was frozen with.
+  const priced = z.frozen ? { summary: { fxRate: z.frozen.rates.INR || fx }, rates: { ...state.rates, ...z.frozen.rates } } : state;
+  const all = (n) => (every.includes("US") ? "" : ownToo(n, priced, every.slice(0, 1)));
+  const due = `- **Zakat due (${Number(((z.rate || 0.025) * 100).toFixed(3))}%):** ${usd(z.dueUsd)}${ownToo(z.dueUsd, priced, every, { INR: z.dueInr })}${z.belowNisab ? `, because this is below your nisab of ${usd(z.nisabUsd)}${all(z.nisabUsd)}` : ""}${z.frozen ? `\n- **${z.frozen.line}**${z.frozen.settledLine ? `. ${z.frozen.settledLine}` : ""}: these figures stay as they were then` : ""}`;
   const wealth = `- **Zakatable wealth:** ${usd(z.totalUsd)}${all(z.totalUsd)}${z.debtsUsd ? `, after ${usd(z.debtsUsd)} that you owe` : ""}`;
   const { rates } = figures(state, homesOf(ledger));
   const inPlace = home ? ` in ${homeName(home)}` : "";
@@ -475,11 +478,7 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
     };
   }
   if (/\b(?:count\w*|break\w*|assets?|wealth|gold|silver|cash|included?)\b/.test(text)) {
-    const prior = listLedgerYearIds(ledger).filter((y) => y < yearId);
-    const chosen = new Set(resolveZakatPriorYearIds(state.zakatPriorYearIds, prior));
-    const sheet = resolveZakatSheet({
-      year: state, priorYears: prior.filter((y) => chosen.has(y)).map((y) => ledger.years[y]), customCategories: customs?.zakat || [], displayCurrency: "USD",
-    });
+    const sheet = zakatSheetOf({ ...ledger, customCategories: customs }, yearId, "USD");
     const rows = sheet.rows.filter((r) => r.amountUsd);
     return {
       local: true,
@@ -492,7 +491,7 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
     if (!paid.length) return { answer: `I couldn't find any zakat payments${left ? "" : inPlace} in **${yearId}**.\n${due}${note}` };
     const lines = [`Zakat payments${left ? "" : inPlace} in **${yearId}**:`, ...entryLines(paid, rates), ...(paid.length > 1 ? [`- **Total:** ${(left ? every : homes).length === 1 ? money(homes[0], round(paid.reduce((s, r) => s + r.amount, 0)), rates) : usd(paidUsd)}`] : [])];
     if (left) {
-      const rest = round(z.dueUsd - z.paidUsd), sum = `${usd(Math.abs(rest))}${all(Math.abs(rest))}`;
+      const rest = z.frozen?.settled ? 0 : round(z.dueUsd - z.paidUsd), sum = `${usd(Math.abs(rest))}${all(Math.abs(rest))}`;
       lines.push(due, rest > 0 ? `- **Still to pay:** ${sum}, if these payments were for this year's zakat` : `- **Still to pay:** nothing${rest < 0 ? `. Your family paid **${usd(-rest)}** more than is due for ${yearId}${all(-rest)}` : ""}, if these payments were for this year's zakat`);
     }
     return { local: true, answer: `${lines.join("\n")}${left ? note : ""}` };
@@ -691,7 +690,7 @@ function byYearAnswer(text, { name, years, values, texts, missing = [], note = n
   const open = /^\W*(?:how|what|by how|show|give|tell)\b|\bup or down\b|\bmore or less\b/.test(text);
   const verdict = open ? "" : change === 0 ? "No change. " : change > 0 !== down ? "Yes. " : "No. ";
   const extreme = text.match(EXTREME)?.[0];
-  const costs = /^Expenses|^Fixed/.test(name);
+  const costs = /^Expenses/.test(name);
   const low = extreme === "best" ? costs : extreme === "worst" ? !costs : /lowest|least|smallest/.test(extreme || "");
   const best = values.reduce((b, v, i) => ((low ? v < values[b] : v > values[b]) ? i : b), 0);
   const sum = round(values.reduce((s, v) => s + v, 0));
@@ -711,7 +710,7 @@ function byYearAnswer(text, { name, years, values, texts, missing = [], note = n
   ].filter(Boolean).join("\n");
 }
 
-const NOTHING = { expense: "expenses", income: "income", invest: "investments", fixed: "fixed costs" };
+const NOTHING = { expense: "expenses", income: "income", invest: "investments" };
 /** Parts of one figure, biggest first: its categories, or its lines when they are all in one category. */
 function partsOf(rows, rates) {
   const by = (name) => {
@@ -1194,23 +1193,23 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
 
   // "Our family" says whose money it is. It is not the name of an entry.
   const words = tokens(withoutPlaces(text.replace(/\b(?:our|my|the|whole|entire|as a|your) (?:whole |entire )?(?:family|household)(?:'s)?\b|\bfamily (?=(?:spen[dt]\w*|expens\w*|income|total|sav\w*|earn\w*)\b)/gi, " "), every)).filter((t) => !FILLER.has(t) && !/^\d+$/.test(t));
-  const typed = metrics.filter((m) => ["income", "expense", "invest", "fixed"].includes(m));
+  const typed = metrics.filter((m) => ["income", "expense", "invest"].includes(m));
   // Never the figures of other countries for one they have no home in. A holiday there keeps its own name.
   const away = words.length && !place.named ? placeAway(said, every) : null;
-  if (away && words.every((w) => tokens(away.words).includes(w)) && !matching(every.flatMap((h) => LIST_TYPES.flatMap((t) => rowsOf(year, h, t, customs))), words).length) {
+  if (away && words.every((w) => tokens(away.words).includes(w)) && !matching(every.flatMap((h) => SHOWN_TYPES.flatMap((t) => rowsOf(year, h, t, customs))), words).length) {
     return { answer: `Your household has no home in ${inHome(away.code)}, so Family has no figures for it. Your countries: ${list(every.map(inHome))}.`, local: true, unsure: true };
   }
 
   // Family holds a total for each month, so a day or a week can only be answered by Daily.
   const day = text.match(ONE_DAY)?.[0];
-  if (day && years.length < 2 && metrics.some((m) => m !== "fixed")) {
+  if (day && years.length < 2 && metrics.length) {
     const when = now.slice(0, 7);
     const which = `${cap(MONTHS[Number(when.slice(5)) - 1])} ${when.slice(0, 4)}`;
     return { answer: `Family keeps one total a month for each category, so it can't show ${/^(?:today|yesterday|tonight)/.test(day) ? day : "single days or weeks"}. Ask about a whole month, such as “How much did our family spend in ${which}?”. Your own Daily has every day: “How much did I spend ${/^(?:today|yesterday|this week|last week)$/.test(day) ? day : "this week"} in Daily?”.`, local: true, unsure: true };
   }
 
   // Months, wherever they fall: one, a run that may cross a year, or two side by side.
-  const monthly = !LEFT_OUT.test(text) && !typed.includes("fixed") && !limit && !day && !WHICH_MONTH.test(text) && !/\bby month\b|\bmonth by month\b|\beach month\b|\bhow many\b|\bnumber of\b/.test(text) && !/\b(?:transactions?|entries|everything|happen\w*)\b/.test(text);
+  const monthly = !LEFT_OUT.test(text) && !limit && !day && !WHICH_MONTH.test(text) && !/\bby month\b|\bmonth by month\b|\beach month\b|\bhow many\b|\bnumber of\b/.test(text) && !/\b(?:transactions?|entries|everything|happen\w*)\b/.test(text);
   const byMonths = monthly && monthsAnswer({ text, said, now, words, typed, metrics, ledger, available, every, home, homes: home ? [home] : place.some?.length ? place.some : every, currency, customs, wantsShare, charted });
   if (byMonths) return byMonths;
 
@@ -1238,12 +1237,12 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     const metric = metrics.find((m) => m !== "income");
     const whole = usdFor(f, home, "income");
     if (!(whole > 0)) return { answer: `There is no income in **${yearId}** to compare with.` };
-    const what = { expense: "spent", invest: "invested", saved: "saved", net: "left over", fixed: "fixed costs" }[metric];
+    const what = { expense: "spent", invest: "invested", saved: "saved", net: "left over" }[metric];
     return { answer: `**${percent(usdFor(f, home, metric), whole)}** of income was ${what} in **${yearId}**${home ? ` in ${homeName(home)}` : ""}: ${amountFor(f, home, metric)} of ${amountFor(f, home, "income")}.` };
   }
 
   // The total without some things, never the total of those things alone.
-  const out = typed.length === 1 && typed[0] !== "fixed" ? text.match(LEFT_OUT)?.[1] : "";
+  const out = typed.length === 1 ? text.match(LEFT_OUT)?.[1] : "";
   const outWords = out ? tokens(withoutPlaces(out, every)).filter((t) => !FILLER.has(t)) : [];
   if (outWords.length) {
     if (years.length > 1) return { answer: "I can leave something out of one year at a time. Ask me about one year.", local: true, unsure: true };
@@ -1333,18 +1332,17 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
   // Single entries: by name, month, size, date or count.
   // "How much is the 401k in rupees?" names a currency, not the home it is in.
   if (home && !place.named && words.length) {
-    const at = (h) => matching(["expense", "income", "invest", "fixed"].flatMap((t) => rowsOf(year, h, t, customs)), words).length;
+    const at = (h) => matching(SHOWN_TYPES.flatMap((t) => rowsOf(year, h, t, customs)), words).length;
     if (!at(home)) home = every.find((x) => x !== home && at(x)) || home;
   }
   const homes = home ? [home] : place.some?.length ? place.some : every;
   const gather = (types) => homes.flatMap((h) => types.flatMap((t) => rowsOf(year, h, t, customs)));
   const inPlace = home ? ` in ${homeName(home)}` : "";
-  let types = typed.includes("fixed") ? ["fixed"] : typed.length ? typed : ["expense", "income", "invest", "fixed"];
+  const types = typed.length ? typed : SHOWN_TYPES;
   // "How much rent did we receive" is income even though it also says "pay" nowhere.
-  if (typed.length === 1 && typed[0] === "expense") types = ["expense", "fixed"];
   // "Invested 401k" and "how much support did we give" both name a thing, not a list.
   let found = words.length ? matching(gather(types), words) : [];
-  if (!found.length && words.length && typed.length) found = matching(gather(["expense", "income", "invest", "fixed"]), words);
+  if (!found.length && words.length && typed.length) found = matching(gather(SHOWN_TYPES), words);
 
   const wholeLedger = !typed.length && /\b(?:transactions?|entries|everything|happen\w*)\b/.test(text);
   // "Which month did we get the most dividends?" adds up each month first, then compares them.
@@ -1362,9 +1360,9 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     const chart = inOrder.length > 1 && inOrder.every(([, n]) => n >= 0) ? `\n\n${xyChart({ title: "Saved each month", years: inOrder.map(([k]) => `${cap(MONTHS[Number(k.slice(5)) - 1]).slice(0, 3)} ${k.slice(2, 4)}`), yLabel: unit, series: [{ values: inOrder.map(([, n]) => (home ? n * f.rates[home] : n)) }] })}` : "";
     if (inOrder.length) return { answer: `Savings${inPlace} in **${yearId}**, by month:\n${inOrder.map(([k, n]) => `- **${cap(MONTHS[Number(k.slice(5)) - 1])} ${k.slice(0, 4)}:** ${shown(n)}`).join("\n")}\n- **Total:** ${shown(inOrder.reduce((s, [, n]) => s + n, 0))}${chart}`, local: true };
   }
-  if ((byMonth || WHICH_MONTH.test(text)) && !typed.includes("fixed")) {
+  if ((byMonth || WHICH_MONTH.test(text))) {
     const pool = found.length ? found.filter((r) => typed.length !== 1 || r.type === typed[0] || !found.some((x) => x.type === typed[0])) : namedThing(said, words) ? [] : gather(typed.length ? typed : ["expense"]);
-    const dated = pool.filter((r) => r.at && !r.wholeYear && r.type !== "fixed" && monthKey(r.at).startsWith(yearId));
+    const dated = pool.filter((r) => r.at && !r.wholeYear && monthKey(r.at).startsWith(yearId));
     if (dated.length && new Set(dated.map((r) => r.type)).size === 1) {
       const low = /\b(?:lowest|least|smallest|cheapest)\b/.test(text);
       const sums = new Map();
@@ -1398,7 +1396,7 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     const [start, end] = month.key ? [month.key, month.key] : [`${yearId}-${two(month.from)}`, `${yearId}-${two(month.to)}`];
     const monthName = (key) => cap(MONTHS[Number(key.slice(5)) - 1]);
     const name = `${start === end ? "" : `${monthName(start)} to `}${monthName(end)} ${end.slice(0, 4)}`;
-    const pool = found.length ? found : gather(typed.length ? types.filter((t) => t !== "fixed") : wholeLedger ? ["expense", "income", "invest"] : ["expense"]);
+    const pool = found.length ? found : gather(typed.length ? types : wholeLedger ? ["expense", "income", "invest"] : ["expense"]);
     const rows = pool.filter((r) => r.at && monthKey(r.at) >= start && monthKey(r.at) <= end).sort((a, b) => a.at.localeCompare(b.at));
     const undated = pool.filter((r) => !r.at).length;
     const note = undated ? `\n_${undated} ${undated === 1 ? "transaction has" : "transactions have"} no date, so ${undated === 1 ? "it is" : "they are"} not counted._` : "";
@@ -1426,9 +1424,9 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
 
   const counted = /\bhow many\b|\bnumber of\b/.test(text);
   if (counted && (typed.length || /\b(?:transactions?|entries|items|records)\b/.test(text))) {
-    const rows = found.length ? found : gather(typed.length ? typed : ["expense", "income", "invest", "fixed"]);
+    const rows = found.length ? found : gather(typed.length ? typed : SHOWN_TYPES);
     const count = (t) => rows.filter((r) => r.type === t).length;
-    const parts = ["expense", "income", "invest", "fixed"].filter(count).map((t) => `- **${METRIC_NAME[t]}:** ${count(t)}`);
+    const parts = SHOWN_TYPES.filter(count).map((t) => `- **${METRIC_NAME[t]}:** ${count(t)}`);
     return { answer: `**${rows.length}** ${rows.length === 1 ? "transaction" : "transactions"}${inPlace} in **${yearId}**${parts.length > 1 ? `:\n${parts.join("\n")}` : "."}${categoryNote(found) ? `\n${categoryNote(found)}` : ""}` };
   }
 
@@ -1460,10 +1458,10 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     return { answer: [`Latest${inPlace} in **${yearId}**:`, ...entryLines(rows.slice(0, many), f.rates)].join("\n"), local: true };
   }
 
-  const perMonth = PER_MONTH.test(text) && !typed.includes("fixed");
+  const perMonth = PER_MONTH.test(text);
   const months = monthsSoFar(yearId, now);
   const spread = `over ${months} ${months === 1 ? "month" : "months"}${months < 12 ? " so far" : ""}`;
-  if (perMonth && found.length && new Set(found.map((r) => r.type)).size === 1 && found[0].type !== "fixed") {
+  if (perMonth && found.length && new Set(found.map((r) => r.type)).size === 1) {
     const sum = found.reduce((s, r) => s + inUsd(r, f.rates), 0);
     const same = new Set(found.map((r) => currencyOf(r.home))).size === 1 ? found[0].home : "";
     return { answer: [`About **${same ? money(same, total(found) / months, f.rates) : usd(sum / months)}** a month in **${yearId}**: ${sumText(found, home, f.rates)} ${spread}.`, ...entryLines(together(found), f.rates), categoryNote(found)].filter(Boolean).join("\n"), local: true };
@@ -1480,7 +1478,7 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     };
   }
 
-  if (found.length && found.every((r) => r.type === "expense" || r.type === "fixed") && INCOME_FROM(text)) return notIncome(words.join(" "), inPlace, [yearId]);
+  if (found.length && found.every((r) => r.type === "expense") && INCOME_FROM(text)) return notIncome(words.join(" "), inPlace, [yearId]);
   if (found.length) {
     const sum = round(found.reduce((s, r) => s + inUsd(r, f.rates), 0));
     return {
@@ -1502,7 +1500,7 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
     const [only] = metrics.length === 1 && typed.length === 1 ? typed : [];
     if (only) {
       const answer = categoryAnswer(year, yearId, home, f, customs, text, only);
-      if (/```mermaid/.test(answer) || only === "fixed") return { answer, local: true };
+      if (/```mermaid/.test(answer)) return { answer, local: true };
       const values = available.map((y) => figures(ledger.years[y], every)[home][only]);
       const unit = currencyOf(home);
       const chart = available.length > 1 && values.some((n) => n > 0) ? `\n\n${xyChart({ title: `${METRIC_NAME[only]} in ${homeName(home)} by year (${unit})`, years: available, yLabel: unit, series: [{ values }] })}` : homeChart(f, home, yearId, { side: true });
@@ -1512,18 +1510,15 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
   }
 
   const listing = /\b(?:list|show|sources?)\b/.test(text) && !/\b(?:total|summar\w*)\b/.test(text);
-  if ((listing && (typed.length || /\b(?:transactions?|entries|everything)\b/.test(text))) || typed.includes("fixed")) {
-    const rows = gather(typed.includes("fixed") ? ["fixed"] : typed.length ? typed : ["expense", "income", "invest"]).sort((a, b) => inUsd(b, f.rates) - inUsd(a, f.rates));
+  if ((listing && (typed.length || /\b(?:transactions?|entries|everything)\b/.test(text)))) {
+    const rows = gather(typed.length ? typed : ["expense", "income", "invest"]).sort((a, b) => inUsd(b, f.rates) - inUsd(a, f.rates));
     // "Transactions for the dentist", when nothing has that name, must not list everything.
     const lost = !typed.length && !found.length && words.length ? said.match(/\b(?:transactions?|entries) (?:for|at|with|about) (?:the |our |my )?([\p{L}][\p{L} '&-]*)/iu)?.[1].replace(/\s+(?:in|during|this|last|since|from)\b.*$/i, "").trim() : "";
     if (lost && tokens(lost).some((t) => words.includes(t))) return { answer: `I couldn't find “${lost}”${inPlace} in **${yearId}**. It may be under another name.`, local: true };
     if (!rows.length) return { answer: `There are no transactions like that${inPlace} in **${yearId}** yet.`, local: true };
-    const fixed = typed.includes("fixed");
-    // As on the Fixed page: the USA's are counted by the year, every other country's by the month.
-    const mixed = fixed && new Set(rows.map((r) => (r.home === "US" ? "year" : "month"))).size > 1;
-    const what = fixed ? (mixed ? "Fixed costs (the USA's are for a year, the others for a month)" : rows[0]?.home === "US" ? "Fixed costs a year" : "Fixed costs a month") : typed.length === 1 ? METRIC_NAME[typed[0]] : "Transactions";
-    const single = typed.length === 1 || typed.includes("fixed");
-    return { answer: [`${what}${inPlace} in **${yearId}**:`, ...entryLines(together(rows), f.rates), single && rows.length > 1 && !mixed ? `- **Total:** ${sumText(rows, home, f.rates)}` : null].filter(Boolean).join("\n"), local: true };
+    const single = typed.length === 1;
+    const what = single ? METRIC_NAME[typed[0]] : "Transactions";
+    return { answer: [`${what}${inPlace} in **${yearId}**:`, ...entryLines(together(rows), f.rates), single && rows.length > 1 ? `- **Total:** ${sumText(rows, home, f.rates)}` : null].filter(Boolean).join("\n"), local: true };
   }
 
   // Totals.
@@ -1597,7 +1592,7 @@ export function readTopic(message, { ledger: raw, country = "", today } = {}) {
   const home = at.home || (homes.length === 1 ? homes[0] : "");
   const metrics = metricsIn(text);
   const words = tokens(withoutPlaces(text.replace(/\b(?:our|my|the|whole|entire|as a|your) (?:whole |entire )?(?:family|household)(?:'s)?\b/gi, " "), homes)).filter((t) => !FILLER.has(t) && !/^\d+$/.test(t));
-  const typed = metrics.filter((m) => ["income", "expense", "invest", "fixed"].includes(m));
+  const typed = metrics.filter((m) => ["income", "expense", "invest"].includes(m));
   const gather = (where, types) => where.flatMap((h) => types.flatMap((t) => rowsOf(year, h, t, customs)));
   const here = home ? [home] : homes;
   let found = words.length ? matching(gather(here, typed.length ? typed : ["expense", "income", "invest"]), words) : [];

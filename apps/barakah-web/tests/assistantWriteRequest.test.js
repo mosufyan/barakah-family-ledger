@@ -120,7 +120,6 @@ describe("plain-language requests", () => {
     ["add $500 to my 401k", "usa-invest", "401k", 500],
     ["Add flight to India 700 dollars", "usa-expense", "Flight to India", 700],
     ["Okay, add two thousand rupees for electricity in India", "expense", "Electricity", 2000],
-    ["add a fixed cost of 70 dollars for internet", "usa-fixed", "Internet", 70],
   ])("%s", async (message, kind, label, amount) => {
     const res = await ask(message);
     expect(res?.draft?.intent, res?.answer).toMatchObject({

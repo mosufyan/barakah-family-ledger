@@ -29,7 +29,7 @@ describe("the assistant knows the Guide", () => {
       if (APPS.some((app) => guidesFor(app, role).some((x) => x.id === g.id))) continue;
       limits += 1;
       const answer = say(`How do I ${g.title}?`, role);
-      expect(answer, `${g.id} ${role}`).toMatch(/is something only the Household owner(?: or an Editor)? can do/);
+      expect(answer, `${g.id} ${role}`).toMatch(/is something only the Household owner(?:, an Editor or a Contributor| or an Editor)? can do/);
       for (const app of APPS) for (const s of guidesFor(app, "owner").find((x) => x.id === g.id)?.steps ?? []) expect(answer).not.toContain(s.words);
     }
     expect(limits).toBeGreaterThan(25);
@@ -39,6 +39,10 @@ describe("the assistant knows the Guide", () => {
     for (const role of ["", "admin", "app_owner"]) expect(say("How do I use Siri?", role)).toBeNull();
     expect(answerFromGuides({ message: "How do I use Siri?" })).toBeNull();
     for (const ask of ["How do I suspend a household?", "What is the Barakah admin console?"]) for (const role of ROLES) expect(say(ask, role)).toBeNull();
+  });
+
+  it("explains freezing a year's zakat, and never offers to do it", () => {
+    for (const ask of ["What does freezing zakat do?", "Freeze my zakat for 2026", "Can you unfreeze zakat?"]) for (const role of ROLES) expect(say(ask, role)).toMatch(/only the Household owner can freeze or unfreeze[\s\S]*I can't freeze or unfreeze it for you/);
   });
 
   it.each([
@@ -76,7 +80,7 @@ describe("the assistant knows the Guide", () => {
     for (const ask of [
       "how much did I spend on zakat", "What is zakat due?", "what is my zakat this year", "How do I see how much I spent?", "What is in the Travel wallet?",
       "How is my Daily this month?", "How does today's rate change our spending?", "How do we compare to last year?", "Where do we spend the most?",
-      "add 500 rupees for milk", "Add a fixed cost", "invite sara as a viewer", "Set the exchange rate to 93.5", "Export 2026 as PDF",
+      "add 500 rupees for milk", "Add an investment", "invite sara as a viewer", "Set the exchange rate to 93.5", "Export 2026 as PDF",
       "How do I change the year?", "How do I change my password?", "How do I cook rice?", "How do I constructor?", "hello",
     ]) for (const role of ROLES) expect(say(ask, role), ask).toBeNull();
   });

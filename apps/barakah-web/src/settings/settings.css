@@ -101,3 +101,27 @@ ul.s-services { gap: 0; margin-top: 0.6rem; }
 .u-page button { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .u-switch input, .u-switch input::before { transition: none; } }
 @media (forced-colors: active) { .u-switch input::before { background: ButtonText; } .u-switch input:checked { background: Highlight; } }
+
+/* Currencies and rates: the year and what can be done with it, then one row for each currency. */
+.r-page { grid-template-columns: minmax(0, 1fr); }
+.r-page [hidden] { display: none; }
+.r-year { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; text-transform: none; letter-spacing: normal; color: var(--ink); font-size: 1rem; font-weight: 600; }
+.r-year select { flex: 0 1 auto; width: auto; max-width: 100%; min-height: 2.75rem; padding-left: 1rem; border: 1px solid var(--line); border-radius: 99px; background-color: var(--surface); color: var(--ink); font: inherit; }
+.r-notes { display: grid; gap: 0.15rem; color: var(--muted); }
+.r-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.r-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; border-radius: 99px; }
+.r-buttons .d-icon { width: 1.1rem; height: 1.1rem; }
+.r-search { background: var(--surface); text-transform: none; letter-spacing: normal; }
+.r-search input { background: transparent !important; }
+.s-space ul.r-list { gap: 0; }
+.r-list li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.r-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.75rem; min-height: 3.5rem; padding: 0.35rem 0; text-transform: none; letter-spacing: normal; color: var(--ink); font-size: 1rem; font-weight: 400; }
+label.r-row { cursor: text; }
+.r-flag { flex: none; font-size: 1.5rem; line-height: 1; }
+.r-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.r-rate { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.r-rate input { width: 7em; min-width: 2.75rem; field-sizing: content; min-height: 2.75rem; margin-left: 0.35rem; padding: 0 0.6rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface); box-shadow: none; color: var(--brand-text); font: inherit; font-weight: 600; appearance: textfield; }
+@supports (field-sizing: content) { .r-rate input { width: auto; max-width: 9em; } }
+.r-rate input::-webkit-inner-spin-button { display: none; }
+.r-none:empty { display: none; }
+.r-none { color: var(--muted); text-align: center; }

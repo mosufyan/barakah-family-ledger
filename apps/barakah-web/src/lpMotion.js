@@ -112,7 +112,7 @@ function mountMagneticButtons(root) {
 function mountShineSurfaces(root) {
   if (prefersReducedMotion()) return;
   const targets = root.querySelectorAll(
-    ".lp-btn-primary, button.primary, [data-shine], .toolbar-primary .primary"
+    ".lp-btn-primary, button.primary, .toolbar-primary .primary"
   );
   targets.forEach((el) => {
     if (el.closest(".shine-wrap")) return;
@@ -139,7 +139,7 @@ function mountShineSurfaces(root) {
 function mountSpotlightCards(root) {
   if (prefersReducedMotion()) return;
   const cards = root.querySelectorAll(
-    ".stat, .panel-card, .lp-feature, .glance-item, .txn-panel, .export-chip, .share-card-panel"
+    ".stat, .panel-card, .lp-feature, .glance-item, .txn-panel"
   );
   cards.forEach((card) => {
     if (card.dataset.spotlightBound === "1") return;
@@ -329,21 +329,6 @@ function mountLandingNavToggle(root) {
     nav.classList.remove("is-nav-open");
     toggle.remove();
   });
-}
-
-/** Call after a share/export sheet is appended. */
-export function enhanceSheetMotion(sheet) {
-  if (!sheet) return;
-  sheet.classList.add("sheet-enter");
-  const panel = sheet.querySelector(".share-card-panel, .share-card");
-  if (panel) {
-    panel.classList.add("sheet-panel-enter");
-    if (!prefersReducedMotion()) {
-      mountSpotlightCards(panel);
-      mountShineSurfaces(panel);
-      mountMagneticButtons(panel);
-    }
-  }
 }
 
 /** Call after landing HTML is mounted into #app. */

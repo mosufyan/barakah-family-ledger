@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { resolvePdfYears } from "../src/pdfReport.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const main = readFileSync(join(root, "src/main.js"), "utf8");
+const page = readFileSync(join(root, "src/reports/page.js"), "utf8");
 
 const sampleState = {
   activeYear: "2025",
@@ -17,18 +17,9 @@ const sampleState = {
 };
 
 describe("PDF one-year picker", () => {
-  it("labels the single-year scope as One year (not Latest)", () => {
-    expect(main).toMatch(/\["latest",\s*["']One year["']/);
-    expect(main).not.toMatch(/\["latest",\s*`Latest/);
-  });
-
-  it("shows a year dropdown when the One year scope is selected", () => {
-    expect(main).toMatch(/data-scope-panel=["']latest["']/);
-    expect(main).toMatch(/data-pdf-year/);
-    expect(main).toMatch(
-      /pickedYear\s*=\s*sheet\.querySelector\(\s*["']\[data-pdf-year\]["']\s*\)\?\.value/
-    );
-    expect(main).toMatch(/yearId:\s*pickedYear\s*\|\|\s*latest/);
+  it("offers One year, with its own year to choose", () => {
+    expect(page).toMatch(/"One year"/);
+    expect(page).toMatch(/pick\("year", "Year"/);
   });
 
   it("resolves a specific yearId for the latest/one-year scope", () => {

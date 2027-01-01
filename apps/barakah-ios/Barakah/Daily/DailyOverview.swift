@@ -19,7 +19,7 @@ struct DailyOverview: View {
         NavigationStack {
             let entries = sums.entries(in: daily.period)
             DailyPage(
-                title: "Daily", color: daily.book.settings.overviewColor,
+                title: "Daily", color: daily.book.settings.top(.overview),
                 choices: [(.overview, "Overview"), (.spending, "Spending"), (.year, "Year"), (.list, "List")], choice: $part
             ) {
                 VStack(spacing: 6) {
@@ -46,7 +46,7 @@ struct DailyOverview: View {
 
     @ViewBuilder private func overview(_ entries: [DailyBook.Entry]) -> some View {
         MonthGrid(entries: entries)
-        NavigationLink { WeekStory().bar(daily.book.settings.overviewColor) } label: {
+        NavigationLink { WeekStory().bar(daily.book.settings.top(.overview)) } label: {
             HStack(spacing: 14) {
                 Badge(icon: "sparkles", color: "#8C6BB8")
                 VStack(alignment: .leading, spacing: 2) {
@@ -56,7 +56,7 @@ struct DailyOverview: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7))
             }
-            .padding(18).background(Color("CardFill"), in: .rect(cornerRadius: 24, style: .continuous))
+            .padding(18).background(Color.card, in: .rect(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(Pressed())
         let now = sums.progress(daily.period)
@@ -93,7 +93,7 @@ struct DailyOverview: View {
             .accessibilityLabel("Filter").accessibilityValue(kind?.name ?? "Everything")
         }
         .padding(.leading, 16).padding(.trailing, 6).frame(minHeight: 48)
-        .background(Color("CardFill"), in: .rect(cornerRadius: 18, style: .continuous))
+        .background(Color.card, in: .rect(cornerRadius: 18, style: .continuous))
         .task(id: search) {
             if search.isEmpty { asked = ""; return }
             try? await Task.sleep(for: .milliseconds(250))
@@ -198,7 +198,6 @@ private struct MonthGrid: View {
         let top = days.values.map(\.expenses).max() ?? 0
         let blanks = (period.start.weekday - first + 7) % 7
         let due = Set(sums.upcoming(days: 45).map(\.entry.date))
-        let color = Color(hex: daily.book.settings.overviewColor)
         Panel(title: "Day by day") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
                 ForEach((0..<7).map { "name\($0)" }, id: \.self) { name in
@@ -216,14 +215,15 @@ private struct MonthGrid: View {
                             Text("\(day.day)").font(.caption.weight(day == sums.today ? .bold : .medium))
                             if sum.income > 0 { Text("+" + sums.currency.short(sum.income)).foregroundStyle(strong ? .white : Color("Good")) }
                             if sum.expenses > 0 { Text("−" + sums.currency.short(sum.expenses)).foregroundStyle(strong ? .white : Color("Minus")) }
-                            if due.contains(day), sum == .init() { Circle().fill(color).frame(width: 5, height: 5) }
+                            if due.contains(day), sum == .init() { Circle().fill(Color.brand).frame(width: 5, height: 5) }
                         }
                         .font(.system(size: 10, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(strong ? .white : .primary)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background {
                             let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            shape.fill(sum.expenses > 0 ? color.opacity(strong ? 0.55 + share * 0.45 : 0.1 + share * 0.35) : day <= sums.today ? Color("Page") : .clear)
+                            shape.fill(strong ? Color.fill : sum.expenses > 0 ? Color.day(share / 0.6) : day <= sums.today ? Color.page : .clear)
+                            if strong { shape.fill(.black.opacity((share - 0.6) * 0.5)) }
                             if day > sums.today { shape.strokeBorder(.secondary.opacity(0.25)) }
                             if day == sums.today { shape.strokeBorder(Color.brand, lineWidth: 2) }
                         }
@@ -314,7 +314,7 @@ private struct Upcoming: View {
                 Track(items: list)
                 ForEach(list.prefix(3)) { ComingRow(item: $0) }
             }
-            NavigationLink("See all repeating") { DailyBills().bar(daily.book.settings.overviewColor) }.frame(minHeight: 44)
+            NavigationLink("See all repeating") { DailyBills().bar(daily.book.settings.top(.overview)) }.frame(minHeight: 44)
         }
     }
 }
@@ -329,10 +329,10 @@ private struct Track: View {
         VStack(spacing: 6) {
             GeometryReader { space in
                 let width = space.size.width - 14
-                Capsule().fill(Color("Page")).frame(height: 6).frame(maxHeight: .infinity)
+                Capsule().fill(Color.page).frame(height: 6).frame(maxHeight: .infinity)
                 ForEach(days, id: \.key) { day, list in
                     Circle().fill(Color(hex: daily.book.group(of: list[0].entry.category)?.color ?? "#6B7FA8"))
-                        .overlay { Circle().strokeBorder(Color("CardFill"), lineWidth: 2) }
+                        .overlay { Circle().strokeBorder(Color.card, lineWidth: 2) }
                         .frame(width: 16, height: 16)
                         .position(x: 7 + width * Double(today.days(to: day)) / 45, y: space.size.height / 2)
                 }
@@ -463,7 +463,7 @@ struct DailyRing: View {
     private func link(_ slice: DailySums.Slice, _ total: Double) -> some View {
         NavigationLink {
             let list = entries.filter { flow == .savings ? $0.to == slice.id || $0.wallet == slice.id : $0.category == slice.id }.filter { flow == .savings ? $0.type == .transfer : $0.type.rawValue == flow.rawValue }
-            ScrollView { EntryList(entries: list).padding() }.page(slice.name).bar(daily.book.settings.overviewColor)
+            ScrollView { EntryList(entries: list).padding() }.page(slice.name).bar(daily.book.settings.top(.overview))
         } label: { row(slice, total, icon: "chevron.right") }.buttonStyle(.plain)
     }
 

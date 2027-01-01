@@ -1,25 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { request } from "@playwright/test";
 import { BASE_URL } from "../playwright.config.js";
 import { freshBook } from "../src/daily/book.js";
-import { expect, openApp, openTab, signedIn } from "./fixtures.js";
+import { expect, join, openApp, openTab, signedIn } from "./fixtures.js";
 
 signedIn.setTimeout(60_000);
-
-/** A made-up member of the test household, signed in on their own. */
-async function join(ownerRequest, role) {
-  const tag = randomUUID().slice(0, 8);
-  const email = `${role}-${tag}@example.test`;
-  const name = `${role === "editor" ? "Omar" : "Noor"} ${tag}`;
-  const headers = { origin: BASE_URL, "x-real-ip": `share-${tag}` };
-  const invited = await ownerRequest.post("/api/invites", { headers, data: { email, name, role } });
-  expect(invited.ok(), await invited.text()).toBe(true);
-  const inviteToken = decodeURIComponent((await invited.text()).match(/#invite=([^"\\&]+)/)[1]);
-  const member = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: headers });
-  const joined = await member.post("/api/auth/register", { data: { email, name, password: `e2e-only-${tag}`, inviteToken } });
-  expect(joined.ok(), await joined.text()).toBe(true);
-  return member;
-}
 
 const wallet = (name) => ({ id: `w${randomUUID().slice(0, 8)}`, name, kind: "spending", icon: "creditcard.fill", color: "#3D7A9A", currency: "USD", inNetWorth: true, archived: false, opening: 20 });
 

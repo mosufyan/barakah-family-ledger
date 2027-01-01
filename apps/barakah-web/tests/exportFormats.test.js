@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsvExport, buildExcelSheets, buildSheetPreviewHtml } from "../src/exportFormats.js";
+import { buildCsvExport, buildExcelSheets, sheetsPreviewHtml } from "../src/exportFormats.js";
 
 const state = {
   years: {
@@ -19,9 +19,12 @@ const state = {
   },
 };
 
-describe("buildSheetPreviewHtml", () => {
+describe("sheetsPreviewHtml", () => {
+  // The last page is for Barakah to read back, and is not shown.
+  const shown = buildExcelSheets(state, "2026").slice(0, -1);
+
   it("wraps each table in a horizontal scroll region for mobile", () => {
-    const html = buildSheetPreviewHtml(state, "2026", "csv");
+    const html = sheetsPreviewHtml(shown);
     expect(html).toContain('class="sheet-table-scroll"');
     expect(html).toContain("<thead>");
     expect(html).toContain("<tbody>");
@@ -32,7 +35,7 @@ describe("buildSheetPreviewHtml", () => {
   });
 
   it("rounds long FX values in the live preview cells", () => {
-    const html = buildSheetPreviewHtml(state, "2026", "excel");
+    const html = sheetsPreviewHtml(shown);
     expect(html).not.toContain("92.921234567");
     expect(html).toMatch(/92\.9212/);
   });
@@ -54,8 +57,8 @@ describe("spreadsheet exports", () => {
     expect(find("401k").slice(0, 2)).toEqual(["Investment", "USA"]);
     expect(find("401k")[5]).toBe(1000);
     expect(find("SIP")[4]).toBe(5000);
-    expect(find("Internet")[0]).toBe("Fixed (yearly)");
-    expect(find("Maintenance").slice(0, 2)).toEqual(["Fixed (monthly)", "India"]);
+    expect(find("Internet")).toBeUndefined();
+    expect(find("Maintenance")).toBeUndefined();
     expect(find("Kite")[3]).toBe("Toys");
     expect(buildCsvExport(full, "2026")).toContain("Investment,India,SIP");
   });

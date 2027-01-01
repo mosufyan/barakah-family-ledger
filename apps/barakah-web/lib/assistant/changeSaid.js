@@ -216,7 +216,7 @@ export const paidAlready = (text) => ALREADY_PAID.test(text) && /\d/.test(text) 
 export function whereElse(text, book) {
   const t = lower(text), tells = !ASKS.test(text.replace(POLITE, "")) && !/\bhow\b|\bif\b|\bwhen (?:are|is|will)\b/i.test(text);
   if (!tells || paidAlready(text)) return "";
-  const REPEATING = "open **Daily tools › Repeating** (on an iPhone, Daily tools is under **More**)";
+  const REPEATING = "open **Daily tools › Repeating** (on an iPhone, Daily tools is behind your profile button at the top)";
   const bill = (book?.bills || []).find((b) => { const name = lower(titleOf(book, b)); return name.length > 2 && new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, "u").test(t); });
   if (/\b(?:cancel|stop|end|delete|remove|drop)\b/.test(t) && (/\b(?:bill|subscription|repeating|recurring|standing order|membership)\b/.test(t) || (bill && /\b(?:cancel|stop|end)\b/.test(t)))) return `I can't stop a repeating bill from here. To stop ${bill ? `**${titleOf(book, bill)}** (${moneyText(walletOf(book, bill.wallet)?.currency, bill.amount)})` : "one"}, ${REPEATING}, open it and choose **Stop**. What it has already added stays. The company itself still has to be told.`;
   if (bill && /\b(?:going (?:up|down)|goes (?:up|down)|bill|from (?:next|january|february|march|april|may|june|july|august|september|october|november|december)|every month|new price|price)\b/.test(t) && /\d/.test(t)) return `**${titleOf(book, bill)}** repeats by itself at ${moneyText(walletOf(book, bill.wallet)?.currency, bill.amount)}, next on ${dayName(bill.next)}. I can't change a repeating bill from here: ${REPEATING}, open it, type the new amount and save. What it has already added stays as it was.`;

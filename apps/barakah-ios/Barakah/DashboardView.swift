@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 struct DashboardView: View {
+    @Environment(\.pageTop) private var top
     @EnvironmentObject private var store: LedgerStore
     @AppStorage("currency") private var currency = "USD"
     @AppStorage("country") private var country = "US"
@@ -11,7 +12,7 @@ struct DashboardView: View {
     private var home: String { store.homes.homes.count > 1 && store.homes.homes.contains { $0.id == chosen } ? chosen : "" }
 
     /// Kept between redraws: a tab change or an open sheet redraws this page, and each fresh read runs the ledger engine.
-    private final class Memo { var key = ""; var value: LedgerCore.Dashboard? }
+    private final class Memo { var key = "", rates = ""; var value: LedgerCore.Dashboard? }
     @State private var memo = Memo()
 
     private var data: LedgerCore.Dashboard? {
@@ -19,13 +20,14 @@ struct DashboardView: View {
         let money = store.homes.currency(currency), key = "\(store.year)|\(money)|\(store.revision)"
         if memo.key == key { return memo.value }
         (memo.key, memo.value) = (key, try? store.core.dashboard(store.year, currency: money))
+        memo.rates = (try? store.core.rates(store.year, owner: false).line) ?? ""
         return memo.value
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollAway(color: Theme.dashboard) {
+                ScrollAway(color: top) {
                     VStack(spacing: 0) {
                         YearSwitch().padding(.horizontal, 16).padding(.bottom, 12)
                         HomeSwitch(all: true, choice: Binding(get: { home }, set: { chosen = $0 }))
@@ -38,7 +40,7 @@ struct DashboardView: View {
                     if let data {
                         let stats = stats(data)
                         VStack(spacing: 16) {
-                            if let main = stats.first { Headline(stat: main, place: one(data)?.inName, insight: data.insight).hero(Theme.dashboard) }
+                            if let main = stats.first { Headline(stat: main, place: one(data)?.inName, insight: data.insight).hero(top) }
                             VStack(spacing: 16) {
                                 Panel(title: "This year") {
                                     Rows(stats.dropFirst()) { stat in
@@ -47,6 +49,17 @@ struct DashboardView: View {
                                         } else {
                                             StatRow(stat: stat, opens: false)
                                         }
+                                    }
+                                    if !memo.rates.isEmpty {
+                                        NavigationLink { RatesView().bar(top) } label: {
+                                            HStack(spacing: 8) {
+                                                Text(memo.rates).font(.subheadline).multilineTextAlignment(.leading)
+                                                Spacer(minLength: 4)
+                                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                                            }
+                                            .foregroundStyle(Color.soft).frame(minHeight: 44).contentShape(.rect)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
                                 }
                                 if data.history.count > 1 {
@@ -76,8 +89,6 @@ struct DashboardView: View {
                                 if home.isEmpty, data.history.count > 1 {
                                     Panel(title: "Savings over the years") { SavingsTrend(points: data.history) }
                                 }
-                                // The year's own rates, set here now that Total is gone.
-                                YearRates()
                                 VStack(spacing: 6) {
                                     HomeClocks(places: store.homes.homes.map(\.place))
                                 }
@@ -90,15 +101,16 @@ struct DashboardView: View {
                 }
                 .refreshable { await store.refresh() }
             }
-            .background(Color("Page"))
+            .background(Color.page)
             .offersGuide("dashboard")
             .navigationTitle("Family")
-            .bar(Theme.dashboard)
+            .bar(top)
             .sensoryFeedback(.selection, trigger: store.year)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     CurrencyButton().tint(.white)
                 }
+                ProfileButton()
             }
         }
     }
@@ -192,7 +204,7 @@ private struct StatRow: View {
 
     private var look: (String, String) {
         let looks = [
-            ("income", "arrow.down.circle.fill", "#2FB79A"), ("expense", "cart.fill", "#E0664C"), ("fixed", "repeat", "#8C6BB8"), ("net", "chart.pie.fill", "#2F8F83"), ("sadaqah", "hands.sparkles.fill", "#C75F93"), ("mosque", "building.columns.fill", "#3D7A9A"), ("fitrah", "gift.fill", "#C27A2C"), ("donations", "heart.fill", "#E0664C"),
+            ("income", "arrow.down.circle.fill", "#2FB79A"), ("expense", "cart.fill", "#E0664C"), ("net", "chart.pie.fill", "#2F8F83"), ("sadaqah", "hands.sparkles.fill", "#C75F93"), ("mosque", "building.columns.fill", "#3D7A9A"), ("fitrah", "gift.fill", "#C27A2C"), ("donations", "heart.fill", "#E0664C"),
             ("invest", "chart.line.uptrend.xyaxis", "#DDA033"), ("saving", "banknote.fill", "#3D7A9A"), ("giving", "heart.fill", "#5F9A46"), ("zakat", "moon.stars.fill", "#5B63A8"),
         ]
         // The whole id, so "savings-rate" is savings, as on the website.

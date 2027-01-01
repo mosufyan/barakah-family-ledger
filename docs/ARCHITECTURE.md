@@ -63,15 +63,19 @@ flowchart TB
 |---------|----------------|
 | Home page `/` | Short: six tiles, sign in, request access |
 | `/how-it-works` | Every feature with its steps beside a clip or picture of the iPhone app, how data is protected, questions. No clips of the website |
-| Daily | Each person's own transactions: add now or schedule, repeats, receipts, import and export, sharing with chosen people, everyone or the Barakah admin, to view or to edit. Its totals go into Family by themselves (`lib/dailySync.js`) |
+| Daily | Each person's own transactions: add now or schedule, transfers between currencies at today’s rate or one’s own (the rate is never stored: it is what arrived against what was sent, `transferRate.js` and `TransferRate.swift`), repeats (also made from Family's old fixed costs, which stay saved but are no longer shown), receipts, import and export, sharing with chosen people, everyone or the Barakah admin, to view or to edit. Its totals go into Family by themselves (`lib/dailySync.js`) |
 | Wallets · Budget | Spending, cash, savings, investments, retirement, children and debt wallets per country; monthly budgets |
-| Family | The yearly ledger for up to 12 countries: income, expenses and investments from Daily, fixed costs as a guide, the year's exchange rates, year over year |
-| Zakat | Assets, metals, nisab (Hanafi or rounded), Islamic date, due, given and left; giving goal |
+| Family | The yearly ledger for up to 12 countries: income, expenses and investments from Daily, year over year. One line under the totals says how the year's exchange rates stand and opens them |
+| Zakat | A place of its own beside Family in both apps, with its own page colours. Assets, metals, nisab (Hanafi or rounded), Islamic date, due, given and left; giving goal. Freeze a year; copy last year's rows; investments by what was invested or today's worth |
+| Frozen Zakat | A year's `zakatFrozen` is a complete copy (rows, rates, rules, earlier years, due, given, in every currency offered). `resolveZakatSheet` in `src/zakat.js` answers from it, so the page, iPhone core and assistant all do. `keepZakat` in `src/zakatYear.js` runs inside `writeLedger`, the one place Family is saved: a frozen year keeps its Zakat whoever saves, a save without the key keeps the copy, and `null` unfreezes. Only the household owner freezes and unfreezes; the server makes the copy again itself and writes the name and time, and skips it when the figures are not the ones the owner saw. Years that were not taken are in the answer as `zakatKept` |
+| Earlier years in Zakat | Nothing chosen: all of them up to 2026; from 2027 all but the year just before |
 | Admin console (website and iPhone) | Barakah admin: households, start links, requests, features and limits, the assistant's AI settings, health, log. No money, except Family, Zakat or one person's Daily while the household has opened it |
-| Settings | Profile, sign-in and security, devices, notifications, reports and backup, ways back in |
+| Currencies and rates | Each year's exchange rates, one row for each currency: today's rates, and freeze or unfreeze for the whole year, by the household's owner only. In Settings on the website, and after Years and categories on the iPhone. Both read `ratesPage` in `src/figures.js`. A household with only US dollars does not see it |
+| Settings | Profile, sign-in and security, devices, notifications, currencies and rates, reports and backup, ways back in |
 | Manage household | People and invites, assistant access within the Barakah admin's limits, shared files, chats, alerts and sign-in activity, help from the Barakah admin |
 | Assistant | Type, Talk or a live call; answers only (cards to confirm are built, and off in `src/assistant/changes.js`); Ask the household owner (everyone else) |
 | Export | PDF, Excel, CSV, share card, with the Dashboard's own cards: rates, giving, each country and years. Daily's report uses the same rules (`src/daily/overview.js`), and the person chooses what goes in: parts, kinds of transaction and wallets. Wallets and net worth are off until turned on |
+| Page colours | Overview, Budget, Wallets, Family and Zakat each have a colour for the top and one for the rest, kept in the person's own Daily settings (`src/pageColors.js` has the maths: every shade keeps its words at 4.5:1). A save from an app that does not know them keeps what was stored, and people a Daily is shared with never get the Family and Zakat ones |
 | Daily files | One fixed set of columns that both apps write and read back whole (`src/daily/table.js`, `DailyImport.swift`). The made-up files in `apps/barakah-web/tests/fixtures` hold both to the same letters; PDF and pictures are for reading only |
 
 ## Assistant stack
@@ -307,6 +311,27 @@ flowchart LR
   classDef green fill:#267A4B,stroke:#175232,color:#fff
 ```
 
+### How each person's investments count
+
+```mermaid
+flowchart LR
+  W["📈 My investments<br/>in Daily, by kind"]:::teal --> C{"How do they<br/>count?"}:::amber
+  C -->|"Everything I moved in"| L["👨‍👩‍👧 Family's yearly totals<br/>always what was invested"]:::blue
+  C -->|"Only what's invested"| M["➖ Less cash<br/>still waiting"]:::blue --> L
+  C -->|"Pick myself"| H["✍️ Ticked or typed"]:::blue --> L
+  C -->|"Don't count"| N["🔒 Stays in Daily"]:::coral
+  W -->|"only if I choose<br/>Today's worth"| K["👁️ The kind's sum today<br/>never a wallet or a name"]:::purple
+  K --> B["Shown beside the total,<br/>never added to it"]:::green
+  classDef teal fill:#14746F,stroke:#0B4F4B,color:#fff
+  classDef blue fill:#2F6FB0,stroke:#1F4E80,color:#fff
+  classDef amber fill:#96610F,stroke:#6B4408,color:#fff
+  classDef coral fill:#B84A33,stroke:#85321F,color:#fff
+  classDef purple fill:#7656B5,stroke:#523A85,color:#fff
+  classDef green fill:#267A4B,stroke:#175232,color:#fff
+```
+
+The choices are kept in the person's own Daily (`settings.invest`) and nobody they share it with receives them. `src/daily/familyInvest.js` does the sums for the server, the before and after, and both apps. Family holds only `investWorth` and `investKinds`, which the server writes and a device cannot. Private wallets are never in a worth. It goes when its person takes it back, leaves, or becomes a Viewer, and when the country is turned off.
+
 ### A year's exchange rates
 
 ```mermaid
@@ -328,6 +353,7 @@ flowchart LR
   classDef green fill:#267A4B,stroke:#175232,color:#fff
 ```
 
+- They are set on their own page, Currencies and rates. Family only says how they stand.
 - `keepRates` in `lib/yearRates.js` puts back every rate in a save that is not the owner's. An Editor may add a year or a country; it starts with the usual rates, not with ones they typed.
 - A finished year that has no rate for one of its currencies gets its first one from the European Central Bank's rates of 15 November, through Frankfurter. When the bank has none for that currency, today's is used and shown as close, not settled, until the owner types another (`rateGuess`).
 - The Barakah admin's access and the assistant for anyone but the owner cannot change a rate.

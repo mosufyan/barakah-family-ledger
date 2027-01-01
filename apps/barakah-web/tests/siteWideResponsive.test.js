@@ -84,10 +84,4 @@ describe("site-wide responsive layout", () => {
     expect(css).toMatch(/\.lp-section\s*\{[\s\S]{0,400}max-width:\s*var\(--max\)/);
     expect(css).toMatch(/\.lp-hero\s*\{[\s\S]{0,400}max-width:\s*var\(--max\)/);
   });
-
-  it("opens export studio split layout from tablet landscape / desktop widths", () => {
-    expect(main).toMatch(/matchMedia\(\s*["']\(max-width:\s*1023px\)["']\s*\)/);
-    expect(css).toMatch(/@media\s*\(max-width:\s*1023px\)[\s\S]*\.export-mobile-bar/);
-    expect(css).toMatch(/@media\s*\(min-width:\s*1024px\)[\s\S]*\.export-studio-layout[\s\S]*grid-template-columns/);
-  });
 });

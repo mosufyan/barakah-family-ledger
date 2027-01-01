@@ -25,10 +25,10 @@ final class AppFilms: FilmTests {
     func testAssistantLedger() {
         go("assistant")
         film("assistant-ledger") {
-            say("Add a fixed cost of 48 dollars for gym")
+            say("Add an investment of 48 dollars in gold")
             step(); pause(2.2)
             step(); tap("Confirm"); face(); pause(2)
-            step(); say("Delete the gym fixed cost"); pause(2)
+            step(); say("Delete the gold investment"); pause(2)
         }
         clear()
     }
@@ -54,8 +54,9 @@ final class AppFilms: FilmTests {
     }
 
     func testBackup() {
-        go("more")
+        go("daily")
         film("backup") {
+            tap("More"); pause(0.6)
             find("Reports and backup"); tap("Reports and backup"); tap("Export everything")
             step(); let password = need(app.secureTextFields.firstMatch); password.tap(); type("olive-river-lamp-27"); pause(1.4)
             step(); tap("Cancel"); find("Import a file"); tap("Import a file"); pause(1.6)
@@ -67,8 +68,9 @@ final class AppFilms: FilmTests {
     }
 
     func testDevices() {
-        go("more")
+        go("daily")
         film("devices") {
+            tap("More"); pause(0.6)
             find("Sign-in and security"); tap("Sign-in and security")
             step(); find("Sign out of every device"); tap("Sign out of every device"); pause(1)
             step(); pause(2)
@@ -93,8 +95,9 @@ final class AppFilms: FilmTests {
         // The other films fix the look as they open the app, and nothing chosen on screen can change that.
         app.launchArguments.removeAll { $0 == "-look" || $0 == "phone" }
         app.launch(); pause(1); face(); need(app.tabBars.buttons["Family"])
-        go("more")
+        go("daily")
         film("look") {
+            tap("More"); pause(0.6)
             find("Appearance"); tap("Appearance")
             step(); tap(dark ? "Light" : "Dark"); pause(1.6); tap("Appearance"); tap(dark ? "Dark" : "Light"); pause(1.2)
         }
@@ -122,8 +125,9 @@ final class AppFilms: FilmTests {
     }
 
     func testPhoto() {
-        go("more")
+        go("daily")
         film("photo") {
+            tap("More"); pause(0.6)
             find("People"); tap("People"); tap("Your photo"); pause(0.6)
             step(); tap("Choose a photo"); pause(2)
             let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
@@ -132,8 +136,9 @@ final class AppFilms: FilmTests {
     }
 
     func testInvite() {
-        go("more")
+        go("daily")
         film("invite") {
+            tap("More"); pause(0.6)
             find("People"); tap("People"); tap("Invite someone")
             step(); app.textFields["Email"].tap(); type("bilal\(dark ? "2" : "")@example.test\n"); pause(0.8); find("Editor"); tap("Editor"); pause(1.2)
             step(); tap("Send"); pause(2.2)
@@ -141,8 +146,9 @@ final class AppFilms: FilmTests {
     }
 
     func testManagePeople() {
-        go("more")
+        go("daily")
         film("manage-people") {
+            tap("More"); pause(0.6)
             find("People"); tap("People"); tap("Options for Yusuf Rahman")
             step(); tap("Make Viewer"); pause(1); need(app.alerts.buttons["Make Viewer"]).tap(); touched(); pause(2)
             step(); tap("Options for Maryam Rahman"); pause(1.4); tap("Sign out their devices"); pause(1.8); need(app.alerts.buttons["Back"]).tap(); pause(0.6)
@@ -160,16 +166,18 @@ final class AppFilms: FilmTests {
     }
 
     func testSharedFiles() {
-        go("more")
+        go("daily")
         film("shared-files") {
+            tap("More"); pause(0.6)
             find("Shared files"); tap("Shared files"); pause(1.4)
             step(); tap("Stop sharing"); pause(0.8); need(app.alerts.buttons["Stop sharing"]).tap(); touched(); pause(1.8)
         }
     }
 
     func testAppOwnerHelp() {
-        go("more")
+        go("daily")
         film("app-owner-help") {
+            tap("More"); pause(0.6)
             find("Barakah admin"); tap("Barakah admin")
             tap("Give access"); pause(1)
             step(); tap("Next"); pause(1); tap("Allow"); pause(1.6)
@@ -178,8 +186,9 @@ final class AppFilms: FilmTests {
     }
 
     func testMessages() {
-        go("more")
+        go("daily")
         film("messages") {
+            tap("More"); pause(0.6)
             find("Chats with you"); tap("Chats with you"); app.cells.firstMatch.tap(); pause(1)
             step(); need(app.textFields["Message"]).tap(); type("Yes, I will add it tonight."); tap("Send"); pause(0.8)
             step(); tap("Options"); pause(0.8); tap("Close chat"); pause(1.4)
@@ -187,8 +196,9 @@ final class AppFilms: FilmTests {
     }
 
     func testAssistantControls() {
-        go("more")
+        go("daily")
         film("assistant-controls") {
+            tap("More"); pause(0.6)
             find("Assistant access"); tap("Assistant access")
             step(); tap("Viewers"); pause(1.8); let one = app.switches.allElementsBoundByIndex.first { $0.isHittable && $0.isEnabled }; if let one { (one.switches.firstMatch.exists ? one.switches.firstMatch : one).tap() }; pause(1); app.navigationBars.buttons.firstMatch.tap(); pause(0.8)
             step(); tap("Save"); pause(1.6)
@@ -196,8 +206,9 @@ final class AppFilms: FilmTests {
     }
 
     func testHealth() {
-        go("more")
+        go("daily")
         film("health") {
+            tap("More"); pause(0.6)
             find("Sign-in activity"); tap("Sign-in activity"); pause(0.8)
             step(); down(0.3); pause(1.6)
         }

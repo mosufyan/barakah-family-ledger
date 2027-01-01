@@ -1,5 +1,6 @@
 import {
   CUSTOM_CATEGORY_BUCKETS,
+  OFFERED_BUCKETS,
   builtinCategoriesForKind,
   categoriesForKind,
   categoryMeta,
@@ -22,6 +23,7 @@ import { currenciesOf, homeName, homesOf, inHome, isHome, placesOf, kindFor, kin
 import { canFetchLiveFx, defaultFxForYear, fetchUsdInrRate } from "../../src/fx.js";
 import { normalizeGoldKarat, zakatMetal } from "../../src/metals.js";
 import { AFTER_TAX, zakatCounts, zakatPenalty, zakatTax } from "../../src/zakat.js";
+import { ZAKAT_FROZEN } from "../../src/zakatYear.js";
 import { uid } from "../../src/seed.js";
 import { resolveLedgerYearId } from "./ledgerTools.js";
 import { effectiveAssistantCaps } from "./permissions.js";
@@ -92,7 +94,7 @@ const LIST_NAMES = { expense: "expenses", income: "income", fixed: "fixed costs"
 export function noRupees(state) {
   const kept = normalizeState(state), money = currenciesOf(kept).filter((code) => code !== "USD");
   if (placesOf(kept).india || JSON.stringify(state).includes('"INR"')) return "";
-  return money.length ? `Your household's own rates, for ${money.map((code) => MONEY.get(code).name).join(" and ")}, are set in Family: open the year and scroll to **Rates**. I can't change those from here.` : "Your household keeps only US dollars, so there is no exchange rate to set.";
+  return money.length ? `Your household's own rates, for ${money.map((code) => MONEY.get(code).name).join(" and ")}, are set in **Currencies and rates**. On the website, open Settings. In the iPhone app, tap your profile button at the top. I can't change those from here.` : "Your household keeps only US dollars, so there is no exchange rate to set.";
 }
 
 function kindName(kind) {
@@ -327,6 +329,8 @@ function broughtWord(kind, n) {
 }
 
 function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year }) {
+  if (action.startsWith("zakat_") && year?.zakatFrozen) return { ok: false, error: ZAKAT_FROZEN(yearId) };
+
   if (action === "year_switch") {
     const target = parseYearId(payload.yearId || intent.yearId);
     if (!target.ok) return target;
@@ -349,7 +353,7 @@ function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year 
     const parsed = parseYearId(payload.yearId || yearId || state.activeYear);
     if (!parsed.ok) return parsed;
     if (!state.years[parsed.yearId]) return { ok: false, error: "Year not found" };
-    return { ok: true, preview: `Delete year ${parsed.yearId}` };
+    return { ok: true, preview: `Delete year ${parsed.yearId}${state.years[parsed.yearId].zakatFrozen ? ". Its frozen Zakat goes too" : ""}` };
   }
 
   if (action === "fx_set") {
@@ -606,7 +610,7 @@ export function validateWriteIntent(intent, { ledger = {} } = {}) {
           { name: "label", label: "Name", type: "text", value: parsed.category.label },
           {
             name: "type", label: "List", type: "select", value: parsed.bucket,
-            options: CUSTOM_CATEGORY_BUCKETS.map((id) => ({ id, label: CATEGORY_LISTS[id] })),
+            options: OFFERED_BUCKETS.map((id) => ({ id, label: CATEGORY_LISTS[id] })),
           },
         ],
       },

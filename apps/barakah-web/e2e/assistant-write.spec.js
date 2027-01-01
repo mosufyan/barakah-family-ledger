@@ -44,11 +44,11 @@ async function addEditDelete({ page, info, mode, say, cards, replies }) {
   const name = uniqueName("Groceries");
   const card = cards.locator("[data-assistant-confirm-card]").last();
 
-  // Income and expenses belong in Daily, so what is typed into Family is a fixed cost.
-  await say(`Add a fixed cost of 500 rupees for ${name}`, { action: "add", type: "fixed", amount: 500, country: "india", description: name });
+  // Income and expenses belong in Daily, so what is typed into Family is an investment.
+  await say(`Add an investment of 500 rupees in ${name}`, { action: "add", type: "investment", amount: 500, country: "india", description: name });
   await expect(card).toContainText("Add transaction");
   await expect(card).toContainText("₹500");
-  await expect(card).toContainText("India fixed costs, 2026");
+  await expect(card).toContainText("India investments, 2026");
   await expect(card.getByRole("button")).toHaveText(["Cancel", "Change", "Confirm"]);
   await shot(page, info, `${mode}-card`);
   expect(await savedLine(page, name), "nothing is saved before Confirm").toBeUndefined();
@@ -57,20 +57,20 @@ async function addEditDelete({ page, info, mode, say, cards, replies }) {
   await expect(card.getByLabel("Description")).toBeFocused();
   await shot(page, info, `${mode}-edit`);
   await card.getByLabel("Amount").fill("650");
-  await card.getByLabel("Category").selectOption("shopping");
+  await card.getByLabel("Category").selectOption("gold");
   await card.getByRole("button", { name: "Update" }).click();
   await expect(card).toContainText("₹650");
-  await expect(card).toContainText("Shopping");
+  await expect(card).toContainText("Gold");
   expect(await savedLine(page, name), "an edited card is still not saved").toBeUndefined();
 
   await confirm(cards, replies.getByText(`Saved. Added ${name}, ₹650.`));
-  expect(await savedLine(page, name)).toMatchObject({ list: "indiaFixed", amount: 650, category: "shopping" });
+  expect(await savedLine(page, name)).toMatchObject({ list: "indiaInvestItems", amount: 650, category: "gold" });
 
   await say(`Change ${name} to 700 rupees`, { action: "edit", amount: 700, description: name });
   await expect(card).toContainText("Change transaction");
   await expect(card.locator("del")).toHaveText("₹650");
   await confirm(cards, replies.getByText(`Saved. Updated ${name}, ₹700.`));
-  expect(await savedLine(page, name)).toMatchObject({ amount: 700, category: "shopping" });
+  expect(await savedLine(page, name)).toMatchObject({ amount: 700, category: "gold" });
 
   // A change that is hard to undo turns the whole panel red until it is answered.
   const panel = page.locator("[data-assistant-panel]");
@@ -206,7 +206,7 @@ for (const theme of ["light", "dark"]) {
     };
     // A short answer continues our own question.
     const coffee = uniqueName("Coffee");
-    await say(`add a fixed cost of 50 for ${coffee}`);
+    await say(`add an investment of 50 in ${coffee}`);
     await expect(chat).toContainText("rupees (India) or dollars (USA)?");
     await say("dollars");
     const card = chat.locator("[data-assistant-confirm-card]");
@@ -335,7 +335,7 @@ for (const [what, act] of Object.entries(PARTS)) {
     });
 
     // Talking does not wipe a half-made correction.
-    await say("Add a fixed cost of 90 rupees for tea", { action: "add", type: "fixed", amount: 90, country: "india", description: "tea" });
+    await say("Add an investment of 90 rupees in tea", { action: "add", type: "investment", amount: 90, country: "india", description: "tea" });
     await stage.getByRole("button", { name: "Change" }).click();
     await stage.getByLabel("Amount").fill("95");
     send({ type: "conversation.item.input_audio_transcription.completed", transcript: "I am changing it" });
@@ -352,16 +352,16 @@ for (const [what, act] of Object.entries(PARTS)) {
 for (const slow of [true, false]) {
   signedIn(`an edit made right after confirming keeps what the assistant saved (${slow ? "slow" : "failed"} loading)`, async ({ page }, info) => {
     signedIn.skip(info.project.name !== "desktop", "The page and the assistant are side by side only here");
-    // The two run at once, in one household: each changes the setting of its own country.
+    // The two run at once, in one household: each adds a line to its own country.
     const country = slow ? "IN" : "US";
     await openApp(page);
     await openTab(page, "transactions");
-    await page.locator('[data-action="txn-type"][data-value="invest"]').click();
+    await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
     await page.locator(`[data-action="txn-country"][data-value="${country}"]`).click();
     await tapAssistant(page);
     const panel = page.locator("[data-assistant-panel]");
     const name = uniqueName("Parking");
-    await panel.getByRole("textbox").first().fill(`Add a fixed cost of 320 rupees for ${name}`);
+    await panel.getByRole("textbox").first().fill(`Add an investment of 320 rupees in ${name}`);
     await panel.getByRole("textbox").first().press("Enter");
     const card = panel.locator("[data-assistant-confirm-card]").last();
     await expect(card).toContainText("₹320");
@@ -382,15 +382,16 @@ for (const slow of [true, false]) {
     });
     await confirm(card, panel.getByText(`Saved. Added ${name}, ₹320.`));
     await expect.poll(() => asked).toBeGreaterThan(0);
-    const chosen = async () => ((await (await page.request.get("/api/ledger")).json()).ledger.investChosen || []).includes(country);
-    const was = await chosen();
-    const source = page.locator(`[data-action="invest-source"][data-value="${was ? "daily" : "chosen"}"]`);
-    await source.click();
-    await page.locator('[data-action="invest-source-confirm"]').click();
-    await expect.poll(chosen).toBe(!was);
+    const mine = uniqueName("Typed");
+    const form = page.locator("[data-txn-add-form]");
+    await page.locator('[data-action="add-txn"]:visible').first().click();
+    await form.locator('[data-txn-add="label"]').fill(mine);
+    await form.locator('[data-txn-add="amount"]').fill("45");
+    await form.locator('button[type="submit"]').click();
+    await expect.poll(() => savedLine(page, mine)).toMatchObject({ amount: 45 });
     expect(await savedLine(page, name), "what the assistant saved is still there").toMatchObject({ amount: 320 });
     letGo();
-    await expect(source).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".y-row").filter({ hasText: mine })).toHaveCount(1);
     expect(await savedLine(page, name)).toMatchObject({ amount: 320 });
   });
 }

@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { drawShareCard } from "../src/report.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const main = readFileSync(join(root, "src/main.js"), "utf8");
-const css = readFileSync(join(root, "src/style.css"), "utf8");
+const files = readFileSync(join(root, "src/reports/files.js"), "utf8");
 
 const sampleState = {
   activeYear: "2025",
@@ -121,15 +120,9 @@ describe("share photo cards", () => {
     expect(canvas.height).toBeLessThanOrEqual(2800);
   });
 
-  it("previews and downloads photo cards as PNG after the fonts are ready", () => {
-    expect(main).toMatch(/document\.fonts\.ready/);
-    expect(main).toMatch(/toBlob\(res,\s*"image\/png"\)/);
-    expect(main).toMatch(/\.png`/);
-    expect(main).not.toMatch(/toBlob\(res,\s*"image\/jpeg",\s*0\.92\)/);
-  });
-
-  it("shows the photo preview large enough to read, with room to scroll", () => {
-    expect(css).toMatch(/\.export-preview-img\s*\{[^}]*width:\s*min\(720px,\s*180%\)/);
-    expect(css).toMatch(/\.export-photo-frame-wrap\s*\{[^}]*overflow-x:\s*auto/);
+  it("makes the picture as PNG after the fonts are ready", () => {
+    expect(files).toMatch(/document\.fonts\.ready/);
+    expect(files).toMatch(/toBlob\(done, "image\/png"\)/);
+    expect(files).not.toMatch(/image\/jpeg/);
   });
 });

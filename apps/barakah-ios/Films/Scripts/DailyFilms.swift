@@ -53,8 +53,9 @@ final class DailyFilms: FilmTests {
     func testDailyShare() {
         // Off to begin with, also when this is a second take.
         go("page/tools"); find("Sharing"); tap("Sharing"); tap("Only me"); tap("Save"); pause(1)
-        go("more")
+        go("daily")
         film("daily-share") {
+            tap("More"); pause(0.6)
             tap("Daily tools"); find("Sharing"); tap("Sharing")
             step(); tap("People I choose"); find("Share with Yusuf Rahman"); tap("Share with Yusuf Rahman"); find("Can view and edit"); tap("Can view and edit"); pause(1)
             step(); find("Rainy Day Savings"); flip("Rainy Day Savings"); pause(0.6); tap("Save"); pause(1)
@@ -110,6 +111,15 @@ final class DailyFilms: FilmTests {
         }
     }
 
+    func testDailyInvest() {
+        go("daily/wallets")
+        film("daily-invest") {
+            step(); find("401(k)"); tap("401(k)"); tap("Add what you put in"); pause(0.8); amount("90000"); pause(0.8); tap("Save"); pause(1.4)
+            step(); tap("Update value"); pause(2); tap("Cancel")
+            step(); pause(2.4)
+        }
+    }
+
     func testDailyEverything() {
         go("daily/wallets")
         film("daily-everything") {
@@ -125,22 +135,27 @@ final class DailyFilms: FilmTests {
             tap("Add a transaction"); amount("25"); if app.buttons["Done"].exists { tap("Done") }
             tap("Repeat"); find("Every month"); tap("Every month"); if app.buttons["Done"].exists { tap("Done") }; tap("Save")
             step(); find("Coming up"); pause(1.4)
-            step(); bar("More"); tap("Daily tools"); tap("Repeating"); pause(1.6)
+            step(); tap("More"); pause(0.6); tap("Daily tools"); tap("Repeating"); pause(1.6)
         }
     }
 
     func testDailyCategories() {
-        go("more")
+        go("daily")
         film("daily-categories") {
+            tap("More"); pause(0.6)
             tap("Daily tools"); pause(0.6)
             step(); tap("Categories"); pause(0.6); down(0.35); up(0.3); tap("Add"); pause(1); tap("New category"); pause(1); tap("Cancel")
             step(); app.navigationBars.buttons.firstMatch.tap(); pause(0.8); find("Settings"); tap("Settings"); down(0.4); pause(1.2)
+            step(); find("Family colours"); down(0.3); tap("Family colours"); pause(0.8); tap("Iris"); pause(1.4)
         }
+        // The other films show the usual colours.
+        tap("Teal"); pause(1)
     }
 
     func testDailyExport() {
-        go("more")
+        go("daily")
         film("daily-export") {
+            tap("More"); pause(0.6)
             tap("Daily tools"); find("Export"); tap("Export")
             step(); pause(0.6); down(0.35); pause(0.6); find("Net worth"); app.switches["Net worth"].firstMatch.switches.firstMatch.tap(); pause(1); up(0.3)
             step(); app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Make'")).firstMatch.tap(); pause(4)

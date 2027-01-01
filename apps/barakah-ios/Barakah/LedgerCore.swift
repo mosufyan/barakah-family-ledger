@@ -138,8 +138,12 @@ final class LedgerCore {
         let rows: [Entry]
         /// The same lines by category, as in Daily's breakdown: groups, their categories, each category's months.
         var groups: [Group]?
-        /// Investments this home chooses itself, added or picked from Daily, instead of having Daily work them out.
+        /// Whether investments can be typed or picked from Daily here in this year.
         var chosen: Bool?
+        /// The kinds that can, or nothing for every kind.
+        var pickKinds: [String]?
+        /// What someone shows of a kind's worth today.
+        var worth: [InvestCount.Worth]?
     }
 
     /// A transfer in your Daily that may be an investment, to tick.
@@ -224,7 +228,14 @@ final class LedgerCore {
             var solar: Bool
             var longTerm: Double
             var due: Due?
+            /// How investments of earlier years count: "invested" or "worth". Empty until chosen.
+            var investBy: String?
             var payload: [String: Any] {
+                var all = kept
+                if let investBy { all["investBy"] = investBy }
+                return all
+            }
+            private var kept: [String: Any] {
                 ["nisab": nisab, "standard": standard, "pricePerGram": pricePerGram, "pricedOn": pricedOn, "solar": solar, "longTerm": longTerm,
                  "due": due.map { ["calendar": $0.calendar, "month": $0.month, "day": $0.day] as [String: Any] } ?? NSNull()]
             }
@@ -232,9 +243,40 @@ final class LedgerCore {
         struct Standard: Decodable, Identifiable { let id, label: String; let gold, silver: Double }
         /// The next zakat date: "2027-02-08", its Islamic name when it has one, and days from today.
         struct Next: Decodable, Equatable { let on, islamic: String; let days: Int }
+        /// What would be frozen now. `gapWord` is "Left", "Over" or empty.
+        struct Freeze: Decodable, Equatable { let due, given, gap, gapWord: String; let equal: Bool; let payments: [String]; let warning: String }
+        /// A frozen year: everything else here is then read from its copy.
+        struct Frozen: Decodable, Equatable {
+            struct Change: Decodable, Equatable { let label, was, now: String }
+            let line: String
+            let settled: Bool
+            let settledLine: String
+            let changed: Bool
+            let changes: [Change]
+            let payments: [String]
+        }
+        /// What was typed last year, to tick.
+        struct Copy: Decodable, Equatable {
+            struct Row: Decodable, Equatable, Identifiable { let id, label, detail, metal, country, value, currency: String }
+            let from: String
+            let rows: [Row]
+        }
         /// Given so far this year, empty when nothing; and what is left of the due.
         let paid: String
         let left: String
+        /// Given more than due, or empty.
+        let over: String?
+        /// What the figures are in, and what can be chosen. A frozen year has only the money it was frozen with.
+        let currency: String?
+        let currencies: [String]?
+        let yearsNote: String?
+        let investBy: String?
+        let investNotes: [String]?
+        let twiceNote: String?
+        let canFreeze: Bool?
+        let freeze: Freeze?
+        let frozen: Frozen?
+        let copy: Copy?
         let nisabGrams: Double
         let standards: [Standard]
         let islamicMonths: [String]
@@ -259,20 +301,29 @@ final class LedgerCore {
 
     struct Total: Decodable {
         struct Home: Decodable, Identifiable { let id, name, flag, currency, kind, income, expenses, result, invested, resultUsd, investedUsd: String }
-        /// How much of a currency one dollar buys. `typed` is false while it is only a rough guess.
-        struct Rate: Decodable, Identifiable {
-            let currency, name, symbol: String, rate: Double, typed: Bool
-            var id: String { currency }
-        }
         let rate: Double
         let frozen: Bool
         let live: Bool
         let source: String
         let homes: [Home]
-        let rates: [Rate]
         let savings: String
         let net: String
         let invested: String
+    }
+
+    /// "Currencies and rates" at one year. The words are the website's too.
+    struct RatesPage: Decodable {
+        struct Year: Decodable, Identifiable { let id, name: String }
+        /// How much of a currency one dollar buys, and the words a search finds it by.
+        struct Rate: Decodable, Identifiable {
+            let currency, name, flag, shown, find: String, rate: Double
+            var id: String { currency }
+        }
+        let year, line: String
+        let frozen, live, search: Bool
+        let years: [Year]
+        let notes: [String]
+        let rates: [Rate]
     }
 
     struct Event: Decodable {
@@ -284,14 +335,6 @@ final class LedgerCore {
         let mine: Bool
     }
     struct CategoryList: Decodable { let type: String; let rows: [Category] }
-    struct Earlier: Decodable, Identifiable {
-        struct Row: Decodable, Identifiable { let id: String; let label: String; let value: String; let here: Bool }
-        let id: String
-        let rows: [Row]
-        /// Rows the year being filled does not have yet.
-        var fresh: Set<String> { Set(rows.filter { !$0.here }.map(\.id)) }
-    }
-
     struct Outcome: Decodable { let ok: Bool; let message: String }
 
     private let core: JSValue
@@ -316,6 +359,7 @@ final class LedgerCore {
     struct Risk: Decodable { let level, label, hint: String }
     func risk(_ action: String) throws -> Risk { try call("risk", action) }
     func total(_ year: String) throws -> Total { try call("total", year) }
+    func rates(_ year: String, owner: Bool) throws -> RatesPage { try call("rates", year, owner) }
     /// Each year's own exchange rates, for Daily's totals.
     func fixedRates(_ thisYear: Int) -> [Int: [String: Double]] {
         let all: [String: [String: Double]] = (try? call("fixedRates", thisYear)) ?? [:]
@@ -324,7 +368,14 @@ final class LedgerCore {
     /// `server` is what api/activity sent, as JSON. An empty role means this device alone.
     func activity(server: String = "[]", role: String = "", me: String = "") throws -> [Event] { try call("activity", server, role, me) }
     func customCategories() throws -> [CategoryList] { try call("customCategories") }
-    func earlier(_ year: String, kind: String) throws -> [Earlier] { try call("earlier", year, kind) }
+    /// Family's old fixed costs that do not repeat in this Daily yet, from the latest year holding any.
+    /// What someone spent is not needed for it, so it stays out: a book can hold years.
+    func oldFixed(_ book: DailyBook, today: Day) -> OldFixed? {
+        var small = book
+        (small.entries, small.imports) = ([], nil)
+        guard let data = try? JSONEncoder().encode(small) else { return nil }
+        return try? call("oldFixed", String(decoding: data, as: UTF8.self), today.description)
+    }
     func languages() throws -> [Category] { try call("languages") }
 
     /// "csv" text or "excel" sheets for one year, or the "pdf" page for its choices as JSON.

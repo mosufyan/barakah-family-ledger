@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { test as base, expect } from "@playwright/test";
+import { request, test as base, expect } from "@playwright/test";
 import { AUTH_STATE } from "./household.js";
 import { BASE_URL } from "../playwright.config.js";
 import { freshBook } from "../src/daily/book.js";
@@ -45,6 +45,9 @@ export const test = base.extend({
 
 /** Same, already signed in as the test owner. */
 export const signedIn = test.extend({ storageState: AUTH_STATE });
+
+/** WebKit as an iPhone has the real share sheet, which no test can close. Without it, Save downloads. */
+export const noShareSheet = (page) => page.addInitScript(() => { navigator.canShare = undefined; });
 
 export async function openApp(page, theme = "light") {
   await page.addInitScript((t) => localStorage.setItem("family-ledger-theme", t), theme);
@@ -110,6 +113,23 @@ export async function openPlace(page, place) {
 }
 
 /** Landing links sit behind a menu button on phones. */
+/** Opens Reports and backup, where the reports load on demand, and picks the kind of file. */
+export async function openReports(page, kind = "pdf") {
+  await openPlace(page, "settings/backup");
+  const reports = page.locator("[data-reports]");
+  await expect(reports.locator("[data-reports-make]")).toBeVisible();
+  await reports.locator(`input[name="format"][value="${kind}"]`).check({ force: true });
+  return reports;
+}
+
+/** Makes the file and gives back the window that shows it. */
+export async function makeReport(page, kind) {
+  await (await openReports(page, kind)).locator("[data-reports-make]").click();
+  const done = page.locator("dialog:has(.r-finished)");
+  await expect(done).toBeVisible();
+  return done;
+}
+
 export async function openLanding(page, screen) {
   await expect(page.locator("h1")).toBeVisible();
   const link = page.locator(`[data-lp="${screen}"]:visible`).first();
@@ -190,6 +210,21 @@ export async function coveredAtTheEnd(page) {
     }
     return covered;
   });
+}
+
+/** A made-up member of the test household, signed in on their own. */
+export async function join(ownerRequest, role) {
+  const tag = randomUUID().slice(0, 8);
+  const email = `${role}-${tag}@example.test`;
+  const name = `${role === "editor" ? "Omar" : "Noor"} ${tag}`;
+  const headers = { origin: BASE_URL, "x-real-ip": `share-${tag}` };
+  const invited = await ownerRequest.post("/api/invites", { headers, data: { email, name, role } });
+  expect(invited.ok(), await invited.text()).toBe(true);
+  const inviteToken = decodeURIComponent((await invited.text()).match(/#invite=([^"\\&]+)/)[1]);
+  const member = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: headers });
+  const joined = await member.post("/api/auth/register", { data: { email, name, password: `e2e-only-${tag}`, inviteToken } });
+  expect(joined.ok(), await joined.text()).toBe(true);
+  return member;
 }
 
 export { expect };

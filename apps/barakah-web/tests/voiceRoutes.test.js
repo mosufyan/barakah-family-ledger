@@ -42,7 +42,7 @@ const captions = () => asOwner(`select member_id, household_id from assistant_au
 beforeAll(async () => {
   ({ a, b } = await makeTwoHouseholds());
   const ledger = normalizeState({ activeYear: year, homes: ["US"], years: { [year]: { id: year, label: year, summary: { fxRate: 90 }, fxFrozen: true } } });
-  setListFor(ledger.years[year], "US", "fixed", [{ id: "f1", label: `${a.mark}rent`, amount: 7431, category: "rent" }]);
+  setListFor(ledger.years[year], "US", "expense", [{ id: "f1", label: `${a.mark}rent`, amount: 7431, category: "rent" }]);
   await withHousehold(a.id, async () => {
     await writeLedger({
       memberId: a.people.owner,
@@ -245,7 +245,7 @@ describe("ending a talk", () => {
 describe("a tool the voice calls", () => {
   const family = async () => (await withHousehold(a.id, readLedgerRow)).payload;
   const daily = async (role) => (await withHousehold(a.id, () => readDailyBook(a.people[role]))).book;
-  const ADD = { toolName: "ledger_propose_write", today, args: { action: "add", message: "add 4817 dollars for a wedding gift to Family", amount: 4817, description: "wedding gift", country: "usa", type: "fixed", category: "gifts" } };
+  const ADD = { toolName: "ledger_propose_write", today, args: { action: "add", message: "add an investment of 4817 dollars for a wedding gift to Family", amount: 4817, description: "wedding gift", country: "usa", type: "investment", category: "gold" } };
 
   it("refuses a body that is broken, far too large, or names no tool there is", async () => {
     const was = await snapshotHousehold(a), cookie = await a.cookie("owner");
@@ -259,7 +259,7 @@ describe("a tool the voice calls", () => {
   });
 
   it("keeps amounts and names from the service, and shows them to the member", async () => {
-    for (const question of [`What are our fixed costs in ${year}?`, "List my USA fixed costs", "Who is in this household?"]) {
+    for (const question of [`What are our expenses in ${year}?`, "List my USA expenses", "Who is in this household?"]) {
       const r = await as("contributor", "tool", { toolName: "ledger_read", args: { question }, today });
       expect(r.status).toBe(200);
       expect(r.caption, question).toMatch(new RegExp(`7,?431|${a.mark}`));

@@ -2,6 +2,7 @@
  * One path for every change the assistant can prepare, shared by text chat,
  * push-to-talk and the live call. It is read here alone: no words of a change go to an AI service. Every result is a draft the member must confirm.
  */
+import { asksFamilyFixed, fieldsAreFixed, FIXED_GONE } from "./familyFixed.js";
 import { asksWhereItGoes } from "./whereItGoes.js";
 import { dayGiven } from "./daily.js";
 import { asksNotAdds } from "./goals.js";
@@ -9,7 +10,7 @@ import { isOffTopic } from "./offTopic.js";
 import { sameChange } from "./sameQuestion.js";
 import { categoriesForKind, guessCategoryForKind } from "../../src/categories.js";
 import { MONEY, currencyOf } from "../../src/countries.js";
-import { HOMES, homeName, homesOf, inHome, isHome, kindFor, kindParts, LIST_TYPES } from "../../src/homes.js";
+import { HOMES, homeName, homesOf, inHome, isHome, kindFor, kindParts, SHOWN_TYPES } from "../../src/homes.js";
 import { normalizeState } from "../../src/model.js";
 import { proposeAssistantAdminDraft, proposeAssistantWriteDraft } from "./draftFlow.js";
 import { extractYearIdFromMessage, meantYearId } from "./ledgerTools.js";
@@ -102,7 +103,7 @@ function pickCategory(fields, kind, customCategories) {
 
 function findLines(fields, year, homes) {
   const want = tokens(fields.description);
-  const kinds = homes.flatMap((country) => LIST_TYPES.map((type) => kindFor(country, type)));
+  const kinds = homes.flatMap((country) => SHOWN_TYPES.map((type) => kindFor(country, type)));
   let rows = kinds.flatMap((kind) => {
     const info = kindParts(kind);
     if (fields.country && info.country !== codeOf(fields.country)) return [];
@@ -364,6 +365,8 @@ export async function handleWriteRequest({
       wanted = parseRequest(said, homes);
     }
   }
+  // Family's fixed costs are gone: no card for one, whoever asks.
+  if (asksFamilyFixed(said) || fieldsAreFixed(wanted) || fieldsAreFixed(fields)) return { answer: FIXED_GONE, change: true };
   if (!intent && !wanted) return null;
   if (!memberCanProposeLedgerWrites(member, policy)) return { answer: VIEWER_WRITE_MESSAGE };
   if (!changesOn()) return { answer: CHANGES_OFF, change: true };

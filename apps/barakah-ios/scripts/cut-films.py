@@ -3,6 +3,8 @@
 import json, re, subprocess, sys
 from pathlib import Path
 
+from steady_island import island
+
 work, script = Path(sys.argv[1]), sys.argv[2]
 out = Path(__file__).resolve().parents[1] / "Barakah/Films"
 began = float((work / "start").read_text())
@@ -34,9 +36,11 @@ for name, a, b, marks, touches in re.findall(r"FILM (\S+) ([\d.]+) ([\d.]+) M([\
     # Hardware is not used: x265 is far smaller at the same look, and every iPhone the app runs on plays it.
     look = f"fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=30,trim=start={a - began:.2f}:duration={b - a:.2f},setpts=PTS-STARTPTS,scale=600:-2"
     at = [float(x) - a for x in marks.split(",") if x]
-    waits = still(work / "raw.mov", look, b - a, at)
+    # The island that comes and goes while recording must not pass for a page that moves.
+    waits = still(work / "raw.mov", look + ",drawbox=x=229:y=21:w=142:h=55:color=black:t=fill", b - a, at)
+    pill, over = island(600)
     drop = "+".join(f"between(t,{x:.2f},{y:.2f})" for x, y in waits)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", work / "raw.mov", "-vf", look + (f",select='not({drop})',setpts=N/30/TB" if waits else ""),
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", work / "raw.mov", "-filter_complex", f"{pill};[0:v]{look}" + (f",select='not({drop})',setpts=N/30/TB" if waits else "") + f"[v];[v]{over}",
                     "-an", "-c:v", "libx265", "-preset", "medium", "-crf", "28", "-tag:v", "hvc1", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", "-movflags", "+faststart", film], check=True)
     length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], capture_output=True, text=True, check=True).stdout)
     notes = json.loads(steps_file.read_text()) if steps_file.exists() else {}

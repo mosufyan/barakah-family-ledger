@@ -11,7 +11,7 @@ final class DailyStore: ObservableObject {
     enum Phase: Equatable { case loading, ready, failed(String) }
 
     @Published private(set) var phase = Phase.loading
-    @Published private(set) var book = DailyBook.fresh()
+    @Published private(set) var book = DailyBook.fresh() { didSet { PageLooks.shared.take(book.settings, own: isOwn) } }
     @Published private(set) var sums = DailySums(.fresh(), rate: 1, today: .today)
     /// Every wallet's balance today, in its own currency.
     @Published private(set) var balances: [String: Double] = [:]
@@ -27,7 +27,8 @@ final class DailyStore: ObservableObject {
     private var country = UserDefaults.standard.string(forKey: countryKey)
     private static let countryKey = "dailyCountry"
     /// Every currency's rate, once the server has given them. The household's own rupee rate always wins.
-    private var live: [String: Double] = [:]
+    /// Only what the server gave for today, never a stand-in.
+    private(set) var live: [String: Double] = [:]
     private var months: [String: [String: Double]] = [:]
     private var ratesAt = Date.distantPast
     /// Someone asked for the form from a widget or a notification.
@@ -504,6 +505,7 @@ final class DailyStore: ObservableObject {
         tidying?.cancel()
         sums = DailySums(book, rate: 1, today: .today)
         balances = [:]
+        PageLooks.shared.forget()
         Self.setBills([])
     }
 

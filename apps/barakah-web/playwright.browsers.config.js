@@ -19,7 +19,7 @@ const SPECS = [
   "a11y", "layout", "focus", "features",
   "auth", "account-security", "security", "passkeys",
   "daily", "daily-forms", "daily-import", "daily-share", "sync",
-  "family-faults", "settings", "households", "console", "share", "secureShare",
+  "family-faults", "settings", "households", "console", "share", "secureShare", "sharedFile",
 ];
 // The iPhone app opens this page in Safari's own window, so Firefox never shows it.
 if (!firefox) SPECS.push("passkey-app");

@@ -1,6 +1,7 @@
 import { destroyAllSessionsForMember, getSessionId, requireMember } from "../lib/auth.js";
 import { normalizeAvatarDataUrl } from "../lib/avatar.js";
 import { rejectCrossOrigin } from "../lib/csrf.js";
+import { dropWorthOnLeaving } from "../lib/dailySync.js";
 import { household, sql } from "../lib/db.js";
 import { error, json, readJson, rateLimited } from "../lib/http.js";
 import { rememberDeviceQuietly } from "../lib/knownDevice.js";
@@ -210,6 +211,7 @@ async function deleteHandler(request) {
     }
 
     await destroyAllSessionsForMember(id);
+    await dropWorthOnLeaving(id, auth.member.id);
     await sql(`delete from household_members where household_id = $2 and id = $1`, [id, household()]);
     return applyCookies(
       json({

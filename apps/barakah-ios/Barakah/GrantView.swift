@@ -70,7 +70,7 @@ struct HelpBanners: View {
             if size.isAccessibilitySize, let family = help.family, family.on, let daily = help.daily, daily.on {
                 // Two at this text size would cover the page. Each keeps its own Stop on the page this opens.
                 row("house.fill", "The Barakah admin can see your Daily, and Family and Zakat", "See until when, or stop it.", Theme.noticeGold) {
-                    pill("Open") { store.tab = .more; store.section = .appOwner }.accessibilityLabel("Open: what the Barakah admin can see")
+                    pill("Open") { store.openMore(.appOwner) }.accessibilityLabel("Open: what the Barakah admin can see")
                 }
             } else {
                 if let family = help.family, family.on { on(.family, family, canStop: store.member?.isOwner == true) }
@@ -109,7 +109,7 @@ struct HelpBanners: View {
     private func askedForMore(_ asks: [LedgerStore.Household.Help.Ask]) -> some View {
         row("hands.and.sparkles.fill", "The Barakah admin asks for your Daily, and for Family and Zakat", "Nothing is shared unless you choose it.", Color(hex: "#6B4C98")) {
             answers {
-                pill("Choose") { store.tab = .more; store.section = .appOwner }
+                pill("Choose") { store.openMore(.appOwner) }
                 pill("Not now") {
                     run {
                         for ask in asks { if let part = AccessPart(rawValue: ask.what) { try await AppHelp.decline(part) } }

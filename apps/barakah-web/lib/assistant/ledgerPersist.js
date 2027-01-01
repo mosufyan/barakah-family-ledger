@@ -2,6 +2,7 @@ import {
   LEDGER_MAX_BYTES,
   ledgerPayloadBytes,
   ledgerTimestampsMatch,
+  keepInvestShared,
   sanitizeLedgerForCloud,
 } from "../ledgerCloud.js";
 import { readLedgerRow, writeLedger } from "../ledgerStore.js";
@@ -23,7 +24,8 @@ export async function saveLedgerFromAssistant({
   expectedUpdatedAt = null,
   baseUpdatedAt = null,
 } = {}) {
-  const clean = prepareLedgerForCloud(ledger);
+  const current = await readLedgerRow();
+  const clean = prepareLedgerForCloud(keepInvestShared(current.payload, ledger));
   const bytes = ledgerPayloadBytes(clean);
   if (bytes > LEDGER_MAX_BYTES) {
     return { ok: false, status: 413, message: "Your family's books are too big to save. Delete some old years, or save a backup first." };
@@ -34,7 +36,6 @@ export async function saveLedgerFromAssistant({
       ? null
       : String(expectedUpdatedAt);
 
-  const current = await readLedgerRow();
   const conflict = (row) => ({
     ok: false,
     status: 409,
@@ -56,5 +57,5 @@ export async function saveLedgerFromAssistant({
   });
   if (!saved) return conflict(await readLedgerRow());
 
-  return { ok: true, ledger: clean, updatedAt: saved.updatedAt, before: current.payload };
+  return { ok: true, ledger: saved.ledger, updatedAt: saved.updatedAt, before: current.payload };
 }

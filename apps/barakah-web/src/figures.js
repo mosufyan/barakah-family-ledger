@@ -3,7 +3,7 @@ import { homeMetrics, moneyIn, showIn, usd, yearMetrics } from "./calc.js";
 import { categoryMeta, guessCategory } from "./categories.js";
 import { canFetchLiveFx } from "./fx.js";
 import { lineSymbol } from "./yearList.js";
-import { MONEY, currencyOf, flagOf } from "./countries.js";
+import { MONEY, currencyOf, flagOf, homeOf } from "./countries.js";
 import { currenciesOf, homeName, homesOf, inHome, kindFor, listFor, rateIn } from "./homes.js";
 import { expenseRate, givingRate, insightNarrative, investRate, moneyAllocation, savingsRate, topByCategory, wealthMix, yearOverYear } from "./insights.js";
 
@@ -143,10 +143,50 @@ export function totalFigures(state, yearId) {
   };
 }
 
-/** What to say under the rates of a year that is over. Its rates may come from any day, so no day is named. */
-export const pastRatesNote = (year, rates) =>
-  `${year} is over, so ${rates.length > 1 ? "its rates stay as they are. You can still type others." : "its rate stays as it is. You can still type another."}${rates.some((r) => !r.typed) ? " One nobody has set is only close." : ""}`;
-
 /** The currencies a year needs a rate for, and how much of each one dollar buys. */
 export const ratesOf = (state, year) =>
   currenciesOf(state).filter((code) => code !== "USD").map((code) => ({ currency: code, name: MONEY.get(code).name, symbol: MONEY.get(code).symbol, rate: rateIn(year, code), typed: code === "INR" || (Boolean(year.rates?.[code]) && year.rates[code] !== year.rateGuess?.[code]) }));
+
+const ratesOn = (count) => `${count} ${count === 1 ? "currency" : "currencies"}`;
+/** The line under Family's totals: "2026 rates: frozen, 10 currencies". Empty where there is only one money. */
+export function ratesLine(state, yearId) {
+  const year = state.years[yearId], count = ratesOf(state, year).length;
+  return count ? `${yearId} rates: ${year.fxFrozen ? "frozen" : canFetchLiveFx(yearId) ? "follow today" : "stay as they are"}, ${ratesOn(count)}` : "";
+}
+
+/** What to say about a year's rates, one sentence each. */
+function ratesNotes(year, rates, { frozen, live, owner }) {
+  const several = rates.length > 1, [its, them] = several ? ["its rates stay as they are", "others"] : ["its rate stays as it is", "another"];
+  if (!owner) {
+    return live && !frozen ? ["Follows today's rate until the household owner freezes it.", `Every total in ${year} uses it.`]
+      : [`${year} keeps ${several ? "these rates" : "this rate"} in Family, Daily and Zakat.`, `Only the household owner can change ${several ? "them" : "it"}.`];
+  }
+  if (frozen) return [`Frozen for ${year}, so nothing changes it by accident.`, live ? "Unfreeze it to follow today's rate." : "Unfreeze it to change it."];
+  if (live) return ["Follows today's rate until you freeze it or type your own.", `Every total in ${year} uses it.`];
+  // Its rates may come from any day, so no day is named.
+  return [`${year} is over, so ${its}.`, `You can still type ${them}.`, ...(rates.some((r) => !r.typed) ? ["One nobody has set is only close."] : [])];
+}
+
+/** The flag of the one country that uses a currency here, or of the currency's own home. */
+function flagOfMoney(state, currency) {
+  const mine = homesOf(state).filter((x) => currencyOf(x) === currency);
+  return flagOf(mine.length === 1 ? mine[0] : currency === "EUR" ? "EU" : homeOf(currency));
+}
+
+/** Everything the page "Currencies and rates" shows for one year, the same on the website and the iPhone. */
+export function ratesPage(state, yearId, owner) {
+  const year = state.years[yearId], frozen = Boolean(year.fxFrozen), live = canFetchLiveFx(yearId), rates = ratesOf(state, year);
+  const names = (code) => homesOf(state).filter((x) => currencyOf(x) === code).map(homeName);
+  return {
+    year: String(yearId), frozen, live,
+    years: Object.keys(state.years).sort().reverse().map((id) => ({ id, name: `${id}, ${state.years[id].fxFrozen ? "frozen" : "not frozen"}` })),
+    notes: rates.length ? ratesNotes(yearId, rates, { frozen, live, owner }) : ["Your household keeps only US dollars, so there is no exchange rate to set."],
+    // Rupees come first, as they always have.
+    rates: [...rates].sort((a, b) => (b.currency === "INR") - (a.currency === "INR")).map((r) => ({
+      ...r, flag: flagOfMoney(state, r.currency), shown: `$1 = ${r.symbol}${r.rate.toLocaleString("en-US", { maximumFractionDigits: 6 })}`,
+      find: [r.name, r.currency, ...names(r.currency)].join(" ").toLowerCase(),
+    })),
+  };
+}
+/** With more currencies than this, the page has a search. */
+export const SEARCH_RATES_OVER = 8;

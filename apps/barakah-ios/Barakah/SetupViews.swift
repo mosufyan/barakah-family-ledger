@@ -13,7 +13,7 @@ struct YearsView: View {
     @State private var choosing = false
     @State private var removing: (type: String, category: LedgerCore.Category)?
 
-    private static let lists = ["expense": "Expenses", "income": "Income", "invest": "Investments", "fixed": "Fixed costs", "zakat": "Zakat"]
+    private static let lists = ["expense": "Expenses", "income": "Income", "invest": "Investments", "zakat": "Zakat"]
     private var canEdit: Bool { store.member?.canEdit == true }
     private var nextYear: String { String((store.years.compactMap(Int.init).max() ?? 2025) + 1) }
     private var earlierYear: String { String((store.years.compactMap(Int.init).min() ?? 2025) - 1) }
@@ -43,9 +43,10 @@ struct YearsView: View {
                         Button("Add \(earlierYear)", systemImage: "plus") { add(earlierYear) }
                     }
                 } header: { Text("Years").foregroundStyle(Color.soft) } footer: { Quiet {
-                    if canEdit { Text(store.member?.isOwner == true ? "A new year starts with the latest year's fixed costs, with their amounts, and your zakat rules. Swipe a year to delete it." : "A new year starts with the latest year's fixed costs, with their amounts, and your zakat rules. Only the Owner can delete a year.") }
+                    if canEdit { Text(store.member?.isOwner == true ? "Your zakat rules are copied from the latest year. Everything else starts empty. Swipe a year to delete it." : "Your zakat rules are copied from the latest year. Everything else starts empty. Only the Owner can delete a year.") }
                 } }
-                ForEach((store.revision > 0 ? try? store.core.customCategories() : nil) ?? [], id: \.type) { list in
+                // Family's old "fixed" categories stay saved, with nothing left to choose them for.
+                ForEach((store.revision > 0 ? try? store.core.customCategories() : nil)?.filter { $0.type != "fixed" } ?? [], id: \.type) { list in
                     Section("\(Self.lists[list.type] ?? list.type): your own categories") {
                         ForEach(list.rows) { category in
                             HStack(spacing: 12) {
@@ -60,7 +61,7 @@ struct YearsView: View {
                     }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .sheet(isPresented: $choosing) { HouseholdCountries() }
         .page("Years and categories")
@@ -73,7 +74,7 @@ struct YearsView: View {
         .alert("Delete \(deleting ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { year in
             Button("Delete \(year)", role: .destructive) { run { try await store.save(.ledger("year_delete", ["yearId": year]), year: year); return "\(year) deleted" } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Everything in \($0) is deleted for the whole household. Save a backup first if you might need it. If anyone's Daily has transactions in \($0), the year comes back with their totals, but without its fixed costs and Zakat.") }
+        } message: { Text("Everything in \($0) is deleted for the whole household. Save a backup first if you might need it. If anyone's Daily has transactions in \($0), the year comes back with their totals, but without its Zakat.\((try? store.core.zakat($0, currency: "USD"))?.frozen == nil ? "" : " Its frozen Zakat goes too.")") }
         .alert("Remove \(removing?.category.label ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             if let removing {
                 Button("Remove", role: .destructive) {
@@ -86,84 +87,6 @@ struct YearsView: View {
 
     private func add(_ year: String) {
         run { try await store.save(.ledger("year_add", ["yearId": year])); return "\(year) added" }
-    }
-}
-
-/// Copies entries that come back every year.
-struct BringView: View {
-    let kind: String
-    let years: [LedgerCore.Earlier]
-    @EnvironmentObject private var store: LedgerStore
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var run = Runner()
-    @State private var from: String
-    @State private var chosen: Set<String>
-    @State private var amounts = false
-
-    init(kind: String, years: [LedgerCore.Earlier]) {
-        self.kind = kind
-        self.years = years
-        _from = State(initialValue: years.first?.id ?? "")
-        _chosen = State(initialValue: years.first?.fresh ?? [])
-    }
-
-    private var rows: [LedgerCore.Earlier.Row] { years.first { $0.id == from }?.rows ?? [] }
-    private var fresh: Set<String> { years.first { $0.id == from }?.fresh ?? [] }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section {
-                        Picker("From", selection: $from) { ForEach(years) { Text($0.id).tag($0.id) } }
-                        Toggle("Copy the amounts too", isOn: $amounts)
-                    }
-                    Section {
-                        ForEach(rows) { row in
-                            let on = chosen.contains(row.id)
-                            Button { if on { chosen.remove(row.id) } else { chosen.insert(row.id) } } label: {
-                                Line {
-                                    Image(systemName: row.here ? "checkmark" : on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.brand : Color.soft).font(.title3)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(row.label).foregroundStyle(row.here ? Color.soft : .primary)
-                                        if row.here { Text("Already in \(store.year)").font(.caption).foregroundStyle(Color.soft) }
-                                    }
-                                    Gap()
-                                    Text(row.value).foregroundStyle(Color.soft).monospacedDigit().amount()
-                                }
-                            }
-                            .disabled(row.here)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    } header: {
-                        HStack {
-                            Text("\(chosen.count) chosen").foregroundStyle(Color.soft)
-                            Spacer()
-                            if !fresh.isEmpty { Button(chosen == fresh ? "None" : "All") { chosen = chosen == fresh ? [] : fresh } }
-                        }
-                        .textCase(nil)
-                    }
-                }
-                .listRowBackground(Color("CardFill"))
-            }
-            .page("Bring into \(store.year)")
-            .onChange(of: from) { chosen = fresh }
-            .sensoryFeedback(.selection, trigger: chosen)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Bring") {
-                        run {
-                            try await store.save(.ledger("bring_from_prior", ["kind": kind, "sourceYearId": from, "lineIds": Array(chosen), "includeAmounts": amounts] as [String: Any]))
-                            dismiss()
-                            return nil
-                        }
-                    }
-                    .fontWeight(.semibold).disabled(chosen.isEmpty)
-                }
-            }
-            .reports(run)
-        }
     }
 }
 
@@ -212,7 +135,7 @@ struct ExportView: View {
     @State private var locking = false
 
     private static let accents = [("teal", "Teal", "#2a9d8f"), ("coral", "Coral", "#c45c48"), ("gold", "Gold", "#b8893d"), ("slate", "Slate", "#3d7a9a")]
-    private static let sections = [("cover", "Cover"), ("snapshot", "The year at a glance"), ("rates", "Rates and giving"), ("countries", "Each country"), ("charts", "Charts"), ("ledger", "Transactions and fixed costs"), ("comparison", "Years side by side")]
+    private static let sections = [("cover", "Cover"), ("snapshot", "The year at a glance"), ("rates", "Rates and giving"), ("countries", "Each country"), ("charts", "Charts"), ("ledger", "Transactions"), ("comparison", "Years side by side")]
     private static let presets: [(String, Set<String>, String)] = [
         ("Summary", ["cover", "snapshot", "rates"], "compact"), ("With charts", ["cover", "snapshot", "rates", "countries", "charts", "comparison"], "executive"),
         ("Everything", ["cover", "snapshot", "rates", "countries", "charts", "ledger", "comparison"], "executive"), ("Transactions only", ["cover", "ledger"], "compact"),
@@ -238,7 +161,7 @@ struct ExportView: View {
                     ? "Everything is every year and your own Daily, as a locked Excel file at first. Import brings back any file Barakah makes, and you tick what comes in."
                     : "You can export reports and your own Daily. Exporting everything and importing are for the owner and editors.")
             } }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
             Group {
                 Section {
                     if format != .pdf { Picker("Year", selection: $year) { ForEach(store.years, id: \.self) { Text($0) } } }
@@ -249,7 +172,7 @@ struct ExportView: View {
                 }
                 if format == .pdf { pdfLook }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Reports and backup")
         .reports(run)
@@ -257,7 +180,7 @@ struct ExportView: View {
             // Shows the file first; sharing or printing is the next tap.
             Button(action: make) {
                 Label("Make \(makes)", systemImage: "doc.badge.plus").fontWeight(.semibold)
-                    .foregroundStyle(Color("CardFill")).frame(maxWidth: .infinity, minHeight: 52).background(Color.brand, in: .capsule)
+                    .foregroundStyle(Color.card).frame(maxWidth: .infinity, minHeight: 52).background(Color.brand, in: .capsule)
             }
             .buttonStyle(Pressed())
             .frame(maxWidth: 480)
@@ -392,12 +315,12 @@ struct FormatTile: View {
                 Text(title).font(.headline)
                 Text(hint).font(.footnote).opacity(0.8).multilineTextAlignment(.leading)
             }
-            .foregroundStyle(on ? Color("CardFill") : .primary)
+            .foregroundStyle(on ? Color.card : .primary)
             .padding(16)
             .fixedShape(.xxxLarge)
             .frame(width: 140, alignment: .leading)
             .frame(minHeight: 136)
-            .background(on ? Color.brand : Color("CardFill"), in: .rect(cornerRadius: 22, style: .continuous))
+            .background(on ? Color.brand : Color.card, in: .rect(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(Pressed())
         .accessibilityElement(children: .combine)

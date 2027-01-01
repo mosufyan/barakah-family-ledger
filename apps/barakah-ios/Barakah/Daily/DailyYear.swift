@@ -201,7 +201,7 @@ struct YearCards: View {
                 VStack(spacing: 0) {
                     ForEach(slices) { slice in
                         if slice.id != slices.first?.id { Divider().padding(.leading, 52) }
-                        NavigationLink { CategoryYear(id: slice.id, name: slice.name, flow: flow, year: year).bar(daily.book.settings.overviewColor) } label: { row(slice, slices[0].amount, all, hadBefore) }.buttonStyle(.plain)
+                        NavigationLink { CategoryYear(id: slice.id, name: slice.name, flow: flow, year: year).bar(daily.book.settings.top(.overview)) } label: { row(slice, slices[0].amount, all, hadBefore) }.buttonStyle(.plain)
                     }
                 }
             }
@@ -273,7 +273,7 @@ struct CategoryYear: View {
                     YearPager(year: $year)
                     YearTop(year: year, flow: flow, only: id)
                 }
-                .hero(daily.book.settings.overviewColor)
+                .hero(daily.book.settings.top(.overview))
                 VStack(spacing: 16) {
                     if used > 0 {
                         Panel(title: "In short") {
@@ -302,9 +302,9 @@ struct CategoryYear: View {
                         }
                     }
                     if !entries.isEmpty {
-                        NavigationLink { ScrollView { EntryList(entries: entries).padding() }.page("\(name), \(String(year))").bar(daily.book.settings.overviewColor) } label: {
+                        NavigationLink { ScrollView { EntryList(entries: entries).padding() }.page("\(name), \(String(year))").bar(daily.book.settings.top(.overview)) } label: {
                             Text(entries.count == 1 ? "See the transaction" : "See all \(entries.count) transactions").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 50)
-                                .background(Color("CardFill"), in: .rect(cornerRadius: 18, style: .continuous))
+                                .background(Color.card, in: .rect(cornerRadius: 18, style: .continuous))
                         }
                     }
                 }
@@ -312,7 +312,7 @@ struct CategoryYear: View {
             }
             .padding(.bottom, 24)
         }
-        .background(Color("Page")).navigationTitle(name)
+        .background(Color.page).navigationTitle(name)
     }
 
     private func fact(_ name: String, _ value: String) -> some View {

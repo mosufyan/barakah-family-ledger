@@ -18,6 +18,26 @@ body:has(.app-bar) { background: var(--paper); }
 .tabs .pill:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); transform: none; }
 .tabs .pill.active { background: var(--card); color: var(--brand-text); box-shadow: 0 1px 4px rgba(18, 37, 42, 0.14); }
 .tabs .pill .d-icon { width: 1.1rem; height: 1.1rem; }
+/* No wider in the bar along the top than the other icons: the drawing has room of its own at each side. */
+.b-jewel { width: 1.5rem; height: 1.5rem; margin: 0 -0.2rem; flex: none; overflow: visible; }
+.b-jewel * { transform-box: fill-box; transform-origin: center; }
+.b-jewel .j-ring { transform-box: view-box; transform-origin: 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .is-chosen .j-bar { transform-origin: 50% 100%; animation: j-bar 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  .is-chosen .j-bar:nth-of-type(2) { animation-delay: 0.1s; }
+  .is-chosen .j-bar:nth-of-type(3) { animation-delay: 0.2s; }
+  .is-chosen .j-ring { animation: j-ring 0.8s ease-out; }
+  .is-chosen .j-card { animation: j-card 0.7s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .is-chosen .j-heart { animation: j-heart 0.45s ease-in-out 2; }
+  .is-chosen .j-moon { animation: j-moon 0.9s ease-in-out; }
+  .is-chosen .j-star { animation: j-star 0.9s ease-in-out; }
+}
+@keyframes j-bar { from { transform: scaleY(0.15); } }
+@keyframes j-ring { from { stroke-dasharray: 0 100; } }
+@keyframes j-card { from { transform: translateY(6px); } }
+@keyframes j-heart { 50% { transform: scale(1.28); } }
+@keyframes j-moon { 30% { transform: rotate(-16deg); } 65% { transform: rotate(9deg); } }
+@keyframes j-star { from { transform: scale(0) rotate(-120deg); } 60% { transform: scale(1.35); } }
 .tabs-rest { display: contents; }
 .tabs .b-more, .tabs .b-help, .b-ask { display: none; }
 .shell-meta { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
@@ -44,6 +64,8 @@ body:has(.app-bar) { background: var(--paper); }
   .tabs { position: fixed; z-index: 45; inset: auto 0.75rem calc(0.6rem + env(safe-area-inset-bottom)); max-width: 34rem; margin: 0 auto; padding: 0.25rem; gap: 0; border-radius: 999px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent), 0 10px 30px rgba(12, 28, 32, 0.22); }
   .tabs > .pill { display: grid; flex: 1 1 0; min-width: 0; gap: 0.1rem; justify-items: center; align-content: center; min-height: 3.4rem; padding: 0 0.1rem; margin: 0; color: var(--ink); font-size: 0.68rem; }
   .tabs > .pill .d-icon { width: 1.45rem; height: 1.45rem; }
+  .tabs > .pill .b-jewel { width: 1.75rem; height: 1.75rem; margin: 0; }
+  .tabs > .b-more .d-icon { margin: 0.15rem; }
   .tabs > .pill.active, .tabs > .b-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: none; }
   .tabs .b-more { display: grid; margin: 0; }
   /* The assistant sits just above the bar. It draws in to its icon while someone reads on. */
@@ -92,14 +114,6 @@ body:has(.app-bar) { background: var(--paper); }
 .b-menu .d-icon, .b-more .d-icon { stroke-width: 3.5; }
 .b-hero .d-pills .is-main { background: #fff; color: #12252a; }
 .b-hero .d-pills .is-main:not(:disabled):hover { background: #e9f0ef; }
-.b-rate { display: grid; justify-items: center; gap: 0.25rem; text-align: center; }
-.b-rate > span { display: flex; align-items: baseline; font: 500 clamp(2.7rem, 2.1rem + 2.6vw, 4.2rem) / 1.1 var(--display); }
-.b-rate b { font-weight: 500; }
-.b-rate input { width: 4.4em; min-width: var(--touch); field-sizing: content; min-height: var(--touch); padding: 0 0.1em; border: 0; border-bottom: 2px dashed rgba(255, 255, 255, 0.45); border-radius: 0; background: transparent !important; box-shadow: none; color: #fff; font: inherit; text-align: left; appearance: textfield; }
-/* As wide as the rate itself, where the browser can: a rate has up to four decimals. */
-@supports (field-sizing: content) { .b-rate input { width: auto; } }
-.b-rate input:disabled { border-color: transparent; opacity: 1; -webkit-text-fill-color: #fff; }
-.b-rate input::-webkit-inner-spin-button { display: none; }
 .b-moon { position: relative; width: min(100%, 23rem); margin: -0.5rem auto -1rem; }
 .b-moon svg { display: block; width: 100%; overflow: visible; }
 .b-moon .d-big { position: absolute; inset: 0 12%; align-content: center; }
@@ -395,17 +409,11 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
 .zakat-metal-calc { border: 0; border-radius: 1.1rem; background: var(--surface); }
 .zakat-metal-calc-label { text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--ink); }
 
-/* Rates of the household's other currencies, under the first one. */
-.b-rate span.is-code b, .b-rates b { font-size: 0.55em; margin-inline-end: 0.3em; }
-.b-rates { display: grid; gap: 0.35rem 1.5rem; width: min(100%, 26rem); margin-block: 0.4rem; }
-.b-rates > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; text-align: left; }
-.b-rates span { flex: none; font: 500 1.35rem / 1.2 var(--display); }
 .b-round.is-code { width: auto; min-width: 2.75rem; padding-inline: 0.7rem; border-radius: 999px; font-size: 0.8rem; }
-/* The year's rates in a card on the Year page */
-.b-year-rates { display: grid; gap: 0.9rem; }
-.b-year-rates .b-rate > span { font-size: clamp(2rem, 1.6rem + 1.6vw, 2.8rem); }
-.b-year-rates .b-rate input, .b-year-rates .b-rate input:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); border-bottom-color: color-mix(in srgb, var(--ink) 30%, transparent); }
-.b-year-rates .b-rate p { color: var(--muted, inherit); }
+/* The line under Family's totals that opens the year's rates */
+.b-rates-link { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; margin-top: 0.4rem; padding: 0.3rem 0; border: 0; border-radius: 0.6rem; background: transparent; box-shadow: none; color: var(--muted); font-size: 0.92rem; text-align: left; }
+.b-rates-link span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.b-rates-link .d-icon { flex: none; width: 1rem; height: 1rem; }
 
 /* Activity: a chip for each kind of change, then whose. Scrolls sideways on a narrow screen. */
 .d-activity-filters { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
@@ -537,6 +545,42 @@ a.button.primary { display: inline-flex; align-items: center; justify-content: c
 .txn-invest-actions { flex-wrap: nowrap; justify-content: center; }
 .txn-invest-actions > button { flex: 0 1 auto; white-space: nowrap; }
 
+/* How your investments count in Family */
+.y-count { margin-top: 1rem; }
+.y-count > .muted { margin: 0; }
+.y-count .d-row { align-items: center; flex-wrap: wrap; }
+.y-count .d-row-words { flex: 1 1 7rem; }
+.y-count .d-row-end { margin-inline-start: auto; display: grid; justify-items: end; gap: 0.1rem; text-align: end; }
+.y-count .d-row-end small { color: var(--muted); }
+.y-count-more { display: grid; gap: 0.35rem; }
+.y-count-more select, .y-count-wallet select, .y-count-cash input { width: 100%; min-width: 0; min-height: 2.9rem; padding: 0.6rem 0.9rem; border: 1.5px solid var(--line); border-radius: 1rem; background-color: var(--card); color: var(--ink); }
+.y-count-more select:focus-visible, .y-count-wallet select:focus-visible, .y-count-cash input:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+.y-count-form { display: grid; gap: 1.1rem; }
+.y-count-form p { margin: 0; }
+.y-count-now { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.9rem 1rem; border-radius: 1.1rem; background: var(--paper-deep); }
+.y-count-now > div { display: grid; }
+.y-count-now strong { font: 500 1.7rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.y-count-now small { color: var(--muted); font-size: 0.92rem; }
+.y-count-choices { border: 0; margin: 0; padding: 0; display: grid; gap: 0.4rem; min-width: 0; }
+.y-count-choices legend, .y-count-wallets h3 { padding: 0; margin: 0 0 0.45rem; font: 600 1.05rem var(--display); }
+.y-count-choices label { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.6rem 0.85rem; border: 1.5px solid var(--line); border-radius: 1rem; cursor: pointer; }
+.y-count-choices label:has(:checked) { border-color: var(--brand-text); background: color-mix(in srgb, var(--brand-text) 9%, transparent); }
+.y-count-choices label:has(:focus-visible) { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+.y-count-choices input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; accent-color: var(--teal, #145C5F); }
+.y-count-choices span { display: grid; min-width: 0; }
+.y-count-choices small { color: var(--muted); font-size: 0.9rem; }
+.y-count-wallets, .y-count-wallet, .y-count-wallet form { display: grid; gap: 0.6rem; min-width: 0; }
+.y-count-wallet + .y-count-wallet { padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.y-count-wallet .d-between { display: flex; justify-content: space-between; gap: 1rem; }
+.y-count-wallet .d-between strong { overflow-wrap: anywhere; min-width: 0; }
+.y-count-wallet form { gap: 0.3rem; }
+.y-count-cash { display: flex; gap: 0.5rem; }
+.y-count-cash input { flex: 1; min-width: 0; }
+.y-count-change { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }
+.y-count-change > div { padding: 0.9rem 1rem; border-radius: 1.1rem; background: var(--paper-deep); }
+.y-count-change dt { color: var(--muted); }
+.y-count-change dd { margin: 0; font: 500 1.5rem var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
 /* The assistant's small offer to understand better. */
 .assistant-understand { display: flex; align-items: flex-start; gap: 0.85rem; padding: 0.9rem 1rem; border-radius: 1.25rem; background: color-mix(in srgb, #8c6bb8 14%, var(--card)); text-align: left; color: var(--ink); }
 .assistant-understand > i { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #fff; }
@@ -545,3 +589,8 @@ a.button.primary { display: inline-flex; align-items: center; justify-content: c
 .assistant-understand p { margin: 0.15rem 0 0.6rem; font-size: 0.92rem; }
 .assistant-understand-do { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .assistant-understand-do button { min-height: 44px; }
+
+/* What to do when a browser inside another app cannot save a file. */
+.save-notice { display: grid; justify-items: start; gap: 0.6rem; }
+.save-notice p { margin: 0; }
+.save-notice p:empty { display: none; }

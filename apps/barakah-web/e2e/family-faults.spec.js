@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { openApp, openTab, signedIn } from "./fixtures.js";
+import { makeReport, openApp, openTab, signedIn } from "./fixtures.js";
 
 signedIn.use({ actionTimeout: 6000 });
 
@@ -60,13 +60,8 @@ signedIn("from All countries, a Dashboard row opens every country's transactions
   await expect(page.locator('[data-action="txn-country"][data-value="both"]')).toHaveAttribute("aria-pressed", "true");
 });
 
-signedIn("the photo preview never shows a broken picture while it is being made", async ({ page }) => {
+signedIn("a finished picture is shown whole, never as a broken image", async ({ page }) => {
   await openApp(page);
-  await openTab(page, "dashboard");
-  await page.locator('[data-action="export-menu"]').click();
-  const frame = page.locator("[data-photo-frame]");
-  await page.locator('input[name="export-format"][value="card-summary"]').check({ force: true });
-  // Until the picture exists, the empty frame is not on show; once it does, it is a real picture.
-  expect(await frame.evaluate((img) => img.hidden || (img.complete && img.naturalWidth > 0))).toBe(true);
-  await expect.poll(() => frame.evaluate((img) => !img.hidden && img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
+  const image = (await makeReport(page, "picture")).locator("img");
+  await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
 });

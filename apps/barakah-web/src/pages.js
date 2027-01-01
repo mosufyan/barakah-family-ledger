@@ -1,11 +1,12 @@
 /** The ledger's pages in the same look as the iPhone app: a coloured top with the main figure, pill switches, round icons and plain cards. */
 import { ACTIVITY_KINDS } from "./activity.js";
 import { colourful, icon } from "./daily/icons.js";
+import { fillColor } from "./pageColors.js";
 import { MONEY, flagOf } from "./countries.js";
 import { escapeHtml, escapeAttr } from "./escapeHtml.js";
 import { homeName, inHome, kindParts } from "./homes.js";
 
-const TOPS = { dashboard: "#145C5F", transactions: "#2C5C78", zakat: "#232B58", plain: "#2B3A4A" };
+const PLAIN = "#2B3A4A";
 const LOOKS = [
   ["income", "arrow.down.circle.fill", "#2FB79A"],
   ["expense", "cart.fill", "#E0664C"],
@@ -53,7 +54,7 @@ export const bigFigure = (title, amount, detail = "") =>
   `<div class="d-big"><p>${title}</p><strong class="countup">${amount}</strong>${detail ? `<p>${detail}</p>` : ""}</div>`;
 
 /** The two yearly pages, under one button in the bar. */
-const SWITCH = { dashboard: "Dashboard", transactions: "Transactions" };
+export const SWITCH = { dashboard: "Dashboard", transactions: "Transactions" };
 
 /** ‹ 2026 ›, as Daily moves between months. */
 /** Put in a page's top where the year arrows go: below the home switch. */
@@ -71,9 +72,9 @@ function yearPager(years, year) {
 let mayClear = true;
 export const offerClearing = (yes) => { mayClear = Boolean(yes); };
 
-export function pageTop({ look, title, years, year, body = "", money = null, locked = false }) {
+export function pageTop({ look, color = "", title, years, year, body = "", money = null, locked = false }) {
   const off = locked ? "disabled" : "";
-  return `<header class="d-hero b-hero" data-css="--page:${TOPS[look] || TOPS.plain}">
+  return `<header class="d-hero b-hero" data-css="--page:${color ? fillColor(color) : PLAIN}">
     <div class="b-top">
       <span aria-hidden="true"></span>
       <h1 ${SWITCH[look] ? 'class="sr-only"' : ""}>${title}</h1>
@@ -137,7 +138,7 @@ const topRows = (list) => rows(list.map((c) => {
   return `<details class="y-cat"><summary class="d-row">${line}</summary><div class="d-rows y-months">${rest.map((x) => `<div class="d-row is-still"><span class="d-row-words"><span>${escapeHtml(x.name)}</span></span><span class="d-row-end"><span class="d-amount">${x.value}</span></span></div>`).join("")}</div></details>`;
 }));
 
-export function dashboardHtml({ top, figures: f, home, giving, listed, has, years, unit, rates = "" }) {
+export function dashboardHtml({ top, figures: f, home, giving, listed, has, years, unit, rates = "", color }) {
   const all = f.homes.map((x) => x.id);
   const one = f.homes.find((x) => x.id === home);
   const list = one ? [...one.stats].sort((a, b) => b.id.includes("savings") - a.id.includes("savings")) : f.totals;
@@ -147,9 +148,9 @@ export function dashboardHtml({ top, figures: f, home, giving, listed, has, year
   const title = !one ? (short ? "Spent beyond what came in" : "Left after everything") : short ? `Spent beyond income in ${place}` : `Kept in ${place}`;
   const names = f.homes.map((x) => escapeHtml(x.name));
   return `<div class="b-page">
-    ${pageTop({ ...top, look: "dashboard", title: "Dashboard", body: homeSwitch("dash-home", all, home, togetherName(all)) + YEAR_HERE + bigFigure(title, main.value, home === "both" ? escapeHtml(f.insight) : "") })}
+    ${pageTop({ ...top, look: "dashboard", color, title: "Dashboard", body: homeSwitch("dash-home", all, home, togetherName(all)) + YEAR_HERE + bigFigure(title, main.value, home === "both" ? escapeHtml(f.insight) : "") })}
     <div class="b-cards">
-      ${card("This year", rows(others.map((s) => statRow(s, home, true))))}
+      ${card("This year", rows(others.map((s) => statRow(s, home, true))) + ratesLink(rates))}
       ${chart("Year by year", `Expenses and savings in ${unit}`, "yoyChart", true, "", "tall")}
       ${(one ? [one] : f.homes).map((x) => spending(`Most spent in ${escapeHtml(x.inName)}`, x.categories)).join("")}
       ${home === "both" ? card("Out of everything earned", rows(f.rates.map((s) => statRow(s)))) : ""}
@@ -161,28 +162,36 @@ export function dashboardHtml({ top, figures: f, home, giving, listed, has, year
       ${home === "both" ? chart("Savings over the years", `Savings, investments and what was left in ${unit}`, "trendChart", true, "", "tall") : ""}
     </div>
     ${home === "both" ? years : ""}
-    ${rates}
   </div>`;
 }
 
-/** The year's own exchange rates, on the Year page. */
-export const yearRatesHtml = ({ year, rates, note, locked, buttons }) =>
-  rates.length ? `<div class="b-cards is-short">${card(`Rates for ${escapeHtml(year)}`, `<div class="b-year-rates">${ratesHtml(rates, note, locked)}<div class="d-pills">${buttons}</div></div>`)}</div>` : "";
+/** One small line under the totals, which opens the year's exchange rates. */
+const ratesLink = (line) => line ? `<button type="button" class="b-rates-link" data-action="settings-go" data-space="settings" data-page="rates" data-part=""><span>${escapeHtml(line)}</span>${icon("right")}</button>` : "";
 
-/** The rates of the year. Rupees come first, large. The others are listed under them. */
-function ratesHtml(rates, note, locked) {
-  if (!rates.length) return "";
-  const off = locked ? "disabled" : "";
-  const field = (r) => `<input id="${r.currency === "INR" ? "fx-rate" : `rate-${r.currency}`}" ${r.currency === "INR" ? 'data-summary="fxRate"' : `data-rate="${r.currency}"`} type="number" inputmode="decimal" step="any" min="0" value="${escapeAttr(String(r.rate))}" ${off} />`;
-  const [first, ...rest] = [...rates].sort((a, b) => (b.currency === "INR") - (a.currency === "INR"));
-  const words = (r) => (r.currency === "INR" ? "rupees" : escapeHtml(r.name));
-  return `<div class="b-rate"><label for="${first.currency === "INR" ? "fx-rate" : `rate-${first.currency}`}">One dollar in ${words(first)}</label>
-        <span class="${sign(first.currency).length > 2 ? "is-code" : ""}"><b aria-hidden="true">${escapeHtml(sign(first.currency))}</b>${field(first)}</span>
-        ${rest.length ? `<div class="b-rates">${rest.map((r) => `<div><label for="rate-${r.currency}">${words(r)}</label><span><b aria-hidden="true">${escapeHtml(sign(r.currency))}</b>${field(r)}</span></div>`).join("")}</div>` : ""}
-        <p>${note}</p></div>`;
+/** "Currencies and rates": the year, its rates, and what the household owner can do with them. `page` is ratesPage(). */
+export function ratesPageHtml({ page, owner, busy = false, search = "", searchOver = 8 }) {
+  const { year, frozen, live, rates } = page, several = rates.length > 1, asked = search.trim().toLowerCase();
+  const row = (r) => {
+    const rupees = r.currency === "INR", id = rupees ? "fx-rate" : `rate-${r.currency}`, off = asked && !r.find.includes(asked) ? "hidden" : "";
+    const name = `<span class="r-flag" aria-hidden="true">${r.flag}</span>`;
+    return owner && !frozen
+      ? `<li data-find="${escapeAttr(r.find)}" ${off}><label class="r-row" for="${id}">${name}<span class="r-name">${escapeHtml(r.name)}</span><span class="r-rate"><span>$1 = ${escapeHtml(r.symbol)}</span><input id="${id}" ${rupees ? 'data-summary="fxRate"' : `data-rate="${r.currency}"`} type="number" inputmode="decimal" step="any" min="0" value="${escapeAttr(String(r.rate))}" /></span></label></li>`
+      : `<li data-find="${escapeAttr(r.find)}" ${off}><div class="r-row">${name}<span class="r-name">${escapeHtml(r.name)}</span><span class="r-rate">${escapeHtml(r.shown)}</span></div></li>`;
+  };
+  const buttons = owner && rates.length ? `<div class="r-buttons">
+      ${live && !frozen ? `<button type="button" class="primary" data-action="fetch-fx" ${busy ? "disabled" : ""}>${icon("repeat")}${busy ? "Looking it up…" : several ? "Get today's rates" : "Get today's rate"}</button>` : ""}
+      <button type="button" class="ghost" data-action="${frozen ? "unfreeze-fx" : "freeze-fx"}">${icon("lock.fill")}${frozen ? "Unfreeze" : "Freeze"}</button></div>` : "";
+  return `<section class="d-panel r-page" aria-label="Currencies and rates">
+      ${rates.length ? `<label class="r-year" for="rates-year"><span>Year</span><select id="rates-year" data-action="year">${page.years.map((y) => `<option value="${escapeAttr(y.id)}" ${y.id === year ? "selected" : ""}>${escapeHtml(y.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="r-notes">${page.notes.map((x) => `<p>${escapeHtml(x)}</p>`).join("")}</div>
+      ${buttons}
+    </section>
+    ${rates.length ? `<section class="d-panel r-page" aria-label="Rates for ${escapeAttr(year)}">
+      ${rates.length > searchOver ? `<label class="d-search r-search">${icon("search")}<span class="sr-only">Search currencies</span><input type="search" id="rates-search" data-action="rates-search" placeholder="Search currencies" autocomplete="off" value="${escapeAttr(search)}" /></label>` : ""}
+      <ul class="r-list">${rates.map(row).join("")}</ul>
+      <p class="r-none" role="status" data-rates-none>${asked && !rates.some((r) => r.find.includes(asked)) ? "No currency matches." : ""}</p>
+    </section>` : ""}`;
 }
-
-
 
 /** The assistant writes the name of a list, such as "usa-expense". */
 export const plainLists = (text) => text.replace(/\b[a-z]{2,5}-(expense|income|invest|fixed)\b/g, (kind) => {

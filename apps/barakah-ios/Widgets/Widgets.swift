@@ -254,7 +254,7 @@ private struct Hint: View {
         VStack(alignment: .leading, spacing: 6) {
             Heart(size: 44)
             Text(snapshot.signedIn ? "Amounts are hidden" : "Sign in to start").font(.headline).widgetAccentable()
-            Text(snapshot.signedIn ? "Turn them on in the app, under More." : "Open Barakah.")
+            Text(snapshot.signedIn ? "In the app, tap your profile button to turn them on." : "Open Barakah.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -659,7 +659,7 @@ private struct ZakatView: View {
                     Text(date, format: .dateTime.month(.wide).day()).font(.caption).opacity(0.85)
                 } else {
                     Text("Set your date").font(.figure(20)).widgetAccentable()
-                    Text("In the app, under More.").font(.caption).opacity(0.85)
+                    Text("In the app, tap your profile button.").font(.caption).opacity(0.85)
                 }
             }
             .foregroundStyle(.white)

@@ -17,6 +17,8 @@ struct Problem: LocalizedError { let words: String; init(_ words: String) { self
     static var ledger = "{}", version = 1
     /// Runs before the next save arrives, as another phone would.
     static var meanwhile: [() -> Void] = []
+    /// Years whose Zakat it does not take, as for one that is frozen, and who froze one.
+    static var keeps: [String] = [], seen = ""
     /// The next save is lost on its way out, and arrives when `late` is called.
     static var lose = false, late: () -> Void = {}
     static var answer: Data { Data("{\"ledger\":\(ledger),\"updatedAt\":\"v\(version)\"}".utf8) }
@@ -27,8 +29,13 @@ struct Problem: LocalizedError { let words: String; init(_ words: String) { self
         if lose { lose = false; late = { if base == "v\(version)" { ledger = sent; version += 1 } }; throw URLError(.networkConnectionLost) }
         if !meanwhile.isEmpty { meanwhile.removeFirst()() }
         guard base == "v\(version)" else { throw Failure(status: 409, message: "changed", body: answer) }
-        ledger = sent; version += 1
-        return Data("{\"updatedAt\":\"v\(version)\"}".utf8)
+        seen = sent
+        if keeps.isEmpty {
+            // Who froze it is written by the server.
+            ledger = sent.replacingOccurrences(of: "\"zakatFrozen\":{", with: "\"zakatFrozen\":{\"by\":\"Amina\",")
+        } else if !sent.contains("\"Tea\"") { /* only the Zakat part differed */ } else { ledger = sent }
+        version += 1
+        return Data("{\"updatedAt\":\"v\(version)\"\(keeps.isEmpty ? "" : ",\"zakatKept\":[\"\(keeps[0])\"]")}".utf8)
     }
     static func others(add label: String, year: String) {
         let core = LedgerCore(); _ = try! core.load(ledger)
@@ -109,12 +116,93 @@ S
         Server.late()
         try await store.save(add("Tea"))
         check(Server.ledger.components(separatedBy: "\"Tea\"").count == 2, "saved once")
+
+        // Family's old fixed costs are shown nowhere, and no save, by whoever, changes them.
+        let old = #"{"activeYear":"2026","homes":["US","IN","AE"],"years":{"2026":{"items":[],"usaFixed":[{"id":"g1","label":"Costco","amount":120,"category":"fixed"}],"indiaFixed":[{"id":"f1","label":"Parents","amount":25000,"category":"family"}],"more":{"AE":{"expense":[],"income":[],"invest":[],"fixed":[{"id":"e1","label":"Dubai rent","amount":3000,"category":"rent"}],"monthlyInvest":0}}}}}"#
+        func fixed(_ json: String, _ year: String = "2026") -> [String: [[String: Any]]] {
+            let years = (try! JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any])["years"] as! [String: Any], one = years[year] as? [String: Any] ?? [:]
+            let more = (one["more"] as? [String: Any])?["AE"] as? [String: Any]
+            return ["US": one["usaFixed"] as? [[String: Any]] ?? [], "IN": one["indiaFixed"] as? [[String: Any]] ?? [], "AE": more?["fixed"] as? [[String: Any]] ?? []]
+        }
+        func told(_ json: String, _ year: String = "2026") -> String {
+            fixed(json, year).sorted { $0.key < $1.key }.flatMap { country, rows in rows.map { "\(country) \($0["id"]!) \($0["label"]!) \($0["amount"]!) \($0["category"]!)" } }.joined(separator: ", ")
+        }
+        let whole = "AE e1 Dubai rent 3000 rent, IN f1 Parents 25000 family, US g1 Costco 120 fixed"
+        check(told(old) == whole, "the test reads the old list")
+        Server.ledger = old; Server.version += 1; Server.meanwhile = [{ Server.others(add: "School", year: "2026") }]
+        store = LedgerStore(); await store.refresh()
+        try await store.save(add("Tea"))
+        check(has("Tea") && has("School") && told(Server.ledger) == whole, "saves here and by someone else keep them: \(told(Server.ledger))")
+        try await store.save(.ledger("year_add", ["yearId": "2027"]))
+        check(Server.ledger.contains("\"2027\"") && told(Server.ledger, "2027") == "", "a new year starts without them: \(told(Server.ledger, "2027"))")
+        check(told(Server.ledger) == whole, "and the year before keeps its own")
+
+        // What the page "Repeating" offers from them.
+        var book = DailyBook.fresh()
+        book.wallets = [.init(id: "us", name: "Everyday", currency: .usd), .init(id: "in", name: "Hyderabad", currency: .inr)]
+        let today = Day("2026-12-31")!
+        if let offer = store.core.oldFixed(book, today: today) {
+            check(offer.year == "2026" && offer.first == "2027-01-01" && offer.lines.count == 3, "the latest year holding any, from next month")
+            func one(_ name: String) -> OldFixed.Line? { offer.lines.first { $0.name == name } }
+            check(one("Costco")?.amount == 10 && one("Costco")?.wallets == ["us"], "the USA's were for a year, so a month is a twelfth")
+            check(one("Parents")?.amount == 25000 && one("Parents")?.wallets == ["in"], "India's were for a month already")
+            check(one("Dubai rent")?.wallets == [], "no wallet with that money yet")
+            check(offer.words == "3 you can make repeating", offer.words)
+            let picks = ["Costco", "Parents"].compactMap(one).map { OldFixed.Pick($0, first: offer.first, today: today) }
+            let count = book.makeRepeating(picks, today: today)
+            check(count == 2 && book.bills.count == 2 && book.entries.isEmpty, "both repeat, with nothing for the past")
+            check(store.core.oldFixed(book, today: today)?.lines.map(\.name) == ["Dubai rent"], "what repeats now is not offered again")
+            check(told(store.core.json()) == whole, "and Family's list is as it was")
+        } else { check(false, "the app's core answers oldFixed") }
+
+        // Zakat: freezing, what it then refuses, and unfreezing.
+        func typed(_ amount: Double) -> LedgerStore.Change { .ledger("zakat_asset_add", ["category": "cash", "label": "Cash", "amount": amount, "currency": "USD", "country": "US", "notes": ""]) }
+        func zakat(_ store: LedgerStore, _ year: String = "2026") throws -> LedgerCore.Zakat { try store.core.zakat(year, currency: "USD") }
+        store = await fresh()
+        check(try zakat(store, "2024").canFreeze == false && zakat(store, "2024").freeze == nil, "a year without figures cannot be frozen")
+        try await store.save(typed(4000))
+        var now = try zakat(store)
+        check(now.canFreeze == true && now.freeze?.gapWord == "Left" && now.freeze?.equal == false && now.frozen == nil, "a year with figures can")
+        check(now.investBy == "invested", "what was invested is the usual")
+        let due = now.due
+        try await store.save(.ledger("zakat_freeze", ["settled": true, "today": "2026-12-31"]))
+        now = try zakat(store)
+        check(now.frozen?.settled == true && now.frozen?.line == "Frozen on 31 December 2026 by Amina", "the phone shows who froze it: \(now.frozen?.line ?? "nothing")")
+        check(now.due == due && now.left == "$0" && now.canFreeze == false && now.frozen?.changed == false, "due stays and nothing is left: \(now.due) \(now.left)")
+        do { try await store.save(typed(900)); check(false, "a frozen year refuses a change") }
+        catch { check(error.localizedDescription == "Zakat for 2026 is frozen, so it can’t change. Only the household owner can unfreeze it.", "a frozen year says why: \(error.localizedDescription)") }
+        try await store.save(.add(kind: "expense", label: "Given", amount: 30, category: "zakat"))
+        now = try zakat(store)
+        check(has("Given") && now.due == due && now.paid.isEmpty && now.frozen?.changed == true && now.frozen?.changes.isEmpty == false, "Family goes on, the frozen figures stay and it says what changed")
+        try await store.save(.ledger("zakat_unfreeze", [:]))
+        now = try zakat(store)
+        check(Server.seen.contains("\"zakatFrozen\":null") && now.frozen == nil && !now.paid.isEmpty, "unfreezing is sent, and Zakat follows the records again")
+
+        // The server keeps a year's Zakat as it was.
+        Server.keeps = ["2026"]
+        do { try await store.save(.ledger("zakat_rules", ["nisab": "", "standard": "hanafi", "pricePerGram": 0, "pricedOn": "", "solar": true, "longTerm": 100])); check(false, "a Zakat change that was not taken is told") }
+        catch { check(error.localizedDescription == "Zakat for 2026 was not changed. It is frozen, or its figures changed just now. Look again.", "in these words: \(error.localizedDescription)") }
+        check(try zakat(store).due == now.due && !store.saving, "and this phone shows the server's figures again")
+        do { try await store.save(add("Tea")) } catch { check(false, "another change is saved without an error, so nobody makes it twice") }
+        check(has("Tea") && store.core.json().contains("\"Tea\""), "and stays")
+        Server.keeps = []
+
+        // Copying last year's typed rows.
+        store = await fresh()
+        try await store.save(.ledger("year_add", ["yearId": "2025"]))
+        try await store.save(.ledger("zakat_asset_add", ["category": "gold", "label": "Gold", "amount": 1500, "currency": "USD", "country": "US", "notes": "", "grams": 20, "liveRatePerGram": 75, "karat": "24"] as [String: Any]), year: "2025")
+        guard let copy = try zakat(store).copy, let row = copy.rows.first else { check(false, "last year's rows are offered"); exit(1) }
+        check(copy.from == "2025" && row.metal == "gold" && row.detail.hasPrefix("20 g"), "gold keeps its weight: \(row.detail)")
+        do { try await store.save(.ledger("zakat_copy", ["ids": [row.id], "prices": [String: Double]()]), year: "2026"); check(false, "gold needs today's price") } catch { check(error.localizedDescription == "Today’s price must be looked up first.", "it says the price is missing") }
+        try await store.save(.ledger("zakat_copy", ["ids": [row.id], "prices": ["gold": 100.0]]), year: "2026")
+        now = try zakat(store)
+        check(now.assets.first { $0.category == "gold" }?.amount == 2000 && now.copy == nil, "priced again, once")
         print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1)
     }
 }
 S
 } > "$work/Saves.swift"
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/saves" "$work/Saves.swift" "$work/SafeJSON.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift Barakah/InvestCount.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/Daily/OldFixed.swift
 "$work/saves"
 
 # Daily, the whole of its own code: turning sharing on after another device added something.
@@ -284,5 +372,5 @@ S
 { echo "import Foundation"; sed -n '/^struct GoodToKnow: Decodable/,/^}/p' Barakah/RoleViews.swift | sed '/@MainActor static/d'; } >"$work/GoodToKnow.swift"
 # A command has no notifications to plan.
 sed 's/^        reminding.async {/        if false {/' Barakah/Daily/DailyStore.swift >"$work/DailyStore.swift"
-swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/Shapes.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift "$work/SafeJSON.swift" "$work/DailyStore.swift" Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift
+swiftc -enable-bare-slash-regex -parse-as-library -o "$work/daily" "$work/Daily.swift" "$work/Shapes.swift" "$work/GoodToKnow.swift" Barakah/LedgerCore.swift Barakah/Workbook.swift Barakah/NativeCipher.swift "$work/SafeJSON.swift" "$work/DailyStore.swift" Barakah/Daily/DailyImport.swift Shared/*.swift Barakah/Daily/Day.swift Barakah/Daily/DailyBook.swift Barakah/PageColours.swift Barakah/InvestCount.swift Barakah/Daily/OldFixed.swift
 "$work/daily"

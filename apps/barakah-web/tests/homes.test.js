@@ -3,12 +3,12 @@ import { keepHomes, prepareLedgerForCloud } from "../lib/ledgerCloud.js";
 import { describeLedgerChange } from "../lib/pushEvents.js";
 import { yearMetrics } from "../src/calc.js";
 import { buildCsvExport } from "../src/exportFormats.js";
-import { dashboardFigures, totalFigures } from "../src/figures.js";
+import { dashboardFigures, ratesPage, totalFigures } from "../src/figures.js";
 import { currenciesOf, homesOf, kindFor, kindParts, listFor, listOfKind, rateIn } from "../src/homes.js";
 import { mergeLedger } from "../src/ledgerMerge.js";
 import { fetchMetalRatePerGram } from "../src/metals.js";
 import { normalizeState, yearAfter } from "../src/model.js";
-import { dashboardHtml, homeSwitch, pageTop, yearRatesHtml } from "../src/pages.js";
+import { dashboardHtml, homeSwitch, pageTop, ratesPageHtml } from "../src/pages.js";
 import { buildPdfHtml } from "../src/pdfReport.js";
 import { buildShareText } from "../src/report.js";
 import { resolveZakatSheet } from "../src/zakat.js";
@@ -60,7 +60,7 @@ describe("a household with more countries", () => {
     expect(page("both")).toContain("Most spent in the UAE");
     expect(page("AE")).toContain("Kept in the UAE");
     expect(page("AE")).not.toContain("Most spent in India");
-    const rates = yearRatesHtml({ year: "2026", rates: totalFigures(state, "2026").rates, note: "", buttons: "", locked: false });
+    const rates = ratesPageHtml({ page: ratesPage(state, "2026", true), owner: true });
     expect(rates).toContain('data-rate="AED"');
     expect(page("both")).toContain("UAE");
     for (const text of [buildShareText(state, "2026", "AED"), buildPdfHtml(state, { yearId: "2026", currency: "AED", scope: "all" }), buildCsvExport(state, "2026")]) expect(text).toContain("UAE");
@@ -129,10 +129,10 @@ describe("saving other countries", () => {
     expect(describeLedgerChange(before, after)).toBe("Added Taxi in 2026");
   });
 
-  it("starts a new year with the fixed costs and rates of the last", () => {
+  it("starts a new year with the rates of the last, and no fixed costs", () => {
     const year = yearAfter("2027", household().years["2026"]);
     expect(year.rates).toEqual({ AED: 4, GBP: 0.5 });
-    expect(listFor(year, "AE", "fixed")).toMatchObject([{ label: "Phone", amount: 20 }]);
+    expect(listFor(year, "AE", "fixed")).toEqual([]);
     expect(listFor(year, "AE", "expense")).toEqual([]);
   });
 

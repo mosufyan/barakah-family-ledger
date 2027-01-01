@@ -75,7 +75,7 @@ describe("write intent permissions", () => {
 });
 
 describe("applyWriteIntent ledger ops", () => {
-  it("year_add copies fixed lines from prior year", async () => {
+  it("year_add starts empty, without the old fixed costs, and leaves them where they are", async () => {
     const ledger = minimalLedger({
       years: {
         "2026": { ...emptyYear(2026), indiaFixed: [{ id: "f1", label: "Rent", amount: 1000, category: "housing" }] },
@@ -87,7 +87,8 @@ describe("applyWriteIntent ledger ops", () => {
     });
     expect(applied.ok).toBe(true);
     expect(applied.ledger.years["2027"]).toBeTruthy();
-    expect(applied.ledger.years["2027"].indiaFixed.some((i) => i.label === "Rent")).toBe(true);
+    expect(applied.ledger.years["2027"].indiaFixed).toEqual([]);
+    expect(applied.ledger.years["2026"].indiaFixed.map((i) => i.label)).toEqual(["Rent"]);
     expect(applied.ledger.activeYear).toBe("2027");
   });
 

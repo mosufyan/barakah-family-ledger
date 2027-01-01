@@ -39,8 +39,8 @@ describe("how to use Barakah", () => {
       for (const space of role === "owner" ? ["settings", "owner"] : ["settings"]) {
         for (const page of SPACES[space].groups.flatMap(([, pages]) => pages)) {
           if (page.id === "guides" || page.notFor === role) continue;
-          // Viewers cannot save a backup, and reading who shares the ledger needs no steps.
-          if ((page.id === "backup" && role === "viewer") || (space === "settings" && page.id === "people")) continue;
+          // Viewers cannot save a backup, only the owner sets rates, and reading who shares the ledger needs no steps.
+          if ((page.id === "backup" && role === "viewer") || (page.id === "rates" && role !== "owner") || (space === "settings" && page.id === "people")) continue;
           expect(open.some((place) => place.startsWith(`${space}/${page.id}`)), `${role}: ${space}/${page.id}`).toBe(true);
         }
       }
@@ -57,7 +57,7 @@ describe("how to use Barakah", () => {
 
   it("shows people only what their role can do", () => {
     const owner = ["invite", "manage-people", "secure-share", "messages", "assistant-controls", "recovery-key", "start-household", "exchange-rate"];
-    const change = ["add-entry", "bring-year", "categories", "zakat-assets", "zakat-rules", "assistant-ledger", "backup"];
+    const change = ["categories", "zakat-assets", "zakat-rules", "assistant-ledger", "backup"];
     for (const app of APPS) {
       expect(ids(app, "owner")).toEqual(expect.arrayContaining([...owner, ...change]));
       // On the website only the Owner has the button to add a category; on the iPhone Editors have it too.

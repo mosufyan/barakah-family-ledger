@@ -14,7 +14,7 @@ export const ROLES = {
   editor: {
     name: "Editor", a: "an Editor", icon: "✏️", symbol: "pencil", color: "#4A7FB5",
     short: "Helps run the family's money",
-    about: "Keeps their own Daily, which counts in Family, and can add to and change Family and Zakat.",
+    about: "Keeps their own Daily, which counts in Family, and can change Zakat, categories and the investments added by hand.",
   },
   contributor: {
     name: "Contributor", a: "a Contributor", icon: "🤝", symbol: "person.fill.checkmark", color: "#7A5BB5",
@@ -35,7 +35,7 @@ export const isRole = (role) => Object.hasOwn(ROLES, String(role));
 /** The role someone asked to give, or null when it is not one that can be given. */
 export const givenRole = (role) => (GIVEN_ROLES.includes(role) ? role : null);
 
-/** May change Family and Zakat. */
+/** May change Zakat, categories and the investments added by hand. */
 export const editsFamily = (role) => role === "owner" || role === "editor";
 /** Their Daily counts in Family. */
 export const feedsFamily = (role) => editsFamily(role) || role === "contributor";
@@ -47,7 +47,7 @@ export const ROLE_CHART = [
   { id: "own", icon: "📒", symbol: "book.fill", title: "Keep their own Daily", can: () => true },
   { id: "feeds", icon: "💰", symbol: "plus.circle.fill", title: "Their Daily counts in Family", can: feedsFamily },
   { id: "look", icon: "🏠", symbol: "house.fill", title: "See Family and Zakat", can: () => true },
-  { id: "change", icon: "✏️", symbol: "pencil", title: "Change Family and Zakat", can: editsFamily },
+  { id: "change", icon: "✏️", symbol: "pencil", title: "Change Zakat, categories and investments", can: editsFamily },
   { id: "share", icon: "💌", symbol: "link", title: "Share their own Daily", can: () => true },
   { id: "shared", icon: "📝", symbol: "square.and.pencil", title: "Change a Daily shared with them", can: mayEditShared },
   { id: "manage", icon: "🗝️", symbol: "person.2.fill", title: "Manage people, rates and years", can: (role) => role === "owner" },

@@ -200,10 +200,10 @@ describe("adding to Family by name, and a Daily not started", () => {
       expect(made.draft).toBeFalsy();
       expect(made.answer).toMatch(/^Expenses for India come into Family from Daily/);
     });
-    it.each(["Add a fixed cost of 48 dollars for gym", "Add a fixed cost of 48 dollars for gym to Family"])("still puts a fixed cost straight into Family: %s", async (said) => {
+    it.each(["Add an investment of 48 dollars in silver", "Add an investment of 48 dollars in silver to Family"])("still puts an investment straight into Family: %s", async (said) => {
       expect(await handleDailyRequest(asked("owner", said))).toBeNull();
       const made = await handleWriteRequest(asked("owner", said));
-      expect(made.draft.intent).toMatchObject({ action: "txn_add", payload: { label: "Gym", amount: 48 } });
+      expect(made.draft.intent).toMatchObject({ action: "txn_add", payload: { label: "Silver", amount: 48 } });
     });
   });
 });

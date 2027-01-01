@@ -566,7 +566,7 @@ const totalOr = (who, value, more) => (value > 0.004 ? { want: [own(who, value)]
   F(["Set the exchange rate to 93.5", "set the exchange rate to 94", "change the exchange rate to 92", "please set the exchange rate to 91"], "fx_set", "medium", { ownerOnly: true });
   F(["Freeze the exchange rate", "freeze this year's exchange rate", "please freeze the exchange rate", "lock and freeze the exchange rate for 2026"], "fx_freeze", "medium", { ownerOnly: true });
   F(["Add a category called Gardening", "add a new category called Pets", "create a category called Tools", "add category Robotics"], "category_add", "low", { ownerOnly: true });
-  F(["Add fixed cost 900 rupees for water", "add a fixed expense of 70 dollars for internet", "add fixed cost 500 rupees for the maid", "add a fixed cost of 60 dollars for the gym"], "txn_add", "low");
+  F(["Add an investment of 900 rupees in silver", "add an investment of 70 dollars in gold", "add an investment of 500 rupees in land", "add an investment of 60 dollars in stocks"], "txn_add", "low");
   F(["Add an investment of 300 dollars to 401k", "add investment 5000 rupees in mutual funds", "add 250 dollars to our 401k investment", "add an investment of 100 dollars in gold"], "txn_add", "low");
   F(["Invite zoya@example.test as a viewer", "invite adam@example.test as a viewer", "please invite noor@example.test as an editor", "send an invite to sami@example.test as viewer"], "invite_create", "medium", { ownerOnly: true });
   F(["Make Vera Moss an editor", "change Vera Moss's role to editor", "make Olive Stone a viewer", "make me an owner"], "member_set_role", "high", { ownerOnly: true });

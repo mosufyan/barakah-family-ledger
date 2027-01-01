@@ -2,13 +2,14 @@
 import { escapeHtml as e } from "../escapeHtml.js";
 import { countryName, currencyOf, flagOf, MONEY } from "../countries.js";
 import { kindFor } from "../homes.js";
-import { barakahAsks, cashSplit, categoryOf, FLOWS, GREY, groupOf, INSIGHTS, insightsOf, KINDS, moneyText, openWallets, rateFor, sendAsks, titleOf, TYPES, walletOf } from "./book.js";
+import { barakahAsks, cashText, categoryOf, FLOWS, gainWord, GREY, groupOf, HOLDS_CASH, INSIGHTS, insightsOf, KINDS, knownText, moneyText, openWallets, rateFor, sendAsks, shareText, titleOf, TYPES, updatedText, walletOf } from "./book.js";
 /** The savings tab counts money moved into savings and investing wallets, not income or a saving made. */
 const SHOWN_FLOWS = { ...FLOWS, savings: "Saved" };
 import { addDays, dateOf, daysBetween, inPeriod, lastWeek, makeDay, partsOf, movePeriod, periodLength, REPEATS, weekday } from "./day.js";
 import { colourful, icon } from "./icons.js";
 import { shareStrip, yearBars, yearFacts } from "./yearChart.js";
-import { daily, dailyPeriod, myRole, nameOf as personName, seenBy } from "./store.js";
+import { daily, dailyPeriod, myRole, nameOf as personName, oldFixedLines, seenBy } from "./store.js";
+import { fillColor, pageColors } from "../pageColors.js";
 import { feedsFamily } from "../roles.js";
 
 const say = (options) => {
@@ -53,6 +54,8 @@ export const colorOf = (id) => groupOf(daily.book, id)?.color ?? GREY;
 export const categoryBadge = (id, size) => badge(categoryOf(daily.book, id)?.icon ?? "tag.fill", colorOf(id), size);
 export const panel = (title, body, kind = "") => `<section class="d-panel ${kind}">${title ? `<h3>${title}</h3>` : ""}${body}</section>`;
 export const nothing = (title, words, picture = "calendar") => `<div class="d-nothing">${icon(picture)}<strong>${title}</strong><p>${words}</p></div>`;
+/** A page's own top, dark enough for white words. */
+const topOf = (page) => fillColor(pageColors(daily.book.settings, page).top);
 const meter = (share, color) => `<span class="d-meter" data-css="--share:${Math.max(0, Math.min(1, share)) * 100}%;--tint:${e(color)}"></span>`;
 const pair = (name, value, kind = "") => `<div class="d-pair ${kind}"><span>${name}</span><strong>${value}</strong></div>`;
 export const segments = (name, choices, chosen, label) =>
@@ -76,7 +79,7 @@ function moneyButton() {
   const sign = MONEY.get(now)?.symbol.trim() || now;
   return `<button type="button" class="d-currency ${sign.length > 2 ? "is-code" : ""}" ${act("money", next)} aria-label="Show amounts in ${e(MONEY.get(next)?.name || next)}">${e(sign)}</button>`;
 }
-/** "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Family." Only years with something in them. */
+/** "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Currencies and rates." Only years with something in them. */
 export function ratesWords(rates, codes, used) {
   const say = (from, list) => list.map((code) => `${MONEY.get(code)?.symbol.trim() ?? ""}${rateFor(from, code).toLocaleString("en-US", { maximumFractionDigits: rateFor(from, code) < 10 ? 4 : 2 })} ${code}`).join(", ");
   const has = new Set(used);
@@ -86,7 +89,7 @@ export function ratesWords(rates, codes, used) {
   const others = [...has].some((id) => codes.some((code) => !(rates.years?.[id]?.[code] > 0)));
   // A year at today's rate needs no words of its own.
   const own = set.filter(([, , same]) => !same).map(([id, words]) => `${id} uses ${words}`);
-  return `1 USD = ${say(rates, codes)} today.${own.length ? ` ${own.join("; ")}, as set in Family.` : ""}${others ? ` ${own.length ? "Any other month" : "A month"} that has ended uses its own average.` : ""}`;
+  return `1 USD = ${say(rates, codes)} today.${own.length ? ` ${own.join("; ")}, as set in Currencies and rates.` : ""}${others ? ` ${own.length ? "Any other month" : "A month"} that has ended uses its own average.` : ""}`;
 }
 /** With every country together, the rates behind the totals. */
 function ratesLine() {
@@ -184,7 +187,7 @@ export function spendingLine() {
 
 /** The month as a calendar, darker on days that cost more. */
 function monthGrid(entries) {
-  const { sums, book } = daily;
+  const { sums } = daily;
   const period = dailyPeriod();
   const days = new Map();
   for (const entry of entries) days.set(entry.date, [...(days.get(entry.date) || []), entry]);
@@ -200,10 +203,10 @@ function monthGrid(entries) {
     const strong = share > 0.6;
     const kind = [strong && "is-strong", day === sums.today && "is-today", day > sums.today && "is-ahead"].filter(Boolean).join(" ");
     const words = [`${dayWords(day)}, ${sum.expenses > 0 ? `spent ${sums.text(sum.expenses)}` : "nothing spent"}`, sum.income > 0 && `income ${sums.text(sum.income)}`, due.has(day) && "something is due"].filter(Boolean).join(", ");
-    return `<button type="button" class="d-cell ${kind}" ${act("day", day)} data-css="--shade:${sum.expenses > 0 ? Math.round((strong ? 0.55 + share * 0.45 : 0.1 + share * 0.35) * 100) : 0}%${i ? "" : `;--from:${((weekday(period.start) - firstWeekday + 7) % 7) + 1}`}">
+    return `<button type="button" class="d-cell ${kind}" ${act("day", day)} data-css="--shade:${sum.expenses > 0 ? Math.round((strong ? share : 0.25 + share * 1.25) * 100) : 0}%${i ? "" : `;--from:${((weekday(period.start) - firstWeekday + 7) % 7) + 1}`}">
       <span class="sr-only">${e(words)}</span><b aria-hidden="true">${Number(day.slice(8))}</b>${sum.income > 0 ? `<span class="is-in" aria-hidden="true">+${sums.short(sum.income)}</span>` : ""}${sum.expenses > 0 ? `<span class="is-out" aria-hidden="true">−${sums.short(sum.expenses)}</span>` : ""}${due.has(day) && !sum.income && !sum.expenses ? "<i></i>" : ""}</button>`;
   });
-  return panel("Day by day", `<div class="d-grid" data-css="--tint:${book.settings.overviewColor}">${names.map((x) => `<span aria-hidden="true">${x}</span>`).join("")}${cells.join("")}</div>`, "is-wide");
+  return panel("Day by day", `<div class="d-grid">${names.map((x) => `<span aria-hidden="true">${x}</span>`).join("")}${cells.join("")}</div>`, "is-wide");
 }
 
 function upcoming() {
@@ -403,13 +406,41 @@ function budgetInsights(now) {
 /* ---------- Wallets ---------- */
 
 const walletText = (wallet, amount) => e(moneyText(wallet.currency, amount, daily.book.settings.decimals));
-function walletRow(wallet) {
+/** "Gain $1,120.00 (20%)" with an arrow up, or a loss with one down. The word is always there, so colour is never alone. */
+function gainLine(figures, say) {
+  const word = gainWord(figures.gain);
+  const [kind, arrow] = { Gain: ["is-up", icon("arrowUp")], Loss: ["is-down", icon("arrowDown")], "No change": ["", ""] }[word];
+  return `<span class="d-gain ${kind}">${arrow}<span>${word}${figures.gain ? ` ${say(Math.abs(figures.gain))}${figures.percent === null ? "" : ` (${shareText(figures.percent)})`}` : ""}</span></span>`;
+}
+/** Cash against investments. Both are also in words beside it, so it is for the eye alone. */
+const cashBar = ({ cash, inside }) => (cash + inside > 0 ? `<span class="d-mix" aria-hidden="true"><i data-css="--part:${cash}"></i><i data-css="--part:${inside}"></i></span>` : "");
+/** What an investing wallet, or all of a group, is made of. What nobody said has no line. */
+function investFacts(figures, say) {
+  const fact = (name, value, kind = "") => `<div${kind ? ` class="${kind}"` : ""}><dt>${name}</dt><dd>${value}</dd></div>`;
+  return `<dl class="d-invest">${figures.putIn === null ? "" : fact("You put in", say(figures.putIn))}${fact("Worth now", say(figures.worth))}${figures.cash === null ? "" : fact("Cash in it", say(figures.cash), "is-cash") + fact("In investments", say(figures.inside), "is-inside")}${figures.gain === null ? "" : `<div class="is-wide"><dt class="sr-only">Gain or loss</dt><dd>${gainLine(figures, say)}</dd></div>`}</dl>${figures.cash === null ? "" : cashBar(figures)}`;
+}
+/** The top of a group of investing wallets, all of them together. */
+function investSummary(kind) {
+  const { sums } = daily;
+  const all = sums.investing(sums.book.wallets.filter((w) => w.kind === kind));
+  const notes = all.count > 1 ? [knownText(all), cashText(all)].filter(Boolean) : [];
+  return `<div class="d-invest-top">${investFacts(all, (amount) => sums.total(amount))}${notes.map((x) => `<small>${x}</small>`).join("")}</div>`;
+}
+function walletRow(wallet, invest) {
   const { sums, balances } = daily;
   const balance = balances.get(wallet.id) || 0;
-  return `<button type="button" class="d-row is-tall" ${act("open", `wallet:${wallet.id}`)}>${badge(wallet.icon, wallet.color, "is-large")}<span class="d-row-words"><span class="d-between"><span>${e(wallet.name)}${wallet.inNetWorth ? "" : "<small>Not in net worth</small>"}</span><span class="d-row-end"><span class="d-amount">${walletText(wallet, balance)}</span>${wallet.currency === sums.currency ? "" : `<small>about ${sums.total(sums.convert(balance, wallet.currency, sums.currency))}</small>`}</span></span>${(() => { const split = cashSplit(wallet, balance); return split ? `<small>Cash ${walletText(wallet, split.cash)} · Invested ${walletText(wallet, split.invested)}</small>` : ""; })()}${wallet.goal > 0 ? meter(balance / wallet.goal, wallet.color) : ""}</span>${icon("right")}</button>`;
+  return `<button type="button" class="d-row is-tall" ${act("open", `wallet:${wallet.id}`)}>${badge(wallet.icon, wallet.color, "is-large")}<span class="d-row-words"><span class="d-between"><span>${e(wallet.name)}${wallet.inNetWorth ? "" : "<small>Not in net worth</small>"}</span><span class="d-row-end"><span class="d-amount">${walletText(wallet, balance)}</span>${wallet.currency === sums.currency ? "" : `<small>about ${sums.total(sums.convert(balance, wallet.currency, sums.currency))}</small>`}</span></span>${invest ? investWords(wallet, invest) : ""}${wallet.goal > 0 ? meter(balance / wallet.goal, wallet.color) : ""}</span>${icon("right")}</button>`;
+}
+/** Under a wallet's name: its gain, then what it is made of. */
+function investWords(wallet, figures) {
+  const say = (amount) => walletText(wallet, amount);
+  const parts = [figures.putIn !== null && `You put in ${say(figures.putIn)}`, figures.cash !== null && `Cash in it ${say(figures.cash)}`, figures.cash !== null && `In investments ${say(figures.inside)}`].filter(Boolean);
+  const gain = figures.gain !== null ? gainLine(figures, say) : allowed("put-in") ? '<span class="d-ask-put">Add what you put in</span>' : "";
+  return `${gain}${parts.length ? `<small class="d-parts">${parts.map((x) => `<span>${x}</span>`).join(" ")}</small>` : ""}`;
 }
 function walletsPage(view) {
   const { sums } = daily;
+  const { each } = sums.investing();
   const { book } = sums;
   const open = openWallets(book);
   const old = book.wallets.filter((w) => w.archived);
@@ -422,8 +453,8 @@ function walletsPage(view) {
   const hero = `<div class="d-worth">${worth}${[["spending", "#94D0FF"], ["cash", "#B8F0C8"], ["savings", "#86E8CF"], ["investing", "#CDB8FF"], ["retirement", "#C9E89A"], ["children", "#FFC2DD"], ["debt", "#FFA08A"], ["other", "#B8C8FF"]].map(([kind, tint]) => { const t = sums.kindTotal(kind); return open.some((w) => w.kind === kind) || t.all ? tile(KINDS[kind], tint, t.all, t.outside) : ""; }).join("")}</div>
     ${Math.abs(outside) > 0.004 ? `<div class="d-pills"><button type="button" ${act("everything")} aria-pressed="${view.everything}">${icon("wallet.pass.fill")}${view.everything ? "Show net worth" : `Show everything, ${sums.total(outside)} more`}</button></div>` : ""}
     ${book.wallets.length ? `<div class="d-pills"><button type="button" ${act("wallet-new")}>${icon("plus")}Add a wallet</button><button type="button" ${act("transfer")} ${openWallets(daily.book).length < 2 ? "disabled" : ""}>${icon("arrow.left.arrow.right")}Transfer</button></div>` : ""}`;
-  const cards = (title, list) => (list.length ? panel(title, `<div class="d-rows">${list.map(walletRow).join("")}</div>`) : "");
-  return { color: book.settings.walletsColor, hero, body: `${book.wallets.length ? "" : start()}${Object.keys(KINDS).map((kind) => cards(KINDS[kind], open.filter((w) => w.kind === kind))).join("")}
+  const cards = (title, list, top = "") => (list.length ? panel(title, `${top}<div class="d-rows">${list.map((w) => walletRow(w, each.get(w.id))).join("")}</div>`) : "");
+  return { color: topOf("wallets"), hero, body: `${book.wallets.length ? "" : start()}${Object.keys(KINDS).map((kind) => cards(KINDS[kind], open.filter((w) => w.kind === kind), HOLDS_CASH.includes(kind) ? investSummary(kind) : "")).join("")}
     ${old.length ? `<button type="button" class="d-panel d-new" ${act("archived")} aria-expanded="${view.archived}">${view.archived ? "Hide archived" : `Show ${old.length} archived`}</button>${view.archived ? cards("Archived", old) : ""}` : ""}` };
 }
 
@@ -509,10 +540,13 @@ const PAGES = {
       const list = book.bills.filter((x) => x.type === type).sort((a, b) => (a.next + a.id < b.next + b.id ? -1 : 1));
       return list.length ? panel(type === "income" ? "Income" : `${name}s`, `<div class="d-rows">${list.map((bill) => comingRow({ entry: { ...bill, date: bill.next }, bill })).join("")}</div>`) : "";
     }).join("");
+    // Fixed costs once had a list in Family. The ones still paid can repeat here instead.
+    const old = oldFixedLines();
+    const offer = old.length ? `<section class="d-panel d-old-fixed"><button type="button" class="d-row is-tall" ${act("old-fixed")}>${badge("import", "#DDA033")}<span class="d-row-words"><strong>From your old fixed costs</strong><small>${old.length.toLocaleString("en-US")} you can make repeating</small></span>${icon("right")}</button><button type="button" class="d-link" ${act("old-fixed-hide")} aria-label="Hide this: your old fixed costs, on this device">Hide this</button></section>` : "";
     return {
       title: "Repeating", color: "#2B3A4A", action: ["bill-new", "Add", !book.wallets.length],
       hero: big("Expenses in the next 30 days", sums.text(month), book.bills.length ? `${book.bills.length} set up` : "Nothing repeats yet"),
-      body: cards || nothing("Nothing repeats yet", "Add rent, salary or a subscription once, and Daily adds it each time it is due.", "repeat"),
+      body: offer + (cards || nothing("Nothing repeats yet", "Add rent, salary or a subscription once, and Daily adds it each time it is due.", "repeat")),
     };
   },
   categories(_, view) {
@@ -537,7 +571,7 @@ const PAGES = {
     const best = sum.months.indexOf(Math.max(...sum.months));
     const entries = sums.book.entries.filter((x) => x.date.startsWith(String(view.year)) && sums.hasCounted(x) && sums.counts(x, view.flow) !== 0 && sums.place(x, view.flow) === id);
     return {
-      title: thing?.name ?? "Other", color: book.settings.overviewColor, hero: yearPager(view) + yearTop(view.year, view.flow, id),
+      title: thing?.name ?? "Other", color: topOf("overview"), hero: yearPager(view) + yearTop(view.year, view.flow, id),
       body: (used ? panel("In short", pair("Times", sum.count) + pair("Average for a month", sums.total(sum.total / used)) + pair("Average each time", sums.total(sum.total / Math.max(1, sum.count))) + pair("Highest month", `${MONTHS[best]}, ${sums.total(sum.months[best])}`) + (sum.totalBefore ? pair(`All of ${view.year - 1}`, sums.total(sum.totalBefore)) : "")) : "") +
         panel("Month by month", sum.months.map((now, m) => `<div class="d-pair"><span>${MONTHS[m]}</span><span class="d-row-end"><strong class="${now ? "" : "muted"}">${sums.text(now)}</strong>${sum.before[m] ? `<small>${sums.text(sum.before[m])} in ${view.year - 1}</small>` : ""}</span></div>`).join("")) +
         (entries.length ? `<div class="is-full"><h3 class="d-title">${many(entries.length, "transaction")}</h3>${entryList(entries, view.most)}</div>` : ""),
@@ -549,15 +583,17 @@ const PAGES = {
     const entries = sums.entriesIn(dailyPeriod()).filter((x) => (saved ? x.type === "transfer" && (x.to === id || x.wallet === id) : x.type === view.flow && x.category === id));
     const counted = entries.filter(sums.hasCounted);
     return {
-      title: (saved ? walletOf(book, id) : categoryOf(book, id))?.name ?? "Other", color: book.settings.overviewColor,
+      title: (saved ? walletOf(book, id) : categoryOf(book, id))?.name ?? "Other", color: topOf("overview"),
       hero: big(periodName(dailyPeriod()), sums.total(counted.reduce((sum, x) => sum + Math.abs(sums.counts(x, view.flow)), 0)), many(counted.length, "transaction")),
       body: `<div class="is-full">${entries.length ? entryList(entries, view.most) : nothing("No transactions", "Nothing in this month.")}</div>`,
     };
   },
   wallet(id, view) {
-    const { book, balances } = daily;
+    const { book, balances, sums } = daily;
     const wallet = walletOf(book, id);
     if (!wallet) return null;
+    const invest = sums.investing([wallet]).each.get(id);
+    const say = (amount) => walletText(wallet, amount);
     const balance = balances.get(id) || 0;
     const owed = wallet.kind === "debt" && balance < 0;
     const entries = book.entries.filter((x) => x.wallet === id || x.to === id);
@@ -565,8 +601,8 @@ const PAGES = {
     const button = (type, name, text) => `<button type="button" ${act(`add-${type}`, id)} ${type === "transfer" && openWallets(book).length < 2 ? "disabled" : ""}>${icon(name)}${text}</button>`;
     return {
       title: wallet.name, color: wallet.color, kind: "is-wallet", action: ["wallet", "Edit", false, id],
-      hero: `${big(owed ? "Still to pay" : "Balance", walletText(wallet, owed ? -balance : balance), "")}${goal}<div class="d-pills">${button("expense", "minus", "Expense")}${button("income", "plus", "Income")}${button("transfer", "arrow.left.arrow.right", "Transfer")}</div>`,
-      body: `<div class="is-full">${entries.length ? entryList(entries, Math.min(view.most, entries.length > 15 && view.most === 200 ? 15 : view.most)) : nothing("No transactions yet", "What you add to this wallet shows here.")}</div>`,
+      hero: `${big(owed ? "Still to pay" : invest ? "Worth now" : "Balance", walletText(wallet, owed ? -balance : balance), updatedText(invest?.updated))}${goal}<div class="d-pills">${button("expense", "minus", "Expense")}${button("income", "plus", "Income")}${button("transfer", "arrow.left.arrow.right", "Transfer")}</div>`,
+      body: `${invest ? panel("", `${investFacts(invest, say)}<div class="d-buttons">${invest.putIn === null ? `<button type="button" ${act("put-in", id)}>${icon("plus")}Add what you put in</button>` : ""}<button type="button" class="primary" ${act("value", id)}>${icon("pencil")}Update value</button></div>`, "d-invest-card is-full") : ""}<div class="is-full">${entries.length ? entryList(entries, Math.min(view.most, entries.length > 15 && view.most === 200 ? 15 : view.most)) : nothing("No transactions yet", "What you add to this wallet shows here.")}</div>`,
     };
   },
   send(_, view) {
@@ -625,7 +661,7 @@ export function dailyPage(view) {
       year: () => [yearPager(view) + yearTop(view.year, view.flow), yearPart(view)],
       list: () => [monthPager() + strip(sums.totals(entries)), listPart(entries, view)],
     }[view.part.overview]();
-    page = { color: book.settings.overviewColor, hero, body: (book.wallets.length ? "" : start()) + body };
+    page = { color: topOf("overview"), hero, body: (book.wallets.length ? "" : start()) + body };
   } else if (!page && view.place === "budget") {
     const now = sums.progress(dailyPeriod());
     parts = segments("part", { plan: "Plan", remaining: "Remaining", insights: "Insights" }, view.part.budget, "Budget pages");
@@ -634,7 +670,7 @@ export function dailyPage(view) {
       remaining: () => [gauge(now), budgetLeft(now)],
       insights: () => [big("Left to spend each day", sums.total(now.perDay), now.daysLeft === 0 ? "This month is over" : now.daysLeft === 1 ? "for the last day" : `for ${now.daysLeft} more days`), budgetInsights(now)],
     }[view.part.budget]();
-    page = { color: book.settings.budgetColor, hero: monthPager() + hero, action: ["budget-settings", "Budget settings"], body: (book.wallets.length ? "" : start()) + body };
+    page = { color: topOf("budget"), hero: monthPager() + hero, action: ["budget-settings", "Budget settings"], body: (book.wallets.length ? "" : start()) + body };
   } else if (!page) page = view.place === "wallets" ? walletsPage(view) : toolsPage();
 
   const [action, name, off, value] = page.action || [];

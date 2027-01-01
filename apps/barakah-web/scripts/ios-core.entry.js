@@ -10,8 +10,8 @@ import { applyWriteIntent, txnListForKind } from "../lib/assistant/ledgerWrite.j
 import { writeRiskForIntent } from "../src/assistant/confirmCard.js";
 import { moneyIn } from "../src/calc.js";
 import { VOICE_LOCALE_IDS, listPublicVoiceLocales } from "../lib/assistant/voiceLocales.js";
-import { categoriesForKind, categoryMeta, guessCategoryForKind } from "../src/categories.js";
-import { dashboardFigures, totalFigures } from "../src/figures.js";
+import { categoriesForKind, categoryMeta, guessCategoryForKind, OFFERED_BUCKETS } from "../src/categories.js";
+import { dashboardFigures, ratesLine, ratesPage, SEARCH_RATES_OVER, totalFigures } from "../src/figures.js";
 import { GOLD_KARATS, isMetalZakatCategory, metalFinalAmount, percentOfLiveRate, rateForKarat, zakatMetal } from "../src/metals.js";
 import { buildCsvExport, buildExcelSheets, buildWholeSheets } from "../src/exportFormats.js";
 import { bringYears, importPlan, readData } from "../src/barakahData.js";
@@ -24,17 +24,20 @@ import { buildPdfHtml } from "../src/pdfReport.js";
 import { reportFigures, reportPage, reportPicture, reportSheets, spanName } from "../src/daily/report.js";
 import { MONEY, countryName, currencyOf, flagOf } from "../src/countries.js";
 import { MOST_HOMES, currenciesOf, fixedRates, homeName, homesOf, inHome, isHome, kindFor, kindParts, listFor, rateFor, rateIn, setListFor, targetFor, yearsWith } from "../src/homes.js";
-import { addPickedInvestments, investCandidates, investChosen, investMonths, pickedNote, setInvestSource } from "../src/yearInvest.js";
+import { pickedWallets, sharedWorth } from "../src/daily/familyInvest.js";
+import { addPickedInvestments, canPickInvest, investCandidates, investChosen, investMonths, investPicks, pickedNote, setInvestSource } from "../src/yearInvest.js";
 import { canFetchLiveFx } from "../src/fx.js";
 import { plainLists } from "../src/pages.js";
 import { copiedBefore } from "../src/daily/copied.js";
+import { oldFixed } from "../src/daily/oldFixed.js";
 import { applyDailySend, fromDaily, planDailySends, waitingSends } from "../src/daily/send.js";
 import { firstGuide } from "../src/guide/first.js";
 import { LIMIT_LINES, RULE_LINES } from "../src/limits.js";
 import { GIVEN_ROLES, roleChangeNote, roleChart, ROLE_IDS, ROLES } from "../src/roles.js";
 import { findGuides, guidesFor } from "../src/guides.js";
 import { priorYearsWithLines } from "../src/bringFromPrior.js";
-import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, resolveZakatPriorYearIds, resolveZakatSheet, zakatFillsItself, ZAKAT_GROUPS } from "../src/zakat.js";
+import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, zakatFillsItself, ZAKAT_GROUPS } from "../src/zakat.js";
+import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsOf, zakatYearsToSave } from "../src/zakatYear.js";
 import { daysBetween, today as todayIs } from "../src/daily/day.js";
 
 let state = null;
@@ -91,11 +94,6 @@ const besideTogether = (year, amount, shown) => {
 const rounded = (rate) => Number(Number(rate).toPrecision(6));
 const sum = (rows) => rows.reduce((total, r) => total + (Number(r.amount) || 0), 0);
 
-/** The same choice of earlier years as the website: none saved means all of them. */
-const zakatYears = (year, yearId) => {
-  const available = Object.keys(state.years).filter((id) => id < yearId).sort();
-  return { available, selected: resolveZakatPriorYearIds(year.zakatPriorYearIds, available) };
-};
 
 globalThis.LedgerCore = {
   load(json) {
@@ -139,7 +137,11 @@ globalThis.LedgerCore = {
         parts: c.parts.map((p) => ({ name: p.name, now: p.now, before: p.before, nowText: words(p.now), beforeText: words(p.before) })),
       } : null,
       // A home that chooses its investments: they are added or picked here, and changed like any typed line.
-      chosen: type === "invest" && !every && investChosen(state, country),
+      chosen: type === "invest" && !every && canPickInvest(state, country, yearId),
+      // The kinds that can be added by hand: null is every one of them.
+      pickKinds: type === "invest" && !every && !investChosen(state, country) ? investPicks(state, country, yearId) : null,
+      // What people chose to show of their investments' worth, this year only. Never in a total.
+      worth: type === "invest" && !every && Number(yearId) === new Date().getFullYear() ? sharedWorth(state, country, yearId) : [],
       target: type === "invest" && !every ? { amount: target, month: money(target), year: money(target * 12) } : null,
       total: money(total),
       otherTotal: every ? besideTogether(year, total, shown) : besideOf(country, year, total),
@@ -174,7 +176,7 @@ globalThis.LedgerCore = {
   investOffer(yearId, country, bookJson, today) {
     const kind = kindFor(country, "invest");
     const money = moneyIn(currencyOf(country));
-    const offer = investCandidates(JSON.parse(bookJson), country, String(yearId), today, txnListForKind(kind, state.years[yearId]) || []);
+    const offer = investCandidates(JSON.parse(bookJson), country, String(yearId), today, txnListForKind(kind, state.years[yearId]) || [], pickedWallets(state, JSON.parse(bookJson), country, yearId));
     return JSON.stringify(offer.map((c) => ({ ...c, value: money(c.amount), dateName: formatTxnDate(c.date) })));
   },
   /** Picked lines whose transfer changed or went in Daily since, by id. */
@@ -192,17 +194,10 @@ globalThis.LedgerCore = {
 
   zakat(yearId, currency) {
     const year = state.years[yearId];
-    const { available, selected } = zakatYears(year, yearId);
-    const priorYears = selected.map((id) => state.years[id]);
-    const sheet = resolveZakatSheet({
-      year,
-      priorYears,
-      previousYear: priorYears.at(-1) || state.years[available.at(-1)] || null,
-      customCategories: state.customCategories?.zakat || [],
-      displayCurrency: currency,
-      homes: homesOf(state),
-    });
-    const money = moneyIn(currency);
+    const { available, selected } = zakatYearsOf(state, yearId);
+    const sheet = zakatSheetOf(state, yearId, currency);
+    // A frozen year has only the money it was frozen with.
+    const money = moneyIn(sheet.displayCurrency);
     const own = (row) => (row.manual && (year.zakatAssets || []).find((a) => a.id === row.id)) || {};
     return JSON.stringify({
       due: money(sheet.due),
@@ -217,6 +212,17 @@ globalThis.LedgerCore = {
       // Zakat already given this year, from lines in the Zakat category.
       paid: sheet.paidUsd > 0 ? money(sheet.paid) : "",
       left: money(sheet.left),
+      over: !sheet.frozen?.settled && sheet.overUsd > 0 ? money(sheet.over) : "",
+      currency: sheet.displayCurrency,
+      currencies: zakatCurrencies(state, yearId),
+      yearsNote: zakatYearsNote(state, yearId),
+      investBy: sheet.rules?.investBy || "invested",
+      investNotes: zakatInvestNotes(state, sheet),
+      twiceNote: zakatTwiceNote(sheet),
+      canFreeze: canFreezeZakat(state, yearId),
+      freeze: freezeAsk(state, yearId, currency, todayIs().slice(0, 4)),
+      frozen: frozenSaid(state, yearId, currency),
+      copy: copyOffer(state, yearId),
       nisabGrams: sheet.nisabGrams,
       standards: Object.entries(NISAB_STANDARDS).map(([id, w]) => ({ id, label: `${w.name}: ${w.gold} g gold, ${w.silver} g silver`, gold: w.gold, silver: w.silver })),
       islamicMonths: ISLAMIC_MONTHS,
@@ -249,7 +255,7 @@ globalThis.LedgerCore = {
           country: row.country || "",
           currency: row.currency,
           // What was typed, in the currency it was typed in.
-          amount: row.manual ? Number(saved.amount) || 0 : row.amountUsd,
+          amount: row.manual ? Number(sheet.frozen ? row.typed : saved.amount) || 0 : row.amountUsd,
           notes: String(saved.notes || ""),
           grams: Number(saved.grams) || 0,
           rate: Number(saved.liveRatePerGram) || 0,
@@ -267,6 +273,11 @@ globalThis.LedgerCore = {
   },
 
   total: (yearId) => JSON.stringify(totalFigures(state, yearId)),
+  /** The page "Currencies and rates" at one year, and the line in Family that opens it. */
+  rates(yearId, owner) {
+    const page = ratesPage(state, yearId, owner);
+    return JSON.stringify({ ...page, line: ratesLine(state, yearId), search: page.rates.length > SEARCH_RATES_OVER });
+  },
 
   /** Ledger changes with what the server sent (sign-ins, security, sharing), as the role allows. */
   activity: (serverJson = "[]", role = "", me = "") => {
@@ -284,11 +295,14 @@ globalThis.LedgerCore = {
   /** The categories someone added, which are the only ones that can be removed. */
   customCategories: () =>
     JSON.stringify(
-      ["expense", "income", "invest", "fixed", "zakat"].map((type) => ({
+      OFFERED_BUCKETS.map((type) => ({
         type,
         rows: (state.customCategories?.[type] || []).map((c) => ({ id: c.id, label: c.label, icon: c.icon || "", symbol: lineSymbol({ label: c.label }, c.id), color: c.color || "#7A868C" })),
       }))
     ),
+
+  /** Family's old fixed costs that this Daily could repeat instead. */
+  oldFixed: (bookJson, today) => JSON.stringify(oldFixed(state, JSON.parse(bookJson), today)),
 
   /** Earlier years with entries of this kind, newest first. */
   earlier(yearId, kind) {
@@ -438,7 +452,8 @@ globalThis.LedgerCore = {
         return;
       }
       const { ownerPassHash: _local, ...ledger } = backup;
-      state = normalizeState(ledger);
+      const before = state;
+      state = letFrozenGo(normalizeState(ledger), before);
       pushAudit(state, "Restored backup");
       applied = { ok: true, message: "Restored backup" };
       return;
@@ -455,10 +470,10 @@ globalThis.LedgerCore = {
     if (intent.action === "invest_pick") {
       const { country, ids, book, today } = intent.payload;
       const year = state.years[intent.yearId];
-      if (!year || !investChosen(state, country)) return void (applied = { ok: false, message: "Investments here come from Daily." });
+      if (!year || !canPickInvest(state, country, intent.yearId)) return void (applied = { ok: false, message: "Investments here come from Daily." });
       const kind = kindFor(country, "invest");
       const list = txnListForKind(kind, year);
-      const offer = investCandidates(book, country, String(intent.yearId), today, list);
+      const offer = investCandidates(book, country, String(intent.yearId), today, list, pickedWallets(state, book, country, intent.yearId));
       const added = addPickedInvestments(list, offer, ids, { allowed: new Set(categoriesForKind(kind, state.customCategories).map((c) => c.id)), stamp: nowTimestamp() });
       if (!added) return void (applied = { ok: false, message: "Tick at least one." });
       const message = `Picked ${added === 1 ? "1 investment" : `${added} investments`} from Daily for ${homeName(country)} ${intent.yearId}`;
@@ -473,7 +488,7 @@ globalThis.LedgerCore = {
       const allowed = new Set(categoriesForKind(kind, state.customCategories).map((c) => c.id));
       const name = String(label || "").trim().slice(0, 160);
       const money = Math.round(Number(amount) * 100) / 100;
-      if (!year || !investChosen(state, country)) return void (applied = { ok: false, message: "Investments here come from Daily." });
+      if (!year || !canPickInvest(state, country, intent.yearId)) return void (applied = { ok: false, message: "Investments here come from Daily." });
       if (!name || !(money > 0) || money > 1e12) return void (applied = { ok: false, message: "Type a description and an amount above zero." });
       const stamp = nowTimestamp();
       const lines = investMonths(intent.yearId, today, month, repeat).map((m, i) => ({
@@ -515,17 +530,37 @@ globalThis.LedgerCore = {
       applied = { ok: true, message: "Exchange rates saved" };
       return;
     }
+    if (/^zakat_(?:freeze|unfreeze|copy|rules|years)$/.test(intent.action) && !state.years[intent.yearId]) return void (applied = { ok: false, message: "Year not found" });
+    if (/^zakat_(?:copy|rules|years)$/.test(intent.action) && state.years[intent.yearId].zakatFrozen) return void (applied = { ok: false, message: ZAKAT_FROZEN(intent.yearId) });
+    if (intent.action === "zakat_freeze") {
+      const problem = freezeZakat(state, intent.yearId, { settled: intent.payload?.settled === true, today: intent.payload?.today || todayIs() });
+      if (problem) return void (applied = { ok: false, message: problem });
+      pushAudit(state, `Froze Zakat for ${intent.yearId}${intent.payload?.settled === true ? ", counted as fully given" : ""}`);
+      applied = { ok: true, message: `Zakat for ${intent.yearId} is frozen` };
+      return;
+    }
+    if (intent.action === "zakat_unfreeze") {
+      state.years[intent.yearId].zakatFrozen = null;
+      pushAudit(state, `Unfroze Zakat for ${intent.yearId}`);
+      applied = { ok: true, message: `Zakat for ${intent.yearId} can change again` };
+      return;
+    }
+    if (intent.action === "zakat_copy") {
+      applied = copyFromLastYear(state, intent.yearId, intent.payload);
+      if (applied.ok) pushAudit(state, `Zakat ${intent.yearId}: ${applied.message.toLowerCase()}`);
+      return;
+    }
     if (intent.action === "zakat_rules") {
-      state.years[intent.yearId].zakatRules = normalizeZakatRules(intent.payload);
+      const { investBy } = state.years[intent.yearId].zakatRules || {};
+      state.years[intent.yearId].zakatRules = normalizeZakatRules({ ...(investBy ? { investBy } : {}), ...intent.payload });
       applied = { ok: true, message: "Zakat rules changed" };
       return;
     }
     if (intent.action === "zakat_years") {
       const year = state.years[intent.yearId];
-      const { available } = zakatYears(year, intent.yearId);
-      const ids = intent.payload.ids.filter((id) => available.includes(id));
-      // Choosing every year also counts years added later, as on the website.
-      year.zakatPriorYearIds = ids.length === available.length ? null : ids;
+      const { available } = zakatYearsOf(state, intent.yearId);
+      // The usual years also follow years added later, as on the website.
+      year.zakatPriorYearIds = zakatYearsToSave(intent.yearId, intent.payload.ids, available);
       applied = { ok: true, message: "Zakat years changed" };
       return;
     }

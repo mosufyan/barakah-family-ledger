@@ -3,7 +3,7 @@ import { icon } from "../daily/icons.js";
 
 /** The guide offered first on a page, for people who may change the ledger and for those who may not. */
 export const FIRST_ON = {
-  dashboard: ["dashboard"], transactions: ["add-entry", "find-entry"], daily: ["daily-start"], zakat: ["zakat"],
+  dashboard: ["dashboard"], transactions: ["find-entry"], daily: ["daily-start"], zakat: ["zakat"],
   activity: ["activity"], assistant: ["ask"], owner: ["owner-overview"],
 };
 export const firstGuide = (page, canEdit) => FIRST_ON[page]?.[canEdit ? 0 : FIRST_ON[page].length - 1] || "";

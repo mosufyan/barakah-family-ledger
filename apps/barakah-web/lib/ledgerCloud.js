@@ -16,6 +16,8 @@ const CLOUD_LEDGER_KEYS = [
   "customCategories",
   "homes",
   "investChosen",
+  "investWorth",
+  "investKinds",
   "years",
   "audit",
   "onboardingDone",
@@ -72,6 +74,18 @@ export function keepHomes(before, ledger) {
     return [id, year && typeof year === "object" ? { ...(more && { more }), ...(rates && { rates }), ...year } : year];
   }));
   return { ...ledger, homes: before.homes, years };
+}
+
+/**
+ * What the server alone writes about people's investments stays as it was, whatever a device sends: an older app
+ * leaves it out, and nobody can write another person's worth. A country taken out of Family shows none any more,
+ * and does not by itself when it comes back: its people choose again.
+ */
+export function keepInvestShared(before, ledger) {
+  const { investWorth: _worth, investKinds: _kinds, ...sent } = ledger;
+  const now = homesOf(sent);
+  const worth = Object.fromEntries(Object.entries(before?.investWorth ?? {}).map(([code, people]) => [code, now.includes(code) ? people : Object.fromEntries(Object.keys(people).map((id) => [id, false]))]));
+  return { ...sent, ...(before?.investWorth ? { investWorth: worth } : {}), ...(before?.investKinds ? { investKinds: before.investKinds } : {}) };
 }
 
 /**

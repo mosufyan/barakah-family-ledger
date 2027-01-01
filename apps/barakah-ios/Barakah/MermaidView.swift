@@ -17,7 +17,7 @@ struct MermaidView: View {
             MermaidWeb(source: Self.withoutLinks(source), dark: scheme == .dark, height: $height, failed: $failed)
                 .frame(height: height)
                 .padding(12)
-                .background(Color("CardFill"), in: .rect(cornerRadius: 24, style: .continuous))
+                .background(Color.card, in: .rect(cornerRadius: 24, style: .continuous))
                 .accessibilityElement()
                 .accessibilityLabel("Diagram")
                 .accessibilityValue(Self.spoken(source))

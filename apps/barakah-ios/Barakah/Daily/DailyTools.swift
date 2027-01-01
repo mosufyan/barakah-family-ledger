@@ -13,7 +13,7 @@ struct DailyTools: View {
 
     /// Someone else's Daily: what they shared, and what changed.
     private func visiting(_ whose: DailyStore.Whose) -> some View {
-        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, adds: false) {
+        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false) {
             VStack(spacing: 6) {
                 Text("\(whose.name)'s tools").font(.system(.title2, design: .serif).weight(.medium))
                 Text("Categories, repeating and settings stay with \(whose.name).").font(.callout).opacity(0.85)
@@ -35,7 +35,7 @@ struct DailyTools: View {
     }
 
     private var own: some View {
-        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, adds: false) {
+        DailyPage(title: "Daily tools", color: Theme.more, choices: [(0, "")], choice: $choice, main: false) {
             VStack(spacing: 6) {
                 Text("Set Daily up your way").font(.system(.title2, design: .serif).weight(.medium))
                 Text("\(daily.seenBy) can see your Daily\(daily.sharing.on ? ", without the wallets you keep private" : "").").font(.callout).opacity(0.85)
@@ -112,7 +112,7 @@ struct DailyCategories: View {
                     }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Categories")
         .searchable(text: $search, prompt: "Search categories")
@@ -208,11 +208,15 @@ private struct GroupForm: View {
 struct DailyBills: View {
     @EnvironmentObject private var daily: DailyStore
     @State private var draft: EntryDraft?
+    /// What is left of Family's old fixed costs, to make repeating.
+    @State private var old: OldFixed?
+    @State private var opened: OldFixedOffer.Opened?
 
     var body: some View {
         let sums = daily.sums
         ScrollView {
             VStack(spacing: 16) {
+                if old?.lines.isEmpty == false { OldFixedRow(old: $old, opened: $opened) }
                 if sums.book.bills.isEmpty {
                     ContentUnavailableView {
                         Label { Text("Nothing repeats yet") } icon: { Image(systemName: "repeat").foregroundStyle(Color(hex: "#8C6BB8").gradient) }
@@ -234,6 +238,7 @@ struct DailyBills: View {
         .page("Repeating")
         .toolbar { Button("Add", systemImage: "plus") { draft = EntryDraft(.expense, repeats: .month) }.disabled(daily.isEmpty) }
         .sheet(item: $draft) { DailyEntryForm(draft: $0).environmentObject(daily) }
+        .modifier(OldFixedOffer(old: $old, opened: $opened))
     }
 }
 
@@ -266,7 +271,7 @@ struct DailyReminders: View {
                     Button("Turn on notifications in Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) } }
                 }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Reminders")
         .onChange(of: reminders) { _, next in Task { blocked = await !next.apply(); daily.planBills() } }
@@ -289,7 +294,7 @@ private struct DailyWidgetHelp: View {
                     Toggle("Show amounts in widgets", isOn: $amounts)
                 } footer: { Quiet { Text("Amounts are hidden while the phone is locked. The buttons to add an expense, income or transfer work either way.") } }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Widgets").onChange(of: amounts) { LedgerStore.shared.updateWidgets() }
     }
@@ -326,7 +331,7 @@ struct DailyImportView: View {
                         earlier
                     }
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .page("Import")
             .toolbar {
@@ -523,7 +528,7 @@ struct DailyImportView: View {
         if let problem = read.problem { throw DailyProblem(problem) }
         if read.kind == "whole", let book = try core.excelDaily(data) { return try core.dailyTable(book) }
         guard read.kind == "pages", let pages = read.pages, let page = pages.first(where: { ["for import", "daily"].contains($0.name.lowercased()) }) ?? pages.first else {
-            throw DailyProblem("This file holds years, not Daily. Open More, Reports and backup, then Import a file.")
+            throw DailyProblem("This file holds years, not Daily. Tap your profile button at the top, then Reports and backup, then Import a file.")
         }
         return page.csv
     }
@@ -609,11 +614,9 @@ struct DailySettings: View {
                         ForEach(book.wallets.filter { !$0.archived }) { Text($0.name).tag($0.id) }
                     }
                 }
-                Section("Overview colour") { ColorPick(color: bind(\.overviewColor), choices: DailyIcons.pages) }
-                Section("Budget colour") { ColorPick(color: bind(\.budgetColor), choices: DailyIcons.pages) }
-                Section("Wallets colour") { ColorPick(color: bind(\.walletsColor), choices: DailyIcons.pages) }
+                PageColoursSection()
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .page("Settings").reports(run)
         .sheet(isPresented: $choosing) { CountriesForm().environmentObject(daily) }

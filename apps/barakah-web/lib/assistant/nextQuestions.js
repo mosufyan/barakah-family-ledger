@@ -27,7 +27,7 @@ const inline = (name, own = "") => ((own && !own.includes(name.toLowerCase())) |
 const monthName = (key) => `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
 const monthBefore = (key) => (key.endsWith("-01") ? `${Number(key.slice(0, 4)) - 1}-12` : `${key.slice(0, 5)}${String(Number(key.slice(5)) - 1).padStart(2, "0")}`);
 const VERB = { expense: "spend", income: "earn", invest: "invest", saved: "save", net: "save" };
-const NOUN = { expense: "spending", income: "income", invest: "investments", saved: "savings", net: "savings", fixed: "fixed costs" };
+const NOUN = { expense: "spending", income: "income", invest: "investments", saved: "savings", net: "savings" };
 /** An answer that has nothing to show is not worth a tap. */
 const EMPTY = /^(?:I (?:couldn't|could not|can't|can only|do not|don't)|There (?:is|are|was|were) no\b|No (?:figures|expense)|Your household has no|Family (?:keeps|has no))/;
 
@@ -98,7 +98,6 @@ function aboutMoney(t, { answer, today }) {
   if (metric === "income") return [compare("income"), chart("income"), total("saved"), other && total("income", place(other)), everywhere && total("income", place("")), total("expense"), total("invest")];
   if (metric === "invest") return [compare("invest"), `Show each of our investments${where}${when}`, `Are we on track with our investment target${where}${year}?`, other && total("invest", place(other)), everywhere && total("invest", place("")), total("saved")];
   if (metric === "saved" || metric === "net") return [compare("saved"), `What share of our income${where}${year} did we save?`, categories(), other && total("saved", place(other)), everywhere && total("saved", place("")), total("invest"), chart("")];
-  if (metric === "fixed") return [total("expense"), other && `Show our fixed costs${place(other)}${year}`, categories(), compare("expense"), total("saved")];
   return [
     categories(), two && `Compare our income and spending${where}${two}`, other && `Summarise${year}${place(other)}`, everywhere && `Summarise${year} in all countries`, chart(""), total("saved"), biggest, spentOn(top),
     today.slice(0, 4) === t.yearId && "How much zakat is due?",
@@ -152,7 +151,7 @@ function aboutDraft(stage, { draft, ledger, homes }) {
   const daily = action.startsWith("daily_");
   const people = /^(?:invite|member|access)/.test(action);
   const where = home && homes.length > 1 ? ` in ${inHome(home)}` : "";
-  const word = { income: "income", invest: "investment", fixed: "fixed cost" }[type] || "expense";
+  const word = { income: "income", invest: "investment" }[type] || "expense";
   const name = category && inline(category);
   const about = daily
     ? [name && `How much did I spend on ${name} this month in Daily?`, "How much did I spend this month in Daily?", "What is left in my Daily budget?", "Show my last Daily transactions"]

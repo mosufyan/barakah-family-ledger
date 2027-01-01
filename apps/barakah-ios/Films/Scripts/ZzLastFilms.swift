@@ -3,8 +3,9 @@ import XCTest
 /// Filmed after the others: a new year becomes the one the app opens on, and the key changes how the family gets back in.
 final class ZzLastFilms: FilmTests {
     func testYears() {
-        go("more")
+        go("daily")
         film("years") {
+            tap("More"); pause(0.6)
             find("Years and categories"); tap("Years and categories")
             step(); tap("Add \(Calendar(identifier: .gregorian).component(.year, from: .now) + 1)"); pause(1)
             step(); bar("Family"); tap("Year before"); pause(1)
@@ -12,8 +13,9 @@ final class ZzLastFilms: FilmTests {
     }
 
     func testRecoveryKey() {
-        go("more")
+        go("daily")
         film("recovery-key") {
+            tap("More"); pause(0.6)
             find("Sign-in and security"); tap("Sign-in and security"); find("Make the key"); pause(0.6)
             step(); tap("Make the key"); need(app.secureTextFields.firstMatch).tap(); type("made-up-family-only-1"); pause(0.5); need(app.navigationBars.buttons["Make"]).tap(); touched(); pause(1.6); quiet()
             step(); pause(2.4)
@@ -83,8 +85,9 @@ final class ZzLastFilms: FilmTests {
 
     func testTwoStep() {
         become("amina@example.test", "made-up-family-only-1")
-        go("more")
+        go("daily")
         film("two-step") {
+            tap("More"); pause(0.6)
             find("Sign-in and security"); tap("Sign-in and security"); pause(0.6); tap("Turn on authenticator")
             focus(need(app.secureTextFields.firstMatch)); type("made-up-family-only-1"); need(app.navigationBars.buttons["Next"]).tap(); touched()
             // Passwords opens by itself once the key is made; Barakah comes back after a look at it.
@@ -101,8 +104,9 @@ final class ZzLastFilms: FilmTests {
     }
 
     func testRecovery() {
-        go("more")
+        go("daily")
         film("recovery") {
+            tap("More"); pause(0.6)
             find("Sign-in and security"); tap("Sign-in and security"); find("Make new backup codes"); tap("Make new backup codes")
             focus(need(app.secureTextFields.firstMatch)); type("made-up-family-only-1"); let now = code(key); focus(need(app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS 'ode'")).firstMatch)); type(now)
             need(app.navigationBars.buttons["Make"]).tap(); touched()

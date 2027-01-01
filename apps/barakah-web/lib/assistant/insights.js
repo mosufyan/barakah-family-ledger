@@ -2,6 +2,9 @@
  * "Look at the last few months: where am I spending more, and how can we spend less?"
  * Worked out here from what the person may already see, in plain sums: nothing goes to an AI service.
  */
+import { countryName } from "../../src/countries.js";
+import { countryOf, gainWord, knownText, shareText } from "../../src/daily/book.js";
+import { homeName } from "../../src/homes.js";
 import { xyChart } from "./yearChart.js";
 
 const STUDY = /\btrend(?:s|ing)?\b|\btoo much on\W*$|\banaly[sz]\w*|\banalysis\b|\binsights?\b|\b(?:review|understand|study|look (?:at|over|into|through)|go through|check) (?:[\w']+ ){0,7}?(?:spending|expenses|finances|habits)\b|\bspending (?:habits?|patterns?|trends?)\b|\boverspen\w*|\b(?:spen[dt]\w*|paying|pay) (?:too much|more than (?:usual|normal|before)|the most|more)\b(?!\s+(?:in|on|than|or)\b)/i;
@@ -269,6 +272,15 @@ export function ownMoney(said, { book, sums, today, money, span = null }) {
 
   // ---- What is invested, and how it has done ----
   const invested = open.filter((w) => ["investing", "retirement", "children"].includes(w.kind));
+  const figures = sums.investing(invested);
+  /** Every investing wallet of one kind or in one country, when that is what the words name. */
+  const inPart = (words) => {
+    const said = words.filter((w) => !/^(?:investment|invested|portfolio|wallet|account)$/.test(w)).join(" ");
+    const kind = /^retirement$/.test(said) ? "retirement" : /^(?:children|kid|child)$/.test(said) ? "children" : "";
+    const home = [...new Set(invested.map(countryOf))].find((code) => code && [countryName(code), homeName(code)].some((name) => naming(name).join(" ") === said));
+    return kind ? invested.filter((w) => w.kind === kind) : home ? invested.filter((w) => countryOf(w) === home) : null;
+  };
+  const asksGain = /\b(?:gain\w*|profits?|made?|making|lost|lose|losing|loss|returns?|grow\w*|grew|worth (?:more|less)|gone (?:up|down))\b/.test(text);
   const asksDoing = /\b(?:worth|(?:gone|went|go|going) (?:up|down)|value[ds]?|valued|returns?|gain(?:ed|s)?|profits?|grow(?:n|th|ing)?|grew|made|make|making|lost|lose|losing|loss|perform\w*|doing|done|did|best|worst|well|up or down|balance)\b/.test(text);
   if (invested.length && asksDoing && !/\b(?:zakat|if|will|would|should|could|budget|spen[dt]\w*|net worth|target|interest rate|set|update|change|share|percent\w* of|halal|how much (?:money )?(?:do|does|did|have|can|could) (?:i|we) (?:put|invest\w*|add|move))\b/.test(text)) {
     const metal = text.match(/\b(gold|silver)\b/)?.[1];
@@ -276,40 +288,40 @@ export function ownMoney(said, { book, sums, today, money, span = null }) {
     const kinds = /\b(?:investments?|portfolio|invested|funds?|stocks?|shares|holdings?)\b/.test(text), words = naming(text.replace(/\b(?:worth|value[ds]?|returns?|gain(?:ed|s)?|profits?|grow(?:n|th|ing)?|grew|made|make|making|lost|lose|losing|loss|perform\w*|doing|done|best|worst|better|well|up|down|balance|or|right|currently|current|percentage|percent|since|far|most|least|money|cash|one|ones|than|paid|more|less|which|gone)\b/g, " "));
     const named = words.length ? invested.filter((w) => holds(w.name, words)) : [];
     const plain = words.every((w) => /^(?:investment|portfolio|invested|fund|stock|share|holding)$/.test(w));
-    const chosen = named.length ? named : kinds && plain && words.length ? invested : [];
+    const chosen = named.length ? named : inPart(words) ?? (kinds && plain && words.length ? invested : []);
     if (chosen.length) {
-      const rows = chosen.map((w) => {
-        let [put, grown, first] = [w.opening, 0, ""];
-        for (const e of past) {
-          if (e.wallet !== w.id && e.to !== w.id) continue;
-          if (!first || e.date < first) first = e.date;
-          if (e.type === "income" && e.wallet === w.id) grown += e.amount;
-          else if (e.type === "expense") grown -= e.amount;
-          else if (e.type === "transfer") put += e.to === w.id ? e.toAmount ?? sums.convert(e.amount, book.wallets.find((x) => x.id === e.wallet)?.currency || w.currency, w.currency) : -e.amount;
-        }
-        return { w, now: at(w), put, grown, rate: put > 0 ? (grown / put) * 100 : 0 };
-      });
-      const moved = (r) => (r.grown ? `${r.grown > 0 ? "a gain" : "a loss"} of **${both(r.w, Math.abs(r.grown))}** recorded${r.put > 0 ? `, ${Math.abs(r.rate).toFixed(1)}% of what was put in` : ""}` : "no gain or loss recorded");
-      const why = rows.some((r) => !r.grown) ? "\n\n_Barakah doesn't look up market prices. A gain or loss shows once you add it to the wallet, so where none is recorded I can't say if it went up or down._" : "\n\n_Barakah doesn't look up market prices: these are the gains and losses recorded in your wallets._";
-      if ((/\b(?:best|worst|better|well)\b/.test(text) || /\b(?:most|least)\b/.test(text)) && rows.length > 1 && /\b(?:which|what|best|worst)\b/.test(text)) {
-        const known = rows.filter((r) => r.grown).sort((a, b) => (b.rate - a.rate) * (/\b(?:worst|least)\b/.test(text) ? -1 : 1));
-        if (!known.length) return { answer: `I can't say which did ${/\b(?:worst|least)\b/.test(text) ? "worst" : "best"}: none of your investments has a gain or loss recorded.\n${rows.map((r) => line(r.w.name, `worth ${both(r.w)}, ${both(r.w, r.put)} put in`)).join("\n")}${why}` };
-        if (known.length === 1 && (known[0].grown < 0) !== /\b(?:worst|least)\b/.test(text)) return { answer: `I can't say which did ${/\b(?:worst|least)\b/.test(text) ? "worst" : "best"}: only **${clean(known[0].w.name)}** has a gain or loss recorded, ${moved(known[0])}.\n${rows.map((r) => line(r.w.name, `worth ${both(r.w)}, ${moved(r).replaceAll("**", "")}`)).join("\n")}${why}` };
-        return { answer: `**${clean(known[0].w.name)}** did ${/\b(?:worst|least)\b/.test(text) ? "worst" : "best"} of those with a gain or loss recorded: ${moved(known[0])}.\n${rows.map((r) => line(r.w.name, `worth ${both(r.w)}, ${moved(r).replaceAll("**", "")}`)).join("\n")}${why}` };
+      const rows = chosen.map((w) => ({ w, ...figures.each.get(w.id) }));
+      // Only what someone typed: nothing is worked out from a balance, and no market price is looked up.
+      const moved = (r) => (r.gain === null ? "what you put in is not recorded" : r.gain === 0 ? "no change" : `a ${r.gain > 0 ? "gain" : "loss"} of **${both(r.w, Math.abs(r.gain))}**${r.percent === null ? "" : `, ${shareText(Math.abs(r.percent))} of what you put in`}`);
+      const bare = (r) => moved(r).replaceAll("**", ""), put = (r) => (r.putIn === null ? "" : `${both(r.w, r.putIn)} put in, `);
+      const why = rows.some((r) => r.putIn === null) ? "\n\n_I can't say how one has done until you add what you put in: open the wallet in Daily and choose Add what you put in._" : "\n\n_Barakah doesn't look up market prices: each worth is the one in your wallet._";
+      const list = rows.map((r) => line(r.w.name, `worth ${both(r.w, r.worth)}, ${put(r)}${bare(r)}`)).join("\n");
+      if (/\b(?:best|worst|better|well|most|least)\b/.test(text) && rows.length > 1 && /\b(?:which|what|best|worst)\b/.test(text)) {
+        const low = /\b(?:worst|least)\b/.test(text), known = rows.filter((r) => r.percent !== null).sort((x, y) => (y.percent - x.percent) * (low ? -1 : 1));
+        if (known.length < 2) return { answer: `I can't say which did ${low ? "worst" : "best"}: ${known.length ? `only **${clean(known[0].w.name)}** has` : "none of your investments has"} what you put in recorded.\n${list}${why}` };
+        return { answer: `**${clean(known[0].w.name)}** did ${low ? "worst" : "best"}${known.length < rows.length ? " of those with what you put in recorded" : ""}: ${moved(known[0])}.\n${list}${why}` };
       }
       if (rows.length === 1) {
         const [r] = rows;
-        const lead = /\b(?:gain\w*|profits?|made?|making|lost|lose|losing|loss|returns?|grow\w*|grew|worth (?:more|less)|gone (?:up|down))\b/.test(text) && !r.grown ? `I can't say. **${clean(r.w.name)}** has no gain or loss recorded.` : `**${clean(r.w.name)}** is worth **${both(r.w)}** now.`;
-        return { answer: `${lead}\n${line("Worth now", both(r.w))}\n${line("Put in", both(r.w, r.put))}\n${line("Growth", moved(r).replaceAll("**", ""))}${why}` };
+        const lead = asksGain && r.gain === null ? `I can't say if **${clean(r.w.name)}** ${/\bworth (?:more|less)\b/.test(text) ? "is worth more or less than you paid" : "has made a gain or a loss"}: what you put in is not recorded.` : asksGain ? `**${clean(r.w.name)}** has ${moved(r)}.` : `**${clean(r.w.name)}** is worth **${both(r.w, r.worth)}** now.`;
+        return { answer: `${lead}\n${line("Worth now", both(r.w, r.worth))}\n${line("You put in", r.putIn === null ? "not recorded" : both(r.w, r.putIn))}${r.gain === null ? "" : `\n${line(gainWord(r.gain), r.gain ? `${both(r.w, Math.abs(r.gain))}${r.percent === null ? "" : ` (${shareText(Math.abs(r.percent))})`}` : "none")}`}${r.cash === null ? "" : `\n${line("Cash in it", both(r.w, r.cash))}\n${line("In investments", both(r.w, r.inside))}`}${why}` };
       }
-      const [now, put, grown] = [inOne(chosen), sum(rows, (r) => sums.convert(r.put, r.w.currency, sums.currency)), sum(rows, (r) => sums.convert(r.grown, r.w.currency, sums.currency))];
-      return { answer: `Your investments are worth **${money(sums.currency, now)}** now. You put in ${money(sums.currency, put)}, and ${grown ? `${money(sums.currency, Math.abs(grown))} of ${grown > 0 ? "growth" : "loss"} is recorded` : "no gain or loss is recorded"}.\n${rows.map((r) => line(r.w.name, `worth ${both(r.w)}, ${both(r.w, r.put)} put in, ${moved(r).replaceAll("**", "")}`)).join("\n")}${why}` };
+      const all = sums.investing(chosen), one = (n) => money(sums.currency, n);
+      const told = all.putIn === null ? "What you put in is not recorded." : `You put in ${one(all.putIn)}, and that is ${all.gain ? `a ${all.gain > 0 ? "gain" : "loss"} of ${one(Math.abs(all.gain))}` : "no change"}.${knownText(all) ? ` ${knownText(all)}, so this is about ${all.known === 1 ? "that one" : "those"}.` : ""}`;
+      return { answer: `Your investments${chosen === invested || named.length ? "" : " there"} are worth **${one(all.worth)}** now. ${told}\n${list}${why}` };
     }
   }
 
   // ---- What was put into one thing: "how much have we put in SIP since 2025" ----
   let m = text.replace(/\bhow much (?!money\b|have\b|has\b|did\b|do\b)((?:the |my |our )?\w+(?: \w+)?) (have|did|do) (i|we) (?:done|do|made|make|put in|paid|pay|invest(?:ed)?)\b/, "how much $2 $3 put into $1").replace(/^\W*(?:the |my |our )?total (?:amount )?(?:put|invested|paid|contributed|moved) (?:in ?to|in|towards?) /, "how much have i put into ").match(/\bhow much (?:money )?(?:have|has|did|do) (?:i|we) (?:\w+ )?(?:put|paid|pay|invest(?:ed)?|contributed?|save[d]?) (?:in ?to|in|towards?) (?:the |my |our )?(.+?)(?=\s+(?:since|in|so far|this|last|from|until|over|till|each|every|a month|altogether|in total)\b|[?.!]*$)/);
   if (m) {
+    const held = period ? [] : ((words) => (words.length ? invested.filter((w) => holds(w.name, words)) : []))(naming(m[1]));
+    const part = period ? null : held.length ? held : inPart(naming(m[1]));
+    const all = part?.length ? sums.investing(part) : null;
+    if (all?.known) {
+      const unit = part.length === 1 ? part[0].currency : sums.currency, one = part.length === 1 ? all.each.get(part[0].id) : all;
+      return { answer: `You put in **${money(unit, one.putIn)}** so far. It is worth ${money(unit, all.known < all.count ? sums.investing(part.filter((w) => w.start != null)).worth : one.worth)} now${one.gain ? `, a ${one.gain > 0 ? "gain" : "loss"} of ${money(unit, Math.abs(one.gain))}` : ""}.${knownText(all) ? ` ${knownText(all)}, so this is about ${all.known === 1 ? "that one" : "those"}.` : ""}${part.length > 1 ? `\n${part.map((w) => line(w.name, all.each.get(w.id).putIn === null ? "what you put in is not recorded" : `${both(w, all.each.get(w.id).putIn)} put in, worth ${both(w)}`)).join("\n")}` : ""}` };
+    }
     const words = naming(m[1]), into = words.length ? open.filter((w) => ["investing", "retirement", "children", "savings"].includes(w.kind) && holds(w.name, words)) : [];
     const rows = past.filter((e) => e.type === "transfer" && during(period)(e) && words.length && (holds(e.note || "", words) || into.some((w) => w.id === e.to)));
     if (rows.length) {
@@ -317,6 +329,7 @@ export function ownMoney(said, { book, sums, today, money, span = null }) {
       const total = sum(rows, (e) => (same ? e.amount : sums.worth(e))), unit = same ? from.currency : sums.currency, months = new Set(rows.map((e) => e.date.slice(0, 7))).size;
       return { answer: `You put **${money(unit, total)}**${unit === sums.currency ? "" : ` (${money(sums.currency, sums.convert(total, unit, sums.currency))})`} into ${clean(m[1].length < 5 ? m[1].toUpperCase() : m[1])} ${period?.name || "so far"}: ${rows.length} ${rows.length === 1 ? "payment" : "payments"} in ${months} ${months === 1 ? "month" : "months"}, the latest on ${longDay(rows.reduce((a, e) => (e.date > a ? e.date : a), ""))}.` };
     }
+    if (part?.length) return { answer: `What you put into ${part.length === 1 ? `**${clean(part[0].name)}**` : "these wallets"} is not recorded. It is worth ${money(sums.currency, all.worth)} now. To follow it, open the wallet in Daily and choose **Add what you put in**.` };
   }
 
   // ---- Cash everywhere, and what is in the bank ----

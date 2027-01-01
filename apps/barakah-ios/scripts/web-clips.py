@@ -4,6 +4,8 @@
 import re, subprocess, sys
 from pathlib import Path
 
+from steady_island import island
+
 work, here = Path(sys.argv[1]), Path(__file__).resolve().parent
 web = here.parents[1] / "barakah-web"
 out = web / "public/clips/ios"
@@ -33,7 +35,8 @@ for log in sorted(work.glob("test*.log")):
         if guide not in wanted or guide in made:
             continue
         name = NAMED.get(guide, guide)
-        ffmpeg("-i", raw, "-vf", f"fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=30,trim=start={float(a) - began:.2f}:duration={float(b) - float(a):.2f},setpts=PTS-STARTPTS,scale=804:-2",
+        pill, over = island(804)
+        ffmpeg("-i", raw, "-filter_complex", f"{pill};[0:v]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=30,trim=start={float(a) - began:.2f}:duration={float(b) - float(a):.2f},setpts=PTS-STARTPTS,scale=804:-2[v];[v]{over}",
                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", cut)
         subprocess.run(["sh", here / "tighten-clip.sh", cut, name, "0.7"], check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         film = out / f"{name}.mp4"

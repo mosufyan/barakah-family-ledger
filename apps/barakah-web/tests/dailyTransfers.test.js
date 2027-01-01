@@ -150,9 +150,9 @@ describe("Saved", () => {
 
 describe("cash in a brokerage wallet", () => {
   const brokerage = (cash) => ({ id: "ba", name: "Brokerage", kind: "investing", icon: "chart.bar.fill", color: "#1F9E7A", currency: "USD", opening: 6000, inNetWorth: true, archived: false, ...(cash === undefined ? {} : { cash }) });
-  it("splits the balance into cash and invested", () => {
-    expect(cashSplit(brokerage(2000), 6000)).toEqual({ cash: 2000, invested: 4000 });
-    expect(cashSplit(brokerage(9000), 6000)).toEqual({ cash: 6000, invested: 0 });
+  it("splits the balance into cash and investments", () => {
+    expect(cashSplit(brokerage(2000), 6000)).toEqual({ cash: 2000, inside: 4000 });
+    expect(cashSplit(brokerage(9000), 6000)).toEqual({ cash: 6000, inside: 0 });
     expect(cashSplit(brokerage(), 6000)).toBeNull();
     expect(cashSplit({ ...brokerage(100), kind: "spending" }, 6000)).toBeNull();
   });

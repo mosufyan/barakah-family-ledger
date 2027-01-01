@@ -9,8 +9,12 @@ import {
   billEntry, categoryOf, countWords, NOTE_MOST, coins, HOLDS_CASH, countriesOf, countryOf, dailySums, exchange, FLOWS, frequent, INSIGHTS, insightsOf, INVESTING, investingGuess, keepSending, KINDS, moneyText, newId, openCategories, openWallets, postBills, put, removeWallet, sectionCountry, sendAsks, settle, showIn, shownBalance, stopSending, symbolOf, typedValue, TYPES, usualCategory, usualWallet, walletOf, wantedBalance,
 } from "./book.js";
 import { addDays, addMonths, dateOf, firstTime, makeDay, monthLength, nextTime, REPEATS, weekday } from "./day.js";
+import { allColors, COLOR_PAGES, fillColor, isDarkened, originalColors, pageColors, shadesOf } from "../pageColors.js";
+import { getTheme } from "../theme.js";
 import { COLORS, icon, iconName, ICONS, PAGE_COLORS } from "./icons.js";
-import { changeDaily, daily, nameOf, shareDaily } from "./store.js";
+import { changeDaily, daily, liveRates, nameOf, oldFixedFirst, oldFixedLines, shareDaily } from "./store.js";
+import { feeEntry, lastRate, pairOf, rememberRate, todaysRate, TransferRate, usedMyRate } from "./transferRate.js";
+import { addRepeating } from "./oldFixed.js";
 import { cloudAddReceipt, cloudReceipt, cloudReceipts, cloudRemoveReceipt } from "../cloud.js";
 import { pageAsCsv, readWorkbook } from "../readWorkbook.js";
 import { DATA_PAGE } from "../barakahData.js";
@@ -24,7 +28,7 @@ const text = (name, value, more = "") => `<input name="${name}" value="${e(value
 const toggle = (name, label, on, more = "") => `<label class="d-toggle"><span>${label}</span><input type="checkbox" role="switch" name="${name}" ${on ? "checked" : ""} ${more} /></label>`;
 const options = (list, value) => list.map(([id, name]) => `<option value="${e(id)}" ${String(id) === String(value ?? "") ? "selected" : ""}>${e(name)}</option>`).join("");
 const select = (name, list, value, more = "") => `<select name="${name}" ${more}>${options(list, value)}</select>`;
-const money = (name, currency, value, label) => `<span class="d-money"><i>${symbolOf(currency)}</i><input name="${name}" value="${e(value)}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${e(label)} in ${e(MONEY.get(currency)?.name ?? currency)}" /><output></output></span>`;
+const money = (name, currency, value, label, more = "") => `<span class="d-money"><i>${symbolOf(currency)}</i><input name="${name}" value="${e(value)}" ${more} inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${e(label)} in ${e(MONEY.get(currency)?.name ?? currency)}" /><output></output></span>`;
 const radios = (name, list, value) => `<div class="d-segments is-plain" role="radiogroup">${list.map(([id, label]) => `<label><input type="radio" name="${name}" value="${id}" ${id === value ? "checked" : ""} /><span>${label}</span></label>`).join("")}</div>`;
 const swatches = (name, list, value) => `<fieldset class="d-swatches"><legend>Colour</legend>${Object.entries({ ...list, ...(list[value] ? {} : { [value]: "Now" }) }).map(([color, label]) => `<label data-css="--tint:${e(color)}" title="${label}"><input type="radio" name="${name}" value="${e(color)}" ${color === value ? "checked" : ""} aria-label="${label}" /></label>`).join("")}</fieldset>`;
 const icons = (value, color) => `<fieldset class="d-icons" data-css="--tint:${e(color)}"><legend>Icon</legend>${ICONS.map((name) => `<label title="${iconName(name)}"><input type="radio" name="icon" value="${name}" ${name === value ? "checked" : ""} aria-label="${iconName(name)}" />${icon(name)}</label>`).join("")}</fieldset>`;
@@ -36,17 +40,22 @@ const categoryOptions = (flow, keep) => daily.book.groups.filter((g) => g.type =
 
 /**
  * A form in a window. `body()` is drawn again whenever `redraw()` is called, and typed values are read first.
+ * With `foot`, the button is at the bottom under that name, and the window stays open after it.
  * @param {{ title: string, save?: string, body: () => string, read?: (form: HTMLFormElement) => void, ready?: () => boolean,
- *   submit?: () => (Promise<void> | void), remove?: { name: string, title: string, words: string, yes: string, run: () => Promise<void> }, on?: (event: Event, redraw: () => void) => void, wide?: boolean }} o
+ *   foot?: () => string, submit?: () => (Promise<void> | void), remove?: { name: string, title: string, words: string, yes: string, run: () => Promise<void> }, on?: (event: Event, redraw: () => void) => void, wide?: boolean }} o
  */
 export function sheet(o) {
-  const dialog = openDialog(o.title, `<form class="d-form" novalidate><header><button type="button" class="d-link" data-share-cancel>${o.submit ? "Cancel" : "Close"}</button><h2>${e(o.title)}</h2>${o.submit ? `<button type="submit" class="primary">${o.save || "Save"}</button>` : "<span></span>"}</header><p class="d-problem" role="alert"></p><div class="d-form-body"></div></form>`, `daily-sheet${o.wide ? " is-wide" : ""}`);
+  const dialog = openDialog(o.title, `<form class="d-form" novalidate><header><button type="button" class="d-link" data-share-cancel>${o.submit && !o.foot ? "Cancel" : "Close"}</button><h2>${e(o.title)}</h2>${o.submit && !o.foot ? `<button type="submit" class="primary">${o.save || "Save"}</button>` : "<span></span>"}</header><p class="d-problem" role="alert"></p><div class="d-form-body"></div>${o.foot ? '<footer class="r-make"><button type="submit" class="primary"></button></footer>' : ""}</form>`, `daily-sheet${o.wide ? " is-wide" : ""}`);
   const form = dialog.querySelector("form");
   const place = form.querySelector(".d-form-body");
   const problem = form.querySelector(".d-problem");
   const save = form.querySelector('[type="submit"]');
   let busy = false;
-  const check = () => save && (save.disabled = busy || (o.ready ? !o.ready() : false));
+  const check = () => {
+    if (!save) return;
+    save.disabled = busy || (o.ready ? !o.ready() : false);
+    if (o.foot) save.textContent = busy ? "Making it…" : o.foot();
+  };
   const sums = () => form.querySelectorAll(".d-money input").forEach((input) => {
     const read = typedValue(input.value);
     const sum = /\d.*[+\-−]/.test(input.value) ? read : null;
@@ -97,7 +106,7 @@ export function sheet(o) {
     check();
     try {
       await work();
-      dialog.close();
+      if (!o.foot) dialog.close();
     } catch (error) {
       problem.textContent = error?.message || "Something went wrong. Try again.";
       problem.scrollIntoView({ block: "nearest" });
@@ -294,13 +303,22 @@ export function entryForm(from) {
   const madeBill = newId();
   const moneyIn = (id) => walletOf(daily.book, id)?.currency;
   let typed = isNew ? "" : typedText(entry.amount, moneyIn(entry.wallet));
-  let arrived = entry.toAmount === undefined ? "" : typedText(entry.toAmount, moneyIn(entry.to));
   let repeats = from.bill?.repeats ?? from.repeats ?? "";
-  const exchanged = () => entry.type === "transfer" && entry.to && moneyIn(entry.wallet) !== moneyIn(entry.to);
+  const exchanged = () => Boolean(entry.type === "transfer" && moneyIn(entry.wallet) && moneyIn(entry.to)) && moneyIn(entry.wallet) !== moneyIn(entry.to);
+  const cross = new TransferRate({ mine: isNew && usedMyRate(), first: !isNew && exchanged()
+    ? { amount: typedValue(typed, moneyIn(entry.wallet)), toAmount: entry.toAmount, arrived: sums.arrived(entry), from: moneyIn(entry.wallet), to: moneyIn(entry.to) } : undefined });
+  const madeFee = newId();
+  let feeText = "";
+  const pair = () => [moneyIn(entry.wallet), moneyIn(entry.to)];
+  const todays = () => todaysRate(liveRates(), ...pair());
+  const follow = () => {
+    if (!exchanged()) return;
+    if (cross.from && cross.from !== moneyIn(entry.wallet)) feeText = "";
+    cross.follow(...pair(), typedValue(typed, moneyIn(entry.wallet)), () => (cross.mode === "mine" ? lastRate(daily.book, ...pair()) ?? todays() : null));
+  };
   const fitTransfer = () => {
     if (entry.type !== "transfer") {
       delete entry.to;
-      arrived = "";
     } else if (!entry.to) {
       const from = walletOf(daily.book, entry.wallet);
       const others = openWallets(daily.book).filter((w) => w.id !== entry.wallet);
@@ -310,12 +328,28 @@ export function entryForm(from) {
   };
   fitTransfer();
   const ready = () => typedValue(typed) > 0 && moneyIn(entry.wallet) && categoryOf(daily.book, entry.category) && /^\d{4}-\d\d-\d\d$/.test(entry.date) &&
-    (entry.type !== "transfer" || (moneyIn(entry.to) && entry.to !== entry.wallet)) && (!exchanged() || !arrived || typedValue(arrived) > 0);
+    (entry.type !== "transfer" || (moneyIn(entry.to) && entry.to !== entry.wallet)) && (!exchanged() || !cross.problem(todays())) && (!takesFee() || !feeText.trim() || typedValue(feeText) >= 0);
   const lower = (words) => (["Today", "Tomorrow", "Yesterday"].includes(words) ? words.toLowerCase() : words);
   // A later date can count now ("Add now", as in Buddy) or wait for its day ("Schedule").
   // A new one counts now; one already saved keeps what it was.
   let addNow = from.entry && !isNew ? from.entry.now === true : true;
   const later = () => !repeats && !from.bill && entry.date > sums.today;
+  // A fee is one more expense, so only for a new transfer that happens once and counts now.
+  const takesFee = () => isNew && exchanged() && !repeats && !(later() && !addNow);
+  const arrivesText = () => {
+    const sum = cross.arrived(todays());
+    return sum > 0 && !cross.problem(todays()) ? moneyText(moneyIn(entry.to), sum) : "–";
+  };
+  const feeWords = () => (typedValue(feeText) < 0 ? "Use a number above 0." : `Optional. Saved as an expense of its own in ${walletOf(daily.book, entry.wallet).name}.`);
+  const crossing = () => {
+    const { one, more } = pairOf(...pair());
+    const words = `<small id="d-rate-words" role="status" class="${cross.problem(todays()) ? "is-bad" : ""}">${e(cross.words(todays()))}</small>`;
+    const mine = cross.mode === "mine";
+    return `<div class="d-field d-rate" role="group" aria-label="Exchange rate">${radios("rate", [["today", "Today's rate"], ["mine", "My rate"]], cross.mode)}${mine ? "" : words}</div>
+      ${mine ? field(`1 ${one} =`, money("myRate", more, cross.rateText, `1 ${MONEY.get(one)?.name ?? one}`)) + field("Arrives as", money("arrived", moneyIn(entry.to), cross.arrivedText, "Amount that arrives")).replace("</label>", `${words}</label>`)
+        : `<div class="d-pair"><span>Arrives as</span><strong id="d-arrives">${e(arrivesText())}</strong></div>`}
+      ${takesFee() ? field("Fee", money("fee", moneyIn(entry.wallet), feeText, "Fee"), e(feeWords())) : ""}`;
+  };
   const whenWords = () => (addNow ? `It is in your wallet now, dated ${lower(dayWords(entry.date))}.` : `It counts in your wallet from ${lower(dayWords(entry.date))}.`);
   const repeatWords = () => {
     if (!repeats) return "";
@@ -339,12 +373,12 @@ export function entryForm(from) {
   const form = sheet({
     fixed: looking,
     title: looking ? (from.bill ? `Repeating ${name}` : name[0].toUpperCase() + name.slice(1)) : from.bill ? `Edit repeating ${name}` : `${isNew ? "New" : "Edit"} ${name}`, ready, focus: !looking,
-    body: () => `${radios("type", Object.entries(TYPES), entry.type)}
+    body: () => `${follow() ?? ""}${radios("type", Object.entries(TYPES), entry.type)}
       <div class="d-big-money">${money("amount", moneyIn(entry.wallet) ?? "USD", typed, "Amount")}</div>
       ${entry.type === "transfer" ? "" : `<button type="button" class="d-pick" data-go="category"><span>Category</span><strong>${categoryBadge(entry.category, "is-small")}${e(categoryOf(daily.book, entry.category)?.name ?? "Choose")}</strong></button>`}
       ${walletRow("wallet", entry.type === "transfer" ? "From" : "Wallet", entry.wallet)}
       ${entry.type === "transfer" ? `${walletRow("to", "To", entry.to)}<button type="button" class="d-link" data-go="swap">Swap the two wallets</button>` : ""}
-      ${exchanged() ? field("Arrives as", money("arrived", moneyIn(entry.to), arrived, "Amount that arrives").replace('placeholder="0"', `placeholder="${typedValue(typed) > 0 ? typedText(coins(moneyIn(entry.to), daily.sums.convert(typedValue(typed), moneyIn(entry.wallet), moneyIn(entry.to))), moneyIn(entry.to)) : "0"}"`), arrived || !typedValue(typed) ? " " : `About ${moneyText(moneyIn(entry.to), daily.sums.convert(typedValue(typed), moneyIn(entry.wallet), moneyIn(entry.to)))} at today's rate. Type the real amount if you know it.`) : ""}
+      ${exchanged() ? crossing() : ""}
       ${field("Note", `${text("note", entry.note, `maxlength="${NOTE_MOST}" data-count autocomplete="off" aria-describedby="d-note-count"`)}<small class="d-count" id="d-note-count" role="status"></small>`)}
       ${pickRow("date", from.bill ? "Next on" : "Date", badge("calendar", entry.date === sums.today ? "#2FB79A" : "#4A7FB5", "is-small"), dayWords(entry.date))}
       ${pickRow("repeats", "Repeat", rhythmBadge(...rhythmOf(repeats)), repeats ? REPEATS[repeats] : "Never", repeatWords())}
@@ -357,16 +391,22 @@ export function entryForm(from) {
       const at = form.elements;
       entry.note = at.note.value.slice(0, NOTE_MOST);
       typed = at.amount.value;
-      if (at.arrived) {
-        arrived = at.arrived.value;
-        // The amount that will arrive shows while the amount is typed: it was "0" until the form redrew.
-        const sent = typedValue(typed, moneyIn(entry.wallet));
-        const about = sent > 0 ? coins(moneyIn(entry.to), daily.sums.convert(sent, moneyIn(entry.wallet), moneyIn(entry.to))) : 0;
-        at.arrived.placeholder = about > 0 ? typedText(about, moneyIn(entry.to)) : "0";
-        const hint = at.arrived.closest(".d-field")?.querySelector("small");
-        if (hint) hint.hidden = Boolean(arrived) || !(about > 0);
-        if (hint && about > 0) hint.textContent = `About ${moneyText(moneyIn(entry.to), about)} at today's rate. Type the real amount if you know it.`;
+      if (at.fee) feeText = at.fee.value;
+      // Only one of the two boxes was typed in: the other still shows what it was given.
+      if (at.myRate && at.myRate.value !== cross.rateText) cross.typeRate(at.myRate.value);
+      else if (at.arrived && at.arrived.value !== cross.arrivedText) cross.typeArrived(at.arrived.value);
+      follow();
+      for (const [box, value] of [[at.myRate, cross.rateText], [at.arrived, cross.arrivedText]]) if (box && box.value !== value) box.value = value;
+      const words = form.querySelector("#d-rate-words");
+      if (words) {
+        const say = cross.words(todays());
+        if (words.textContent !== say) words.textContent = say;
+        words.classList.toggle("is-bad", Boolean(cross.problem(todays())));
       }
+      const arrives = form.querySelector("#d-arrives");
+      if (arrives) arrives.textContent = arrivesText();
+      const feeHint = at.fee?.closest(".d-field").querySelector("small");
+      if (feeHint) feeHint.textContent = feeWords();
       if (at.when) addNow = at.when.value === "now";
       if (at.off.checked) entry.off = true;
       else delete entry.off;
@@ -421,7 +461,6 @@ export function entryForm(from) {
         if (go === "wallet" || go === "to") {
           const other = go === "wallet" ? entry.to : entry.wallet;
           return pickWallet(go === "to" ? "To wallet" : entry.type === "transfer" ? "From wallet" : "Wallet", entry[go], (id) => {
-            if (entry[go] !== id) arrived = "";
             entry[go] = id;
             fitTransfer();
             redraw();
@@ -431,7 +470,6 @@ export function entryForm(from) {
         if (go === "repeats") return pickRepeat(repeats, (id) => { repeats = id; redraw(); }, !from.bill);
         if (go === "swap") {
           [entry.wallet, entry.to] = [entry.to, entry.wallet];
-          arrived = "";
         }
         return redraw();
       }
@@ -441,7 +479,8 @@ export function entryForm(from) {
         fitTransfer();
         form.dialog.querySelector("h2").textContent = from.bill ? `Edit repeating ${entry.type}` : `${isNew ? "New" : "Edit"} ${entry.type}`;
       }
-      if (["type", "when"].includes(event.target.name)) redraw();
+      if (event.target.name === "rate") cross.choose(event.target.value, todays() ?? lastRate(daily.book, ...pair()));
+      if (["type", "when", "rate"].includes(event.target.name)) redraw();
       return null;
     },
     submit: looking ? null : () => {
@@ -451,9 +490,14 @@ export function entryForm(from) {
       if (later() && addNow) saved.now = true;
       else delete saved.now;
       // Kept with the entry, so a later change of rate does not move an old balance.
-      if (exchanged()) saved.toAmount = typedValue(arrived, moneyIn(entry.to)) ?? coins(moneyIn(entry.to), daily.sums.convert(amount, moneyIn(entry.wallet), moneyIn(entry.to)));
-      else delete saved.toAmount;
-      if (!repeats) return changeDaily((next) => put(next.entries, saved));
+      if (exchanged()) saved.toAmount = cross.toSave(todays());
+      if (!exchanged() || saved.toAmount === undefined) delete saved.toAmount;
+      if (exchanged() && isNew) rememberRate(cross.mode);
+      const paid = takesFee() ? typedValue(feeText, moneyIn(entry.wallet)) : 0;
+      if (!repeats) return changeDaily((next) => {
+        put(next.entries, saved);
+        if (paid > 0) put(next.entries, feeEntry(next, saved, paid, madeFee, usualCategory(next, "expense")));
+      });
       const first = firstTime(repeats, saved.date);
       const bill = from.bill ? { ...from.bill } : { id: madeBill, start: first, next: first };
       // Only a new day or rhythm moves the start: the 31st stays the 31st.
@@ -483,6 +527,47 @@ export function entryForm(from) {
       : { name: "Delete", title: "Delete this transaction?", words: "The wallet's balance changes back, and any receipts on it are deleted too.", yes: "Delete", run: () => changeDaily((next) => { next.entries = next.entries.filter((x) => x.id !== entry.id); }) },
   });
   return form;
+}
+
+/** Family's old fixed costs, to make repeating here. Nothing is chosen at first, and Family's own list is never changed. */
+export function oldFixedForm({ toast }) {
+  const first = oldFixedFirst();
+  const list = oldFixedLines().map((line) => ({ ...line, on: false, made: newId(), typed: line.amount > 0 ? typedText(line.amount, line.currency) : "", wallet: line.wallets[0] ?? "", date: first }));
+  const chosen = () => list.filter((x) => x.on);
+  const complete = (x) => typedValue(x.typed, x.currency) > 0 && walletOf(daily.book, x.wallet) && categoryOf(daily.book, x.category) && x.date >= daily.sums.today;
+  const row = (x, i) => `<section class="d-old-line ${x.on ? "is-on" : ""}" aria-label="${e(x.name)}">
+    <label class="d-toggle"><span><strong>${e(x.name)}</strong><small>${x.flag} ${e(x.place)} · ${e(x.was)}</small>${x.wallets.length ? "" : `<small class="d-old-need">Add a wallet in ${e(x.moneyName)} first.</small>`}</span><input type="checkbox" role="switch" name="on-${i}" ${x.on ? "checked" : ""} ${x.wallets.length ? "" : "disabled"} /></label>
+    ${x.on ? `${field("Amount a month", money(`amount-${i}`, x.currency, x.typed, `${x.name}, amount a month`))}
+      ${walletRow(`wallet-${i}`, "Wallet", x.wallet)}
+      ${pickRow(`category-${i}`, "Category", categoryBadge(x.category, "is-small"), categoryOf(daily.book, x.category)?.name ?? "Choose")}
+      ${pickRow(`date-${i}`, "First on", badge("calendar", "#4A7FB5", "is-small"), dayWords(x.date))}` : ""}</section>`;
+  return sheet({
+    title: "Old fixed costs", save: "Add", wide: true,
+    ready: () => chosen().length > 0 && chosen().every(complete),
+    body: () => `<h3>From your old fixed costs</h3><p class="muted">Family no longer keeps fixed costs. Choose what you still pay, and Daily adds it every month.</p>
+      <p class="d-old-note">${badge("alert", "#DDA033", "is-small")}<span>These become real expenses. Leave out anything you already record, or it counts twice.</span></p>${list.map(row).join("")}`,
+    read(form) {
+      list.forEach((x, i) => {
+        const at = form.elements[`on-${i}`], amount = form.elements[`amount-${i}`];
+        if (at) x.on = at.checked && x.wallets.length > 0;
+        if (amount) x.typed = amount.value;
+      });
+    },
+    on(event, redraw) {
+      if (event.type === "input") return event.target.name.startsWith("on-") ? redraw() : null;
+      const [go, i] = (event.target.closest("[data-go]")?.dataset.go ?? "").split("-"), x = list[i];
+      if (!x) return null;
+      const set = (key) => (value) => { x[key] = value; redraw(); };
+      if (go === "wallet") return pickWallet("Wallet", x.wallet, set("wallet"), "", x.wallets);
+      if (go === "category") return pickCategory("expense", x.category, set("category"));
+      return pickDay("First on", x.date, set("date"), daily.sums.today);
+    },
+    async submit() {
+      const picks = chosen().map((x) => ({ id: x.made, name: x.name, amount: typedValue(x.typed, x.currency), wallet: x.wallet, category: x.category, date: x.date }));
+      await changeDaily((next) => addRepeating(next, picks, daily.sums.today));
+      toast(`${picks.length} repeating ${picks.length === 1 ? "transaction" : "transactions"} added`);
+    },
+  });
 }
 
 const flowOf = (type) => (type === "transfer" ? "savings" : type);
@@ -518,11 +603,11 @@ const tile = (id, chosen, look, name, more = "") =>
   `<button type="button" class="d-chip" data-go="pick" data-id="${e(id)}" ${id === chosen ? 'aria-current="true"' : ""}>${look}<span class="d-chip-words"><span>${e(name)}</span>${more ? `<small>${more}</small>` : ""}</span></button>`;
 const tiles = (title, list) => (list.length ? `${title ? `<h3>${title}</h3>` : ""}<div class="d-chips">${list.join("")}</div>` : "");
 
-/** A wallet, chosen from tiles: the ones used most first, then each country or kind. */
-export function pickWallet(title, chosen, done, leaveOut = "") {
+/** A wallet, chosen from tiles: the ones used most first, then each country or kind. `only` keeps to the ones with these ids. */
+export function pickWallet(title, chosen, done, leaveOut = "", only = null) {
   const { book, sums } = daily;
   const balances = sums.balances();
-  const open = book.wallets.filter((w) => w.id !== leaveOut && (!w.archived || w.id === chosen));
+  const open = book.wallets.filter((w) => w.id !== leaveOut && (!w.archived || w.id === chosen) && (!only || only.includes(w.id)));
   const one = (w) => tile(w.id, chosen, badge(w.icon, w.color, "is-small"), w.name, e(moneyText(w.currency, balances.get(w.id) ?? 0, book.settings.decimals)));
   const used = new Map();
   book.entries.slice(-300).forEach((x) => used.set(x.wallet, (used.get(x.wallet) ?? 0) + 1));
@@ -563,7 +648,8 @@ export function pickRepeat(chosen, done, never = true) {
 const monthWords = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const dayLetters = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
 const dayFull = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-export function pickDay(title, chosen, done) {
+/** `from` is the earliest day that can be chosen, when there is one. */
+export function pickDay(title, chosen, done, from = "") {
   const now = daily.sums.today;
   let shown = (chosen || now).slice(0, 7);
   const rows = () => {
@@ -573,11 +659,11 @@ export function pickDay(title, chosen, done) {
     const blanks = (weekday(first) - start + 7) % 7;
     const heads = Array.from({ length: 7 }, (_, i) => dayLetters.format(dateOf(addDays("2024-09-01", (start - 1 + i) % 7))));
     const days = Array.from({ length: monthLength(year, month) }, (_, i) => makeDay(year, month, i + 1));
-    const quick = [["Today", now], ["Yesterday", addDays(now, -1)], ["Tomorrow", addDays(now, 1)]];
+    const quick = [["Today", now], ["Yesterday", addDays(now, -1)], ["Tomorrow", addDays(now, 1)]].filter(([, day]) => day >= from);
     return `${tiles("", quick.map(([name, day]) => tile(day, chosen, badge("calendar", day === now ? "#2FB79A" : "#4A7FB5", "is-small"), name, e(dayFull.format(dateOf(day))))))}
       <div class="d-calendar" role="group" aria-label="${e(monthWords.format(dateOf(first)))}">
         <div class="d-calendar-head"><button type="button" data-go="page-1" aria-label="Month before">${icon("left")}</button><strong>${e(monthWords.format(dateOf(first)))}</strong><button type="button" data-go="page1" aria-label="Month after">${icon("right")}</button></div>
-        <div class="d-calendar-grid">${heads.map((h) => `<span class="d-calendar-day" aria-hidden="true">${e(h)}</span>`).join("")}${"<span></span>".repeat(blanks)}${days.map((day) => `<button type="button" data-go="pick" data-id="${day}" ${day === chosen ? 'aria-current="true"' : ""} ${day === now ? 'class="is-today"' : ""} aria-label="${e(dayWords(day))}">${Number(day.slice(8))}</button>`).join("")}</div>
+        <div class="d-calendar-grid">${heads.map((h) => `<span class="d-calendar-day" aria-hidden="true">${e(h)}</span>`).join("")}${"<span></span>".repeat(blanks)}${days.map((day) => `<button type="button" data-go="pick" data-id="${day}" ${day === chosen ? 'aria-current="true"' : ""} ${day === now ? 'class="is-today"' : ""} ${day < from ? "disabled" : ""} aria-label="${e(dayWords(day))}">${Number(day.slice(8))}</button>`).join("")}</div>
       </div>`;
   };
   rows.turn = (by) => { shown = addMonths(`${shown}-01`, by).slice(0, 7); };
@@ -630,7 +716,39 @@ const STARTS = [
   ["Loan", "debt", "building.columns.fill", "#6B7FA8"], ["Personal debt", "debt", "person.2.fill", "#C75F93"], ["Car loan", "debt", "car.fill", "#5B63A8"],
 ];
 
-export function walletForm(given) {
+/** What to store as put in before a wallet's transactions, when all of it so far comes to `typed`. */
+const startFor = (book, id, typed, { rates, today }) => {
+  const plain = { ...walletOf(book, id), start: 0 };
+  return coins(plain.currency, typed - dailySums(book, rates, today).investing([plain]).each.get(id).putIn);
+};
+const CASH_HINT = "Part of what it is worth now, not extra.";
+
+/** What an investing wallet is worth today and how much of it is cash, saved together. What was put in stays as it is. */
+export function valueForm(wallet) {
+  const say = (amount) => typedText(amount, wallet.currency);
+  let worth = say(coins(wallet.currency, daily.balances.get(wallet.id) || 0));
+  let cash = wallet.cash >= 0 ? say(wallet.cash) : "";
+  const read = (text) => typedValue(text, wallet.currency);
+  return sheet({
+    title: "Update value", ready: () => read(worth) !== null && (!cash.trim() || read(cash) >= 0 && read(cash) !== null),
+    body: () => `${field("Worth now", money("worth", wallet.currency, worth, "Worth now"))}${field("Cash in it", money("cash", wallet.currency, cash, "Cash in it"), CASH_HINT)}`,
+    read({ elements: at }) { [worth, cash] = [at.worth.value, at.cash.value]; },
+    submit() {
+      const { rates, today } = daily.sums;
+      return changeDaily((next) => {
+        const now = walletOf(next, wallet.id);
+        if (!now) return;
+        now.opening = coins(now.currency, read(worth) - (dailySums(next, rates, today).balances().get(now.id) - now.opening));
+        if (cash.trim()) now.cash = read(cash);
+        else delete now.cash;
+        now.valuedOn = today;
+      });
+    },
+  });
+}
+
+/** @param {object | null} given the wallet to change, or nothing for a new one @param {string} [first] the field to start in */
+export function walletForm(given, first = "") {
   const { book } = daily;
   const isNew = !given;
   const wallet = given ? { ...given } : { id: newId(), name: "", kind: "spending", icon: "creditcard.fill", color: "#3D7A9A", country: daily.sums.country || daily.sums.countries[0], currency: "", opening: 0, inNetWorth: true, archived: false };
@@ -643,19 +761,23 @@ export function walletForm(given) {
   let typed = untouched(kindShown);
   let goal = wallet.goal ? typedText(wallet.goal, wallet.currency) : "";
   let cashTyped = wallet.cash >= 0 ? typedText(wallet.cash, wallet.currency) : "";
+  const putNow = given ? daily.sums.investing([given]).each.get(given.id)?.putIn ?? null : null;
+  const putShown = putNow === null ? "" : typedText(putNow, wallet.currency);
+  let putTyped = putShown;
+  const invests = () => HOLDS_CASH.includes(wallet.kind);
   let usual = !isNew && book.settings.wallet === wallet.id;
   const count = book.entries.filter((x) => x.wallet === wallet.id || x.to === wallet.id).length;
   let secret = daily.sharing.private.includes(wallet.id);
   return sheet({
-    title: isNew ? "New wallet" : "Edit wallet", ready: () => Boolean(wallet.name.trim()),
+    title: isNew ? "New wallet" : "Edit wallet", focus: Boolean(first), ready: () => Boolean(wallet.name.trim()) && (!invests() || !putTyped.trim() || typedValue(putTyped, wallet.currency) !== null),
     body: () => `${isNew ? `<div class="d-starts" role="group" aria-label="Start from">${STARTS.map(([name, , picture, color], i) => `<button type="button" data-go="start" data-id="${i}" aria-pressed="${wallet.name === name}">${badge(picture, color)}<span>${name}</span></button>`).join("")}</div>` : ""}
       ${field("Name", text("name", wallet.name, 'maxlength="60" autocomplete="off"'))}
       ${field("Type", select("kind", Object.entries(KINDS), wallet.kind))}
       ${field("Country", `<select name="country"><optgroup label="Yours">${options(daily.sums.countries.map((c) => [c, flagged(c)]), wallet.country)}</optgroup><optgroup label="More countries">${options([...COUNTRIES.values()].filter((c) => !daily.sums.countries.includes(c.code)).map((c) => [c.code, `${flagOf(c.code)} ${c.name}`]), wallet.country)}</optgroup></select>`)}
       ${field("Currency", select("currency", currencyChoices(wallet.country, wallet.currency), wallet.currency, count ? "disabled" : ""), count ? "The currency can't change once a wallet has transactions." : "")}
-      ${field(wallet.kind === "debt" ? "Still to pay" : isNew ? "In it today" : "Balance now", money("balance", wallet.currency, typed, "Balance"))}
+      ${field(wallet.kind === "debt" ? "Still to pay" : invests() ? "Worth now" : isNew ? "In it today" : "Balance now", money("balance", wallet.currency, typed, invests() ? "Worth now" : "Balance"))}
+      ${invests() ? field("You put in so far", money("putIn", wallet.currency, putTyped, "You put in so far", first === "putIn" ? "data-first" : ""), "Everything you have moved in, less what you took out. Leave empty if you don't know.") + field("Cash in it", money("cash", wallet.currency, cashTyped, "Cash in it"), CASH_HINT) : ""}
       ${wallet.kind === "debt" ? "" : field("Goal", money("goal", wallet.currency, goal, "Goal"))}
-      ${HOLDS_CASH.includes(wallet.kind) ? field("Cash in it", money("cash", wallet.currency, cashTyped, "Cash in it"), "How much of the balance is cash, not invested. Leave empty if you don't track it.") : ""}
       ${wallet.kind === "debt" ? "" : field("Investment", select("invest", [["", "No"], ...INVESTING], wallet.invest ?? ""), wallet.invest ? "Money you move into this wallet can fill Investments in Barakah." : wallet.kind === "investing" ? "Say what it holds, and money you move into it can fill Investments in Barakah." : "")}
       ${toggle("inNetWorth", "Count in net worth", wallet.inNetWorth)}${toggle("usual", "Use for new transactions", usual)}
       ${daily.sharing.on ? `${toggle("private", "Private", secret)}<small class="muted">Nobody you share with sees this wallet or its transactions.</small>` : ""}
@@ -669,6 +791,7 @@ export function walletForm(given) {
       typed = at.balance.value;
       if (at.goal) goal = at.goal.value;
       if (at.cash) cashTyped = at.cash.value;
+      if (at.putIn) putTyped = at.putIn.value;
       usual = at.usual.checked;
     },
     on(event, redraw) {
@@ -684,7 +807,7 @@ export function walletForm(given) {
       const target = wallet.kind === "debt" ? null : typedValue(goal, wallet.currency);
       if (target > 0) saved.goal = target;
       else delete saved.goal;
-      const cash = HOLDS_CASH.includes(wallet.kind) && cashTyped.trim() ? typedValue(cashTyped, wallet.currency) : null;
+      const cash = invests() && cashTyped.trim() ? typedValue(cashTyped, wallet.currency) : null;
       if (cash >= 0 && cash !== null) saved.cash = cash;
       else delete saved.cash;
       const wanted = wantedBalance(wallet.kind, typedValue(typed, wallet.currency) ?? 0, isNew ? null : coins(wallet.currency, now));
@@ -698,7 +821,14 @@ export function walletForm(given) {
         const old = walletOf(next, saved.id);
         // What was in it at the start moves, so its transactions stay as they are.
         const moved = isNew || !old ? 0 : dailySums(next, rates, today).balances().get(saved.id) - old.opening;
-        put(next.wallets, { ...saved, opening: wanted === null ? old?.opening ?? saved.opening : coins(saved.currency, wanted - moved) });
+        const wallet = { ...saved, opening: wanted === null ? old?.opening ?? saved.opening : coins(saved.currency, wanted - moved) };
+        // Taken out with null: leaving one out says nothing, as an older app does (lib/dailyBook.js).
+        const note = (name, value) => { if (value != null) wallet[name] = value; else if (old?.[name] != null) wallet[name] = null; else delete wallet[name]; };
+        note("valuedOn", !invests() ? null : (isNew ? typed.trim() : wanted !== null) ? today : old?.valuedOn);
+        note("start", invests() ? old?.start : null);
+        put(next.wallets, wallet);
+        const all = putTyped.trim() ? typedValue(putTyped, saved.currency) : isNew && !wanted ? 0 : null;
+        if (invests() && (isNew || putTyped !== putShown)) note("start", all === null ? null : startFor(next, saved.id, all, { rates, today }));
         if (usual) next.settings.wallet = saved.id;
         else if (next.settings.wallet === saved.id) delete next.settings.wallet;
       });
@@ -956,7 +1086,6 @@ export function budgetForm() {
 
 export function settingsBody() {
   const { settings } = daily.book;
-  const colors = (name, title) => `<section class="d-panel"><h3>${title}</h3>${swatches(name, PAGE_COLORS, settings[name])}</section>`;
   const { rates, countries } = daily.sums;
   const others = [...new Set([...countries.map(currencyOf), ...daily.book.wallets.map((w) => w.currency)])].filter((x) => x !== settings.currency);
   const about = others.slice(0, 4).map((x) => {
@@ -968,8 +1097,58 @@ export function settingsBody() {
     <section class="d-panel">${field(countries.length > 1 ? "Show all countries together in" : "Currency", select("currency", [...new Set([settings.currency, ...countries.map(currencyOf), "USD", "INR"])].map((x) => [x, MONEY.get(x).name]), settings.currency), `${countries.length > 1 ? "Each country on its own is always in its own currency." : "Totals are shown in this currency."}${about ? ` Exchange rates now: ${about}.` : ""}`)}${toggle("decimals", "Show cents", settings.decimals)}${toggle("roundTotals", "Round totals", settings.roundTotals)}</section>
     <section class="d-panel"><h3>New transactions start with</h3>${field("Expense", `<select name="expenseCategory">${categoryOptions("expense", settings.expenseCategory)}</select>`)}${field("Income", `<select name="incomeCategory">${categoryOptions("income", settings.incomeCategory)}</select>`)}
       ${field("Wallet", select("wallet", [["", "First spending wallet"], ...openWallets(daily.book).map((w) => [w.id, w.name])], settings.wallet))}</section>
-    ${colors("overviewColor", "Overview colour")}${colors("budgetColor", "Budget colour")}${colors("walletsColor", "Wallets colour")}</form>`;
+    ${colorsPanel()}</form>`;
 }
+
+/* Page colours. The rows and the little pages are drawn from `picked`, so a choice shows before it is saved. */
+let colorPage = "overview";
+let picked = {};
+export const pickColorPage = (page) => { colorPage = page; };
+const colorRow = (key, title) => `<fieldset class="d-swatches" data-row="${key}"><legend>${title}</legend>${Object.entries(PAGE_COLORS).map(([color, name]) => `<label data-css="--tint:${color}" title="${name}"><input type="radio" name="${key}" value="${color}" aria-label="${name}" /></label>`).join("")}
+  <label class="d-any"><span><input type="color" name="${key}-any" aria-label="${title}, any colour" /></span>Any colour</label></fieldset>
+  <p class="d-darkened" data-darkened="${key}" role="status"></p>`;
+const miniPage = (id) => `<span class="d-mini" data-mini="${id}" aria-hidden="true"><i class="is-top"><b></b><b></b></i><i class="is-card"><b></b><b></b><b></b><b></b><b></b><u></u></i><i class="is-card"><s></s><s></s></i><i class="is-button"></i></span>`;
+function colorsPanel() {
+  picked = allColors(daily.book.settings);
+  const { name, top, rest } = COLOR_PAGES[colorPage];
+  return `<section class="d-panel d-colours"><h3>Page colours</h3><p class="muted">Yours alone, on every device you use. Choose a page, then its colours.</p>
+    <div class="d-minis" role="group" aria-label="Page to colour">${Object.entries(COLOR_PAGES).map(([id, page]) => `<button type="button" data-d="colour-page" data-v="${id}" aria-pressed="${id === colorPage}">${miniPage(id)}${page.name}</button>`).join("")}</div>
+    <div class="d-colour-rows" role="group" aria-label="${name} colours">${colorRow(top, "Top")}${toggle(`${rest}-match`, "Match the top", !picked[rest])}<div data-rest>${colorRow(rest, "Rest of the page")}</div></div>
+    <button type="button" class="d-link" data-d="colours-reset" data-v="">Reset to original</button></section>`;
+}
+/** Shows what is picked: the ring on the chosen colour, the second row, and the little pages. */
+export function drawColors(host, picking = null) {
+  const panel = host.querySelector(".d-colours");
+  if (!panel) return;
+  if (picking) picked[picking.name.replace("-any", "")] = picking.value.toUpperCase();
+  const { top, rest } = COLOR_PAGES[colorPage];
+  panel.querySelector("[data-rest]").hidden = !picked[rest];
+  for (const key of [top, rest]) {
+    const color = (picked[key] || picked[top]).toUpperCase();
+    for (const radio of panel.querySelectorAll(`[type="radio"][name="${key}"]`)) radio.checked = radio.value === color;
+    const any = panel.querySelector(`[name="${key}-any"]`);
+    if (any !== picking) any.value = color.toLowerCase();
+    any.parentElement.classList.toggle("is-chosen", !PAGE_COLORS[color]);
+    any.parentElement.style.setProperty("--tint", color);
+    const words = isDarkened(color) ? "Darkened a little so white text stays readable." : "";
+    const note = panel.querySelector(`[data-darkened="${key}"]`);
+    if (note.textContent !== words) note.textContent = words;
+  }
+  for (const mini of panel.querySelectorAll("[data-mini]")) {
+    const colors = pageColors(picked, mini.dataset.mini);
+    mini.style.setProperty("--mini-top", fillColor(colors.top));
+    for (const [name, value] of Object.entries(shadesOf(colors.rest, getTheme() === "dark"))) mini.style.setProperty(`--mini-${name}`, value);
+  }
+}
+const keepPicked = (change) => changeDaily((next) => Object.assign(next.settings, change));
+export function saveColor(input, host) {
+  const { top } = COLOR_PAGES[colorPage];
+  const key = input.name.replace(/-(any|match)$/, "");
+  picked[key] = input.type === "checkbox" ? (input.checked ? "" : picked[top]) : input.value.toUpperCase();
+  drawColors(host, input.type === "color" ? input : null);
+  return keepPicked({ [key]: picked[key] });
+}
+export const resetColors = () => keepPicked(originalColors());
 export function saveSetting(input) {
   const { name, value, checked, type } = input;
   const { rates } = daily.sums;
@@ -1029,7 +1208,7 @@ export function importForm(done, chosen = null) {
   const form = sheet({
     title: "Import", save: "Import", wide: true,
     start: (redraw) => chosen && void take(chosen).then(redraw), ready: () => Boolean(result && !result.full && (result.added || result.removed || result.setUp.length || result.newCategories.length)),
-    body: () => !file ? `${IMPORT_GUIDE}<label class="d-file primary"><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />Choose a file</label>${problem ? `<p class="d-problem" role="alert">${e(problem)}</p>` : ""}${IMPORT_MORE}${earlier()}`
+    body: () => !file ? `<label class="d-file primary"><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />Choose a file</label>${problem ? `<p class="d-problem" role="alert">${e(problem)}</p>` : ""}<p class="muted">A CSV or Excel file.</p>${IMPORT_GUIDE}${IMPORT_MORE}${earlier()}`
       : `<h3>${e(name)}</h3>${result.full ? `<p class="d-problem" role="alert">${result.full}</p>` : ""}${!result.added && result.known && !result.skipped.length ? '<p class="muted">Everything in this file is already here.</p>' : ""}<div class="d-pair"><span>Will be added</span><strong>${result.added}</strong></div>${result.known ? `<div class="d-pair"><span>Already here</span><strong>${result.known}</strong></div>` : ""}${result.removed ? `<div class="d-pair"><span>Earlier imports taken out</span><strong>${result.removed}</strong></div>` : ""}${names("Wallets set up", result.setUp)}${names("New wallets", result.newWallets.filter((n) => !result.setUp.includes(n)))}${names("New categories", result.newCategories)}
         ${result.shortened ? `<p class="d-count is-full">${result.shortened} ${result.shortened === 1 ? "note is" : "notes are"} longer than ${NOTE_MOST} characters. Only the first ${NOTE_MOST} of each will be kept.</p>` : ""}
         ${result.skipped.length ? `<details class="d-guide" ${result.added ? "" : "open"}><summary>${result.skipped.length.toLocaleString("en-US")} left out, and how to fix ${result.skipped.length === 1 ? "it" : "them"}</summary>${result.skipped.slice(0, 50).map((x) => `<p class="muted">Row ${x.row}. ${e(x.reason)}</p>`).join("")}${result.skipped.length > 50 ? `<p class="muted">And ${(result.skipped.length - 50).toLocaleString("en-US")} more.</p>` : ""}</details>` : ""}

@@ -1,10 +1,9 @@
 /** Sending a locked file, the list of what was sent, and the page the other person opens. */
 import { escapeAttr, escapeHtml } from "../escapeHtml.js";
 import { cloudOpenShare, cloudRequestShareCode, cloudShareFile, cloudShares, cloudStopShare } from "../cloud.js";
-import { downloadBlob } from "../exportFormats.js";
 import { steps } from "../formSteps.js";
-import { loadReportIntoFrame } from "../pdfReport.js";
 import { lockFile, shareLink, unlockFile } from "./crypto.js";
+import { showFile } from "./file.js";
 
 const LASTS = [[1, "1 hour"], [24, "1 day"], [72, "3 days"], [168, "7 days"], [720, "30 days"]];
 const OPENS = [[1, "Once"], [3, "3 times"], [10, "10 times"]];
@@ -148,22 +147,6 @@ export async function mountShares(root) {
   await draw();
 }
 
-/** Rows and cells of a CSV file, with quoted cells. */
-function rowsOf(text) {
-  const rows = [[""]];
-  let quoted = false;
-  for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
-    const c = text[i];
-    const row = rows.at(-1);
-    if (quoted && c === '"' && text[i + 1] === '"') row[row.length - 1] += text[++i];
-    else if (c === '"') quoted = !quoted;
-    else if (c === "," && !quoted) row.push("");
-    else if (c === "\n" && !quoted) rows.push([""]);
-    else if (c !== "\r" || quoted) row[row.length - 1] += c;
-  }
-  return rows.filter((row) => row.some(Boolean));
-}
-
 /** A picture too large to share, a little more compressed. */
 async function lighter(file) {
   const picture = await createImageBitmap(file);
@@ -175,19 +158,14 @@ async function lighter(file) {
   return blob ? new File([blob], file.name.replace(/\.png$/, ".jpg"), { type: "image/jpeg" }) : file;
 }
 
-/** Only these are given back as what they say they are; anything else is a plain download. */
-const KINDS = {
-  "application/pdf": "pdf", "image/png": "picture", "image/jpeg": "picture", "text/csv": "table", "text/html": "report",
-  "application/vnd.ms-excel": "sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "sheet",
-};
-
 /** The page for someone who got a link. They have no account and see nothing else of the app. */
 export function openSharedPage(root, link, theme) {
   const run = steps(root);
   let email = "";
   let opened = null;
-  const page = (body, wide = false) => {
-    root.innerHTML = `<main class="shared-page ${wide ? "is-wide" : ""}"><header class="shared-top"><img src="./favicon.svg" alt="" width="40" height="40" /><span>Barakah</span></header><section class="shared-card">${body}<p class="secure-share-problem" role="alert" data-share-problem></p></section></main>`;
+  const shell = (body, wide = false) => `<main class="shared-page ${wide ? "is-wide" : ""}"><header class="shared-top"><img src="./favicon.svg" alt="" width="40" height="40" /><span>Barakah</span></header><section class="shared-card">${body}</section></main>`;
+  const page = (body) => {
+    root.innerHTML = shell(`${body}<p class="secure-share-problem" role="alert" data-share-problem></p>`);
     root.querySelector("input, h1")?.focus();
   };
   const askEmail = () => page(`
@@ -212,29 +190,10 @@ export function openSharedPage(root, link, theme) {
       throw new Error(password ? "That password does not open this file." : "This link is not complete. Ask for a new one.");
     }
     history.replaceState({}, "", location.pathname);
-    const kind = KINDS[file.type];
-    const blob = new Blob([file.data], { type: kind ? file.type : "application/octet-stream" });
-    page(`<div class="shared-file-top"><div><h1 tabindex="-1">${escapeHtml(file.name)}</h1><p class="muted">Opened on this device only. Save it if you need it later: closing this page removes it.</p></div>
-      <div class="row">${kind === "report" ? `<button type="button" class="primary" data-shared-print>Print or save as PDF</button>` : `<button type="button" class="primary" data-shared-save>Save the file</button>`}</div></div><div class="shared-view"></div>`, true);
-    const view = root.querySelector(".shared-view");
-    let frame = null;
-    if (kind === "picture") {
-      const image = new Image();
-      image.alt = file.name;
-      image.src = URL.createObjectURL(blob);
-      view.append(image);
-    } else if (kind === "report") {
-      frame = document.createElement("iframe");
-      frame.title = file.name;
-      frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-      view.append(frame);
-      await loadReportIntoFrame(frame, new TextDecoder().decode(file.data));
-    } else if (kind === "table") {
-      const rows = rowsOf(new TextDecoder().decode(file.data));
-      view.innerHTML = `<div class="shared-table" tabindex="0" role="region" aria-label="${escapeAttr(file.name)}"><table><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-    } else view.remove();
-    root.querySelector("[data-shared-save]")?.addEventListener("click", () => downloadBlob(blob, file.name.replace(/[/\\]/g, "-"), blob.type));
-    root.querySelector("[data-shared-print]")?.addEventListener("click", () => frame.contentWindow.print());
+    opened = null;
+    root.innerHTML = shell("", true);
+    // The key stays in this page's memory only, for "Copy link" when this browser cannot save.
+    void showFile(root.querySelector(".shared-card"), file, () => shareLink(location.origin, link));
   };
 
   root.onsubmit = (event) => {

@@ -2,14 +2,28 @@ import SwiftUI
 
 /// One of Daily's pages in the bar, once Daily is open.
 struct DailyTab<Page: View>: View {
+    /// A page in the bar has a title and the way to More even while Daily can't open. Under More it needs neither.
+    var title: String?
     @ViewBuilder let page: Page
     @StateObject private var daily = DailyStore.shared
     @Environment(\.scenePhase) private var scene
+    @Environment(\.pageTop) private var top
 
     var body: some View {
         SwiftUI.Group {
+            if daily.phase == .ready { page }
+            else if let title { NavigationStack { waiting.navigationTitle(title).bar(top).toolbar { ProfileButton() } } }
+            else { waiting }
+        }
+        .background(Color.page.ignoresSafeArea())
+        .environmentObject(daily)
+        .task(id: scene) { if scene == .active { await daily.refresh() } }
+    }
+
+    private var waiting: some View {
+        SwiftUI.Group {
             switch daily.phase {
-            case .loading: ProgressView("Opening Daily").frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .loading, .ready: ProgressView("Opening Daily")
             case .failed(let words):
                 ContentUnavailableView {
                     Label { Text("Can't open Daily") } icon: { Image(systemName: "wifi.slash").foregroundStyle(Color(hex: "#E0664C").gradient) }
@@ -17,12 +31,9 @@ struct DailyTab<Page: View>: View {
                     Button("Try again") { Task { await daily.refresh() } }.buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
                     if !daily.isOwn { Button("My Daily") { Task { await daily.visit(nil) } }.buttonStyle(.bordered) }
                 }
-            case .ready: page
             }
         }
-        .background(Color("Page").ignoresSafeArea())
-        .environmentObject(daily)
-        .task(id: scene) { if scene == .active { await daily.refresh() } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.page)
     }
 }
 
@@ -70,7 +81,8 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
     let color: String
     let choices: [(Choice, String)]
     @Binding var choice: Choice
-    var adds = true
+    /// One of the bar's own pages, not one under More.
+    var main = true
     @ViewBuilder let hero: Hero
     @ViewBuilder let content: Content
 
@@ -85,7 +97,7 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
                 Button { Task { await daily.refresh() } } label: {
                     Label("Not up to date. Tap to try again.", systemImage: "wifi.slash").font(.footnote.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .background(Color("CardFill"))
+                .background(Color.card)
             }
             ScrollAway(color: color) {
                 VStack(spacing: 8) {
@@ -108,12 +120,13 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
             .refreshable { await daily.refresh() }
             // Adding is the + in the bar beside "Ask Barakah", so nothing floats over the page.
         }
-        .background(Color("Page"))
+        .background(Color.page)
         .navigationTitle(title)
         .bar(color)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { WhoseBar() }
             ToolbarItem(placement: .topBarTrailing) { MoneyButton() }
+            if main { ProfileButton() }
         }
         .sheet(item: $draft) { DailyEntryForm(draft: $0).environmentObject(daily) }
         .sheet(isPresented: $making) { WalletForm(wallet: nil).environmentObject(daily) }
@@ -124,6 +137,8 @@ struct DailyPage<Choice: Hashable, Hero: View, Content: View>: View {
 struct WhoseBar: View {
     @EnvironmentObject private var daily: DailyStore
     @State private var sharing = false
+    /// With the profile button, Budget's title has no room beside two signs here on the smallest phones.
+    private var tight: Bool { UIScreen.main.bounds.width < 390 && !daily.others.isEmpty }
 
     var body: some View {
         if !daily.others.isEmpty || daily.isOwn {
@@ -134,10 +149,11 @@ struct WhoseBar: View {
                             Text("My Daily").tag("")
                             ForEach(daily.others) { Text("\($0.name)'s Daily").tag($0.id) }
                         }
+                        if tight, daily.isOwn { Button("Sharing", systemImage: daily.sharing.on ? "person.2.fill" : "lock.fill") { sharing = true } }
                     } label: { chip(daily.whose.map { "\($0.name)'s Daily" } ?? "My Daily", "chevron.down", trailing: true) }
                     .accessibilityLabel("Whose Daily, \(daily.whose?.name ?? "mine")")
                 }
-                if daily.isOwn {
+                if daily.isOwn, !tight {
                     Button { sharing = true } label: { chip("\(daily.seenBy)\(daily.sharing.on ? " can see" : "")", daily.sharing.on ? "person.2.fill" : "lock.fill") }
                         .accessibilityHint("Opens sharing")
                 }
@@ -282,7 +298,7 @@ struct DailySharing: View {
                     }
                     ChangesList(log: daily.sharing.log)
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .disabled(busy)
             .page("Sharing")
@@ -339,7 +355,7 @@ struct DailySharing: View {
             if all.count > Self.few {
                 Section {
                     HStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color(hex: "#2F8F83")).accessibilityHidden(true)
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color.brand).accessibilityHidden(true)
                         TextField("Search people", text: $search).autocorrectionDisabled().frame(maxWidth: .infinity, minHeight: 44)
                     }
                     if found.isEmpty { Text("No one by that name.").foregroundStyle(Color.soft) }
@@ -425,13 +441,13 @@ struct DailySharing: View {
                     Text(one ? "Can view and edit" : "Can view").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
                         .foregroundStyle(edit.wrappedValue == one ? .white : .primary)
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
-                        .background(edit.wrappedValue == one ? Color(hex: "#1F6F66") : .clear, in: .capsule).contentShape(.capsule)
+                        .background(edit.wrappedValue == one ? Color.fill : .clear, in: .capsule).contentShape(.capsule)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityAddTraits(edit.wrappedValue == one ? .isSelected : [])
             }
         }
-        .padding(3).background(Color(hex: "#2F8F83").opacity(0.18), in: .rect(cornerRadius: big ? 30 : 100, style: .continuous))
+        .padding(3).background(Color.brand.opacity(0.18), in: .rect(cornerRadius: big ? 30 : 100, style: .continuous))
         .sensoryFeedback(.selection, trigger: edit.wrappedValue)
         .accessibilityElement(children: .contain).accessibilityLabel(label)
     }
@@ -620,7 +636,7 @@ struct EntryList: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 4)
-                    .background(Color("CardFill"), in: .rect(cornerRadius: 20, style: .continuous))
+                    .background(Color.card, in: .rect(cornerRadius: 20, style: .continuous))
                 }
             }
         }
@@ -666,7 +682,7 @@ struct IconPicker: View {
             ForEach(DailyIcons.all, id: \.self) { name in
                 Button { icon = name } label: {
                     Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(icon == name ? .white : .primary)
-                        .frame(width: 46, height: 46).background(icon == name ? Color(hex: Badge.colourful(color)) : Color("Page"), in: .circle)
+                        .frame(width: 46, height: 46).background(icon == name ? Color(hex: Badge.colourful(color)) : Color.page, in: .circle)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(icon == name ? .isSelected : [])
             }
@@ -682,7 +698,7 @@ struct ColorPick: View {
     private static let names = [
         "#3D7A9A": "Sea blue", "#4F8FBF": "Sky blue", "#2FB79A": "Mint", "#5F9A46": "Leaf green", "#DDA033": "Gold", "#C27A2C": "Amber", "#E0664C": "Coral", "#C75F93": "Rose",
         "#8C6BB8": "Violet", "#5B63A8": "Indigo", "#6B7FA8": "Slate blue", "#8A6A4F": "Brown", "#145C5F": "Teal", "#2C5C78": "Harbour blue", "#3B4A8A": "Navy", "#6B3F7A": "Plum",
-        "#8F3A56": "Berry", "#9A3F22": "Rust", "#8A5A12": "Bronze", "#2F6B3F": "Forest green", "#2B3A4A": "Slate",
+        "#8F3A56": "Berry", "#9A3F22": "Rust", "#8A5A12": "Bronze", "#2F6B3F": "Forest green", "#2B3A4A": "Slate", "#1E6E8C": "Lagoon", "#5A4FA3": "Iris", "#7A2E4A": "Wine",
     ]
 
     var body: some View {
@@ -690,7 +706,7 @@ struct ColorPick: View {
             ForEach(choices, id: \.self) { value in
                 Button { color = value } label: {
                     Circle().fill(Color(hex: value)).strokeBorder(Color.primary.opacity(0.2)).frame(width: 36, height: 36)
-                        .overlay { if value == color { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(.white) } }
+                        .overlay { if value == color { Image(systemName: "checkmark").font(.footnote.bold()).fixedShape().foregroundStyle(.white) } }
                         .frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -726,7 +742,7 @@ struct DailySheet<Content: View>: View {
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color("Bad")) }
                     content
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .disabled(busy)
             .scrollDismissesKeyboard(.interactively)
@@ -758,17 +774,21 @@ struct AmountField: View {
     let currency: Money
     @Binding var typed: String
     var big = false
+    /// What an empty field says. Where empty means not known, a grey 0 would read as an amount.
+    var empty = "0"
+    /// Decimals it takes, when not the currency's own: a rate has more.
+    var digits: Int?
     @FocusState.Binding var focused: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(currency.symbol).foregroundStyle(Color.soft).accessibilityHidden(true)
-            TextField("0", text: $typed)
+            TextField(empty, text: $typed)
                 .keyboardType(.decimalPad).focused($focused)
                 .multilineTextAlignment(big ? .center : .trailing)
                 .fixedSize(horizontal: big, vertical: false)
                 .onChange(of: typed) { _, text in
-                    let cleaned = Typed.clean(text, digits: currency.digits)
+                    let cleaned = Typed.clean(text, digits: digits ?? currency.digits)
                     if cleaned != text { typed = cleaned }
                 }
                 .accessibilityLabel("\(label) in \(currency.name)")

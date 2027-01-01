@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { BASE_URL } from "../playwright.config.js";
-import { expect, expectNoSidewaysScroll, openApp, openPlace, signedIn } from "./fixtures.js";
+import { expect, expectNoSidewaysScroll, makeReport, noShareSheet, openApp, openPlace, signedIn } from "./fixtures.js";
 
 signedIn.setTimeout(30_000);
 
@@ -13,9 +13,7 @@ const accessible = async (page, where) => {
 /** Shares a file as the owner and gives back its link and what the server was sent. */
 async function share(page, { kind = "csv", password = "" } = {}) {
   await openApp(page);
-  await page.locator('[data-action="export-menu"]').click();
-  await page.evaluate((value) => document.querySelector(`input[name="export-format"][value="${value}"]`).click(), kind);
-  await page.locator("[data-export-secure]").click();
+  await (await makeReport(page, kind)).locator('[data-way="lock"]').click();
   const dialog = page.locator("dialog.secure-share");
   await expect(dialog).toBeVisible();
   await accessible(page, "dialog.secure-share");
@@ -37,6 +35,7 @@ async function share(page, { kind = "csv", password = "" } = {}) {
 async function visit(browser, { link, sent }, viewport) {
   const context = await browser.newContext({ baseURL: BASE_URL, viewport, serviceWorkers: "block", reducedMotion: "reduce", extraHTTPHeaders: { "x-real-ip": sent.id } });
   const page = await context.newPage();
+  await noShareSheet(page);
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => /content security policy/i.test(m.text()) && !/frame-ancestors/.test(m.text()) && problems.push(m.text()));
@@ -68,7 +67,7 @@ signedIn("a report opens for the other person, with its password", async ({ page
   await expect(other.page.getByRole("alert")).toHaveText("That password does not open this file.");
   await other.page.getByLabel("Password").fill("blue lantern");
   await other.page.getByRole("button", { name: "Open the file" }).click();
-  await expect(other.page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+  await expect(other.page.getByRole("button", { name: "Print or save as PDF" }).last()).toBeVisible();
   await expect(other.page.frameLocator(".shared-view iframe").locator(".cover").first()).toBeVisible();
   expect(new URL(other.page.url()).hash).toBe("");
   await expectNoSidewaysScroll(other.page);
@@ -78,7 +77,7 @@ signedIn("a report opens for the other person, with its password", async ({ page
   await other.close();
 });
 
-for (const [kind, name] of [["csv", /\.csv$/], ["excel", /\.xlsx$/], ["card-summary", /\.(png|jpg)$/], ["card-full", /\.(png|jpg)$/]]) {
+for (const [kind, name] of [["csv", /\.csv$/], ["excel", /\.xlsx$/], ["picture", /\.(png|jpg)$/], ["full", /\.(png|jpg)$/]]) {
   signedIn(`a ${kind} file arrives as it was`, async ({ page, browser }) => {
     const other = await visit(browser, await share(page, { kind }), page.viewportSize());
     await expect(other.page.locator("h1")).toHaveText(name);
@@ -93,7 +92,7 @@ for (const [kind, name] of [["csv", /\.csv$/], ["excel", /\.xlsx$/], ["card-summ
 
 signedIn("the owner sees what was shared and can stop it", async ({ page, browser }) => {
   const made = await share(page);
-  await page.locator(".share-card-actions [data-share-close]").click();
+  await page.locator("dialog:has(.r-finished)").getByRole("button", { name: "Done" }).click();
   await openPlace(page, "owner/shares");
   const list = page.locator("[data-shares]");
   await expect(list.getByText("friend@test.example").first()).toBeVisible();

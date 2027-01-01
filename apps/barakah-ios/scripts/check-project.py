@@ -21,11 +21,11 @@ for name in (
     "LedgerStore", "LedgerWeb", "Line", "LiveCall", "MoreView", "Notifications", "OwnerViews", "Passwords", "PeopleView", "PhotoEditor", "RoleViews",
     "RecoveryView", "Reminders", "RootView", "SavedSignIn", "SecureShare", "SecurityView", "Server", "SetupViews", "ShareLock", "ShareView", "SignInView", "SiriActions",
     "Theme", "TotalView", "TransactionsView", "WebScripts", "Workbook", "ZakatView", "Everything", "NativeCipher", "MermaidView",
-    "AppOwnerRules", "GrantView", "ConsoleView", "ConsoleRules", "ConsolePages", "ConsoleStarts", "ConsoleHousehold", "ConsoleAssistantPages", "ConsoleSignIn", "Passkeys", "PasskeysView", "PasskeyWords", "SmartAnswerWords", "SmartAnswersView", "ConsoleAccess",
+    "AppOwnerRules", "GrantView", "ConsoleView", "ConsoleRules", "ConsolePages", "ConsoleStarts", "ConsoleHousehold", "ConsoleAssistantPages", "ConsoleSignIn", "Passkeys", "PasskeysView", "PasskeyWords", "SmartAnswerWords", "SmartAnswersView", "ConsoleAccess", "PageColours", "PageLook", "InvestCount", "InvestCountView",
 ):
     need(ROOT / f"Barakah/{name}.swift")
 for name in (
-    "DailyBook", "DailyBudgetView", "DailyEntryForm", "DailyExport", "DailyImport", "DailyOverview", "DailySend", "DailyStore", "DailyTools", "DailyView", "DailyWallets", "DailyYear", "Day",
+    "DailyBook", "DailyBudgetView", "DailyColours", "DailyEntryForm", "DailyExport", "DailyImport", "DailyOverview", "DailySend", "DailyStore", "DailyTools", "DailyView", "DailyWallets", "DailyYear", "Day", "TransferRate",
 ):
     need(ROOT / f"Barakah/Daily/{name}.swift")
 for name in ("AddEntryIntent", "AskIntent", "MoneyRing", "Sky", "Snapshot", "TalkActivity"):

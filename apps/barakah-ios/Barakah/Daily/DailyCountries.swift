@@ -30,7 +30,7 @@ struct RatesNote: View {
         }
     }
 
-    /// "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Family." Only years with something in them.
+    /// "1 USD = ₹90 INR today. 2025 uses ₹88.7 INR, as set in Currencies and rates." Only years with something in them.
     static func words(_ rates: Rates, _ codes: [Money], _ used: Set<Int>) -> String {
         func say(_ from: Rates, _ list: [Money]) -> String {
             list.map { money in
@@ -44,7 +44,7 @@ struct RatesNote: View {
             return list.isEmpty || words == say(rates, list) ? nil : "\(String(year)) uses \(words)"
         }
         let others = used.contains { year in codes.contains { (rates.years[year]?[$0.rawValue] ?? 0) <= 0 } }
-        return "1 USD = \(say(rates, codes)) today." + (set.isEmpty ? "" : " \(set.joined(separator: "; ")), as set in Family.")
+        return "1 USD = \(say(rates, codes)) today." + (set.isEmpty ? "" : " \(set.joined(separator: "; ")), as set in Currencies and rates.")
             + (others ? " \(set.isEmpty ? "A month" : "Any other month") that has ended uses its own average." : "")
     }
 }
@@ -134,7 +134,7 @@ struct HouseholdCountries: View {
                         note: "Choose every country your family earns, spends or invests in. Each one gets its own lists in its own currency. A country stays while it has transactions or an investment target.",
                         detail: { years($0).isEmpty ? "" : "used in \(years($0).joined(separator: ", "))" }, locked: { !years($0).isEmpty })
                 }
-                .listRowBackground(Color("CardFill"))
+                .listRowBackground(Color.card)
             }
             .disabled(store.saving).scrollDismissesKeyboard(.interactively).page("Your countries")
             .toolbar {

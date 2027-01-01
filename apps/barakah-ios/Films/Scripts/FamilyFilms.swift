@@ -15,27 +15,13 @@ final class FamilyFilms: FilmTests {
     }
 
     func testRoles() {
-        go("more")
+        go("daily")
         film("roles") {
+            tap("More"); pause(0.6)
             find("People"); tap("People")
             step(); pause(1); find("Roles and limits"); tap("Roles and limits"); pause(1.6); down(0.5); pause(1)
             step(); down(0.4); pause(1.8)
         }
-    }
-
-    func testAddEntry() {
-        go("dashboard")
-        film("add-entry") {
-            tap("Transactions"); tap("🇺🇸 USA"); kind("Fixed")
-            step(); tap("Add"); pause(0.6)
-            step(); fixedForm("48", "Gym")
-        }
-    }
-
-    private func fixedForm(_ money: String, _ name: String) {
-        let first = need(app.textFields.firstMatch); first.tap(); type(money)
-        let words = need(app.textFields["Description"]); words.tap(); type(name); pause(0.6)
-        tap("Save"); pause(1)
     }
 
     func testFindEntry() {
@@ -57,18 +43,10 @@ final class FamilyFilms: FilmTests {
         }
     }
 
-    func testBringYear() {
-        go("transactions/fixed")
-        film("bring-year") {
-            tap("🇺🇸 USA"); tap("Bring from an earlier year")
-            step(); tap("Gardener"); pause(0.8); tap("Gardener"); pause(0.8)
-            step(); find("Copy the amounts too"); app.switches["Copy the amounts too"].firstMatch.switches.firstMatch.tap(); pause(1); tap("Bring"); pause(1)
-        }
-    }
-
     func testCategories() {
-        go("more")
+        go("daily")
         film("categories") {
+            tap("More"); pause(0.6)
             find("Years and categories"); tap("Years and categories")
             step(); find("Add a category"); tap("Add a category")
             step(); let name = need(app.alerts.textFields.firstMatch); type("Quran class"); _ = name; pause(0.6); app.alerts.buttons["Add"].tap(); pause(1.4)
@@ -76,18 +54,19 @@ final class FamilyFilms: FilmTests {
     }
 
     func testExchangeRate() {
-        go("dashboard")
+        go("more")
         film("exchange-rate") {
-            bar("Family"); find("Rates"); pause(0.5)
-            step(); tap("Change the rate"); pause(1.6); tap("Cancel")
+            find("Currencies and rates"); tap("Currencies and rates")
+            step(); tap("Indian Rupee"); pause(1.6); tap("Cancel")
             step(); tap("Freeze"); pause(2.2)
         }
         tap("Unfreeze")
     }
 
     func testActivity() {
-        go("more")
+        go("daily")
         film("activity") {
+            tap("More"); pause(0.6)
             find("Activity"); tap("Activity")
             step(); down(0.3); up(0.3)
             step(); tap("Money"); pause(1.6); tap("All")
@@ -96,8 +75,9 @@ final class FamilyFilms: FilmTests {
     }
 
     func testReports() {
-        go("more")
+        go("daily")
         film("reports") {
+            tap("More"); pause(0.6)
             find("Reports and backup"); tap("Reports and backup")
             step(); pause(0.8); down(0.55); pause(1.6); up(0.5); pause(0.4)
             step(); tap("Make the PDF"); pause(5)
@@ -108,9 +88,9 @@ final class FamilyFilms: FilmTests {
         go("dashboard")
         film("year-invest") {
             tap("Transactions"); tap("🇺🇸 USA"); kind("Invest")
-            step(); find("Chosen by you"); tap("Chosen by you"); pause(1); tap("Choose them myself"); pause(1.4)
-            step(); tap("Pick from Daily"); pause(1.2); app.cells.element(boundBy: 1).tap(); pause(0.8); tap("Add 1"); pause(1.4)
-            step(); tap("Add investment"); pause(2.4)
+            step(); find("529 plan, $2,400"); tap("529 plan, $2,400"); pause(1.4)
+            step(); tap("Don’t count"); pause(1.8); tap("Cancel"); pause(0.8)
+            step(); find("Today’s worth, Everyone"); tap("Today’s worth, Everyone"); pause(1.4); tap("Done"); pause(1.8)
         }
     }
 }

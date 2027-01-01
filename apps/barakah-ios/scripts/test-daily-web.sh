@@ -20,7 +20,7 @@ if (way === "make") {
     const book = b.freshBook();
     const monies = n % 3 ? ["USD", "INR"] : ["USD", "INR", "AED", "EUR", "KWD", "JPY"], lands = n % 3 ? null : ["US", "IN", "AE", "DE", "FR", "KW", "JP"];
     book.settings.currency = pick(monies); if (lands && Math.random() < 0.5) book.settings.countries = lands.filter(() => Math.random() < 0.4); book.settings.decimals = Math.random() < 0.7; book.settings.roundTotals = Math.random() < 0.5;
-    book.wallets = Array.from({ length: some(6) + (n % 50 ? 1 : 0) }, (_, i) => ({ id: "w" + i, name: "Wallet, " + i + " ₹", kind: pick(["spending", "savings", "debt"]), icon: "creditcard.fill", color: "#3D7A9A", currency: pick(monies), ...(lands && Math.random() < 0.3 ? { country: pick(lands) } : {}), opening: (some(2e6) - 1e6) / 100, inNetWorth: Math.random() < 0.8, archived: Math.random() < 0.1, ...(Math.random() < 0.3 ? { invest: pick([...b.INVESTING.keys()]) } : {}) }));
+    book.wallets = Array.from({ length: some(6) + (n % 50 ? 1 : 0) }, (_, i) => ({ id: "w" + i, name: "Wallet, " + i + " ₹", kind: pick(["spending", "savings", "debt", "investing", "retirement", "children"]), icon: "creditcard.fill", color: "#3D7A9A", currency: pick(monies), ...(lands && Math.random() < 0.3 ? { country: pick(lands) } : {}), opening: (some(2e6) - 1e6) / 100, inNetWorth: Math.random() < 0.8, archived: Math.random() < 0.1, ...(Math.random() < 0.3 ? { invest: pick([...b.INVESTING.keys()]) } : {}), ...(Math.random() < 0.5 ? { cash: some(1e6) / 100 } : {}), ...(Math.random() < 0.6 ? { start: (some(2e6) - 5e5) / 100 } : {}), ...(Math.random() < 0.5 ? { valuedOn: day.addDays(today, -some(300)) } : {}) }));
     const one = () => {
       const type = pick(["expense", "expense", "expense", "income", "transfer"]), flow = type === "transfer" ? "savings" : type;
       const wallet = pick(book.wallets)?.id ?? "gone", to = pick(book.wallets)?.id ?? "gone";
@@ -62,9 +62,12 @@ if (way === "make") {
       frequent: b.frequent(book, "expense").map((c) => c.id), usualOnes: ["expense", "income", "transfer"].map((t) => b.usualCategory(book, t)), wallet: b.usualWallet(book)?.id ?? "",
       csv: writeTable(book, list, { now: today }), wide: writeTable(book, list, { wallets: book.wallets, now: today, from: period.start, rates }),
     };
+    const put = (x) => [x.putIn ?? "none", x.gain ?? "none", x.percent ?? "none", x.cash ?? "none", x.inside ?? "none", x.worth];
+    const invests = (o, kind) => { const t = o.investing(kind && o.book.wallets.filter((w) => w.kind === kind)); return [t.count, t.known, t.cashKnown, b.knownText(t), b.cashText(t), put(t), Object.fromEntries([...t.each].map(([id, x]) => [id, [...put(x), x.updated ?? "", b.updatedText(x.updated), x.gain === null ? "" : b.gainWord(x.gain), x.percent === null ? "" : b.shareText(x.percent)]]))]; };
+    mine.investing = [invests(s), ...b.HOLDS_CASH.map((k) => invests(s, k)), ...b.countriesOf(book).map((c) => invests(b.dailySums(book, rates, today, c)))];
     mine.countries = b.countriesOf(book); mine.each = mine.countries.map((c) => { const o = b.dailySums(book, rates, today, c), l = o.entriesIn(period), q = o.progress(period); return [o.currency, o.netWorth(), o.totals(l).income, o.totals(l).expenses, q.planned, q.spent, q.left, q.savings, q.debt, o.text(q.left), l.map((x) => o.entryText(x)), slim(o.slices(l, "savings")), year(o.year(thisYear, "expense")), b.usualWallet(book, c)?.id ?? ""]; });
     for (const [name, change] of [["settled", (x) => b.settle(x, rates)], ["shown", (x) => b.showIn(x, to, rates)]]) { const x = structuredClone(book); change(x); const o = b.dailySums(x, rates, today), q = o.progress(period); mine[name] = [x.settings.countries ?? [], x.settings.currency, x.wallets.map((w) => w.country ?? ""), x.budget.sections.map((z) => [z.country ?? "", z.lines.map((y) => y.amount)]), q.planned, q.spent, q.left]; }
-    const file = readImport(mine.csv.split("\r\n").length > 2 ? mine.csv : "a,b\n1,2"), got = importInto(file, book, today, { rates }), slimmer = (g) => [g.book.entries.map((e) => [e.type, e.amount, e.toAmount ?? 0, e.note, e.date, b.categoryOf(g.book, e.category)?.name ?? "", e.off === true, e.now === true]), g.book.wallets.map((w) => [w.name, w.currency, w.kind, w.color, w.opening, w.archived]), g.book.groups.length, g.book.categories.length, g.skipped.map((x) => [x.row, x.reason])];
+    const file = readImport(mine.csv.split("\r\n").length > 2 ? mine.csv : "a,b\n1,2"), got = importInto(file, book, today, { rates }), slimmer = (g) => [g.book.entries.map((e) => [e.type, e.amount, e.toAmount ?? 0, e.note, e.date, b.categoryOf(g.book, e.category)?.name ?? "", e.off === true, e.now === true]), g.book.wallets.map((w) => [w.name, w.currency, w.kind, w.color, w.opening, w.archived, w.start ?? "none", w.valuedOn ?? ""]), g.book.groups.length, g.book.categories.length, g.skipped.map((x) => [x.row, x.reason])];
     mine.back = mine.wide.split("\r\n").length > 2 ? slimmer(importInto(readImport(mine.wide), b.freshBook(), today, { rates })) : [];
     mine.imported = [got.added, got.known, got.skipped.length, got.newCategories.length]; mine.importedIds = got.book.entries.slice(book.entries.length).filter((e) => [e.wallet, e.to ?? e.wallet].every((id) => book.wallets.some((w) => w.id === id))).map((e) => e.id);
     if (book.wallets[0]) { b.removeWallet(book, "w0", today, rates); mine.removed = Object.fromEntries(b.dailySums(book, rates, today).balances()); } else mine.removed = {};
@@ -95,6 +98,13 @@ let all = try cases.enumerated().map { n, one -> [String: Any] in
         "text": [s.text(p.left), s.total(p.left), s.currency.short(p.left), s.currency.short(-p.income * 40)], "week": ["\(week.start)", "\(week.end)"],
         "frequent": book.frequent(.expense).map(\.id), "usualOnes": DailyBook.EntryKind.allCases.map { book.usualCategory($0) }, "wallet": book.usualWallet?.id ?? "", "csv": csv, "wide": wide,
     ]
+    func put(_ x: DailySums.Invested) -> [Any] { [x.putIn, x.gain, x.percent, x.cash, x.inside, x.worth].map { $0 ?? "none" as Any } }
+    func invests(_ t: DailySums.Together) -> [Any] {
+        [t.count, t.known, t.cashKnown, t.knownText ?? "", t.cashText ?? "", put(t.all), t.each.mapValues { x in
+            put(x) + [x.updated.map { "\($0)" } ?? "", x.updated.map(DailySums.Invested.updated) ?? "", x.gain.map(DailySums.Invested.word) ?? "", x.percent.map(DailySums.Invested.share) ?? ""] as [Any]
+        }]
+    }
+    out["investing"] = [invests(s.investing())] + [DailyBook.Kind.investing, .retirement, .children].map { invests(s.investing(of: $0)) } + book.countries.map { invests(DailySums(book, rates: rates, today: today, country: $0).investing()) }
     out["countries"] = book.countries
     out["each"] = book.countries.map { c -> [Any] in
         let o = DailySums(book, rates: rates, today: today, country: c), l = o.entries(in: period), q = o.progress(period), t = o.totals(l)
@@ -113,7 +123,7 @@ let all = try cases.enumerated().map { n, one -> [String: Any] in
     if wide.components(separatedBy: "\r\n").count > 2 {
         let g = try DailyImport(wide).into(.fresh(), today: today, rates: rates)
         let entries = g.book.entries.map { [$0.type.rawValue, $0.amount, $0.toAmount ?? 0, $0.note, "\($0.date)", g.book.category($0.category)?.name ?? "", $0.off == true, $0.now == true] as [Any] }
-        out["back"] = [entries, g.book.wallets.map { [$0.name, $0.currency.rawValue, $0.kind.rawValue, $0.color, $0.opening, $0.archived] as [Any] }, g.book.groups.count, g.book.categories.count, g.skipped.map { [$0.row, $0.reason] as [Any] }] as [Any]
+        out["back"] = [entries, g.book.wallets.map { [$0.name, $0.currency.rawValue, $0.kind.rawValue, $0.color, $0.opening, $0.archived, $0.start.map { $0 as Any } ?? "none", $0.valuedOn.map { "\($0)" } ?? ""] as [Any] }, g.book.groups.count, g.book.categories.count, g.skipped.map { [$0.row, $0.reason] as [Any] }] as [Any]
     } else { out["back"] = [Any]() }
     out["imported"] = [got.added, got.known, got.skipped.count, got.newCategories.count]
     out["importedIds"] = got.book.entries.dropFirst(book.entries.count).filter { e in [e.wallet, e.to ?? e.wallet].allSatisfy { id in book.wallets.contains { $0.id == id } } }.map(\.id)

@@ -5,6 +5,7 @@ import { error, json, readJson, JSON_BODY_MAX_LEDGER_BYTES, rateLimited } from "
 import {
   LEDGER_MAX_BYTES,
   keepHomes,
+  keepInvestShared,
   ledgerPayloadBytes,
   prepareLedgerForCloud,
   sanitizeLedgerForCloud,
@@ -115,7 +116,7 @@ async function putHandler(request) {
     if (gone.length && auth.member.role !== "owner") {
       return applyCookies(error(403, "Only the Owner can delete a year."), rlCookie);
     }
-    const whole = keepHomes(before, body.ledger);
+    const whole = keepInvestShared(before, keepHomes(before, body.ledger));
     // Only the Owner sets or freezes a year's exchange rates, whatever the device sends.
     if (tooManyCountries(before, whole)) {
       return applyCookies(error(409, `A household can have ${LIMITS.countries} countries. Remove one before you add another.`), rlCookie);
@@ -167,8 +168,8 @@ async function putHandler(request) {
       baseUpdatedAt: expectedUpdatedAt,
     });
     if (!saved) return conflict();
-    await alertLedgerChange({ member: auth.member, before, after: ledger });
-    return applyCookies(json({ ok: true, updatedAt: saved.updatedAt }), rlCookie);
+    await alertLedgerChange({ member: auth.member, before, after: saved.ledger });
+    return applyCookies(json({ ok: true, updatedAt: saved.updatedAt, ...(saved.zakatKept.length ? { zakatKept: saved.zakatKept } : {}) }), rlCookie);
   } catch (reason) {
     return applyCookies(failed(reason, "Could not save that change. Try again."), rlCookie);
   }

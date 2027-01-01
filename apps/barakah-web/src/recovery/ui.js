@@ -2,8 +2,10 @@
 import { cloudDaily, cloudMakeRecoveryKey, cloudNewSignInCodes, cloudRecovery, cloudResetMemberMfa, cloudSaveDaily, cloudUnlockData } from "../cloud.js";
 import { openBackup, readBackup } from "../backupLock.js";
 import { escapeHtml } from "../escapeHtml.js";
-import { downloadBlob } from "../exportFormats.js";
 import { openDialog, steps } from "../formSteps.js";
+import { justAsItIs } from "../daily/book.js";
+import { giveFile } from "../saveFile.js";
+import { confirmDaily } from "../daily/forms.js";
 
 const day = (date) => new Date(date).toLocaleDateString(undefined, { dateStyle: "medium" });
 export const PROBLEM = `<p class="secure-share-problem" role="alert" data-share-problem></p>`;
@@ -35,7 +37,7 @@ function showOnce(dialog, { title, text, lines, file }) {
   dialog.querySelector("[data-copy]").addEventListener("click", async (event) => {
     await navigator.clipboard?.writeText(lines.join("\n")).then(() => (event.target.textContent = "Copied"), () => {});
   });
-  dialog.querySelector("[data-file]").addEventListener("click", () => downloadBlob(`${title}\n\n${lines.join("\n")}\n`, file, "text/plain"));
+  dialog.querySelector("[data-file]").addEventListener("click", () => void giveFile(`${title}\n\n${lines.join("\n")}\n`, file, "text/plain"));
 }
 
 /** The "If you lose access" card in Settings. */
@@ -129,9 +131,15 @@ export async function restoreBackup(file, { signedIn, replaceLedger, done }) {
         return;
       }
       const chosen = (name) => Boolean(step.querySelector(`[name="${name}"]`)?.checked);
-      if (!chosen("ledger") && !chosen("daily")) throw new Error("Choose what to replace.");
-      if (chosen("daily")) await cloudSaveDaily(content.daily, (await cloudDaily()).updatedAt);
-      if (chosen("ledger")) await replaceLedger(content.ledger);
+      const [household, mine] = [chosen("ledger"), chosen("daily")];
+      if (!household && !mine) throw new Error("Choose what to replace.");
+      const sure = await confirmDaily({
+        title: household && mine ? "Replace Family and your Daily?" : household ? "Replace everything in Family?" : "Replace your Daily?",
+        words: `${household ? "Everything in Family now is replaced for the whole household." : ""} ${mine ? "Everything in your Daily now is replaced." : ""}`.trim(), yes: "Replace",
+      });
+      if (!sure) return;
+      if (mine) await cloudSaveDaily(justAsItIs(content.daily), (await cloudDaily()).updatedAt);
+      if (household) await replaceLedger(content.ledger);
       dialog.close();
       done();
     }).then(() => {

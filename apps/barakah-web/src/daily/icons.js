@@ -73,6 +73,7 @@ const PATHS = {
   "arrow.left.arrow.right": "M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4",
   "arrow.down.circle.fill": `${o(12, 12, 9)}M12 7v10M8 13l4 4 4-4`,
   "arrow.uturn.backward": "M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 11h-3",
+  snowflake: "M12 2v20M3.300 7l17.400 10M20.700 7 3.300 17M9 3.500l3 3 3-3M9 20.500l3-3 3 3M3.500 11l4-1.500-.700-4M20.500 11l-4-1.500.700-4M3.500 13l4 1.500-.700 4M20.500 13l-4 1.500.700 4",
   "lock.fill": `${box(5, 11, 14, 10)}M8 11V7a4 4 0 0 1 8 0v4`,
   "doc.text.fill": "M6 2h8l5 5v15H6zM14 2v5h5M9 13h7M9 17h7",
   "phone.fill": "M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2C11 21 3 13 3 5a2 2 0 0 1 2-2z",
@@ -85,11 +86,13 @@ const PATHS = {
   "person.badge.key": `${o(9, 7, 4)}M2 21a7 7 0 0 1 11-5.700${o(18, 13, 3)}M18 16v6M18 19.500h2.500`,
   person: `${o(12, 8, 4)}M4 21a8 8 0 0 1 16 0`, key: `${o(7.500, 15.500, 4.500)}M11 12l9-9M16 7l3 3`, bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
   chat: "M4 4h16v12h-9l-5 4v-4H4zM8 9h8M8 12h5", shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4", pulse: "M3 12h4l3-8 4 16 3-8h4",
+  arrowUp: "M12 20V4M5 11l7-7 7 7", arrowDown: "M12 4v16M5 13l7 7 7-7",
   plus: "M12 5v14M5 12h14", minus: "M5 12h14", close: "M6 6l12 12M18 6 6 18", check: "M4 12l5 5L20 6",
   left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", up: "M5 15l7-7 7 7",
   search: `${o(11, 11, 7)}M16 16l5 5`, gear: `${o(12, 12, 3)}M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2`,
   repeat: "M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3", grid: `${box(3, 3, 7, 7)}${box(14, 3, 7, 7)}${box(3, 14, 7, 7)}${box(14, 14, 7, 7)}`,
   import: "M12 3v12M7 10l5 5 5-5M4 17v4h16v-4", export: "M12 15V3M7 8l5-5 5 5M4 17v4h16v-4", send: "M21 3 10 14M21 3l-7 18-4-7-7-4z",
+  photo: `${box(3, 5, 18, 14, 3)}${o(8.5, 10, 1.5)}M4 18l5-4 3 2 4-4 5 4`, photos: `${box(2, 7, 16, 13, 3)}${o(7, 12, 1.5)}M3 19l4-3 3 1 3-3 4 3M7 3h12a3 3 0 0 1 3 3v10`, table: `${box(3, 4, 18, 16, 3)}M3 10h18M3 15h18M10 4v16`,
   sparkles: "M10 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4", calendar: `${box(3, 5, 18, 16, 3)}M3 10h18M8 3v4M16 3v4`, alert: "M12 8v5M12 16.500h.01M12 3 2 20h20z",
 };
 
@@ -106,7 +109,7 @@ export const COLORS = {
 /** Dark enough for white words on top. */
 export const PAGE_COLORS = {
   "#145C5F": "Teal", "#2C5C78": "Harbour blue", "#3B4A8A": "Navy", "#6B3F7A": "Plum", "#8F3A56": "Berry", "#9A3F22": "Rust",
-  "#8A5A12": "Bronze", "#2F6B3F": "Forest green", "#2B3A4A": "Slate",
+  "#8A5A12": "Bronze", "#2F6B3F": "Forest green", "#2B3A4A": "Slate", "#1E6E8C": "Lagoon", "#5A4FA3": "Iris", "#7A2E4A": "Wine",
 };
 
 /** Greys saved before every badge had a colour are drawn in slate blue instead. */

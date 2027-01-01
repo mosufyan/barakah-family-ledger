@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dashboardFigures, totalFigures } from "../src/figures.js";
+import { dashboardFigures, ratesPage, totalFigures } from "../src/figures.js";
 import { activityList } from "../src/activity.js";
-import { activityHtml, dashboardHtml, pageTop, statRow, yearRatesHtml } from "../src/pages.js";
+import { activityHtml, dashboardHtml, pageTop, ratesPageHtml, statRow } from "../src/pages.js";
 
 const css = readFileSync(new URL("../src/pages.css", import.meta.url), "utf8");
 const number = (text) => Number(text.replace(/[^0-9.-]/g, ""));
@@ -108,10 +108,10 @@ describe("pages in the iPhone's look", () => {
     expect(statRow({ id: "zakat", label: "Zakat", value: "$1", change: null }, "both", true)).not.toContain("<button");
   });
 
-  it("locks the year's rate for a viewer, on the Year page", () => {
-    const html = yearRatesHtml({ year: "2026", rates: totalFigures(state, "2026").rates, note: "", buttons: "", locked: true });
-    expect(html).toContain("Rates for 2026");
-    expect(html).toMatch(/data-summary="fxRate"[^>]* disabled/);
+  it("shows a viewer the year's rates with nothing to change", () => {
+    const html = ratesPageHtml({ page: ratesPage(state, "2026", false), owner: false });
+    expect(html).toContain("$1 = ₹");
+    expect(html).not.toMatch(/<input|<button/);
     const page = pageTop({ ...top, locked: true, look: "plain", title: "Year" });
     for (const action of ["add-year", "delete-year", "reset"]) expect(page).toMatch(new RegExp(`data-action="${action}" disabled`));
   });

@@ -24,7 +24,7 @@ const ROLES = ["owner", "editor", "contributor", "viewer"], member = (role) => (
 const wallet = (id, name, kind, opening) => ({ id, name, kind, currency: "USD", country: "US", icon: "creditcard.fill", color: "#3D7A9A", opening, inNetWorth: true, archived: false });
 const CHANGE = [
   "add 12 dollars for lunch", "spent 40 on groceries yesterday", "I got paid 900 today", "transfer 50 from Main to Savings", "put 100 in savings", "delete my last transaction", "change groceries to 55",
-  "delete Flibberts", "set a grocery budget of 400", "add a fixed cost of 48 dollars for gym", "invite someone@example.com as a viewer", "set the exchange rate to 90", "add a category called Pets", "paid 200 towards my card", "add 7 eleven 20", "could you insert 45 dollars for lunch?", "if we put 500 more in the groceries budget what happens", "create a budget of 400 for groceries", "2 times 50 dollars",
+  "delete Flibberts", "set a grocery budget of 400", "add an investment of 48 dollars in gold", "add a fixed cost of 48 dollars for gym", "invite someone@example.com as a viewer", "set the exchange rate to 90", "add a category called Pets", "paid 200 towards my card", "add 7 eleven 20", "could you insert 45 dollars for lunch?", "if we put 500 more in the groceries budget what happens", "create a budget of 400 for groceries", "2 times 50 dollars",
   "add 500 rupees for milk", "groceries 40", "record income of 300 from tutoring", "move the coffee to restaurants", "remove the year 2026", "restore the backup", "lower my food budget to 200", "add 5 for tea and 6 for cake", "agrega 20 dolares de comida", "20 डॉलर किराना जोड़ो",
 ];
 const QUESTIONS = ["How much did I spend this month?", "What is in my savings?", "How much did we spend this year?", "Show my last transactions", "How much zakat is due?", "How am I doing with my money?"];
@@ -62,7 +62,7 @@ describe.each(ROLES)("with changes off, a %s", (role) => {
   });
   it("is told plainly, and where to do it", async () => {
     expect((await ask(role, "add 12 dollars for lunch")).answer).toBe(CHANGES_OFF);
-    if (role === "viewer") expect((await ask(role, "add a fixed cost of 48 dollars for gym")).answer).toMatch(new RegExp(`${VIEWER_WRITE_MESSAGE.slice(0, 20)}|can't add`));
+    if (role === "viewer") expect((await ask(role, "add an investment of 48 dollars in gold")).answer).toMatch(new RegExp(`${VIEWER_WRITE_MESSAGE.slice(0, 20)}|can't add`));
   });
   it("cannot finish a change that an older page was still asking about", async () => {
     const found = await ask(role, "from Main", { pending: "add 12 dollars for lunch" });

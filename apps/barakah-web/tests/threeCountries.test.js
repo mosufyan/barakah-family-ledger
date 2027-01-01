@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { LEDGER } from "../e2e/household.js";
 import { barakahAsks, dailySums, freshBook } from "../src/daily/book.js";
 import { applyDailySend } from "../src/daily/send.js";
-import { dashboardFigures, ratesOf, totalFigures } from "../src/figures.js";
+import { dashboardFigures, ratesOf, ratesPage, totalFigures } from "../src/figures.js";
 import { currenciesOf, homesOf, listFor } from "../src/homes.js";
 import { topByCategory, topDrivers } from "../src/insights.js";
 import { normalizeState } from "../src/model.js";
-import { dashboardHtml, yearRatesHtml } from "../src/pages.js";
+import { dashboardHtml, ratesPageHtml } from "../src/pages.js";
 import { lineSymbol, lineTitle, monthSections } from "../src/yearList.js";
 
 // A household with three countries: dollars, rupees and dirhams. Made-up numbers only.
@@ -60,11 +60,11 @@ describe("a household with three countries", () => {
     }
   });
 
-  it("shows a rate for every currency on the dashboard, and a figure for every home", () => {
+  it("shows a rate for every currency on its page, and a figure for every home", () => {
     const rates = ratesOf(state, year);
     expect(rates.map((r) => r.currency)).toEqual(["INR", "AED"]);
     expect(rates.find((r) => r.currency === "AED").rate).toBe(3.67);
-    const html = yearRatesHtml({ year: YEAR, rates, note: "", locked: false, buttons: "" });
+    const html = ratesPageHtml({ page: ratesPage(state, YEAR, true), owner: true });
     expect(html).toContain('id="fx-rate"');
     expect(html).toContain('id="rate-AED"');
     expect(totalFigures(state, YEAR).homes.map((h) => h.id)).toEqual(["US", "IN", "AE"]);

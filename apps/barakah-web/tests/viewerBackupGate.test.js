@@ -5,17 +5,12 @@ import { describe, expect, it } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mainJs = fs.readFileSync(path.join(here, "../src/main.js"), "utf8");
+const pageJs = fs.readFileSync(path.join(here, "../src/reports/page.js"), "utf8");
 
 describe("viewer backup gating", () => {
-  it("disables Download backup in the settings markup when viewer()", () => {
-    expect(mainJs).toMatch(
-      /data-action="backup"[^>]\$\{viewer\(\)\s*\?\s*"disabled"\s*:\s*""\}/
-    );
-  });
-
-  it("marks Restore backup as disabled for viewers, not only the hidden input", () => {
-    expect(mainJs).toMatch(/pill-file\$\{viewer\(\)\s*\?\s*" is-disabled"/);
-    expect(mainJs).toMatch(/data-action="restore"[^>]*\$\{viewer\(\)\s*\?\s*"disabled"/);
+  it("offers Export everything and Import only to people who can edit", () => {
+    expect(mainJs).toMatch(/mountReports\(root, \{[\s\S]*?canEdit: !viewer\(\)/);
+    for (const action of ["backup", "restore"]) expect(pageJs).toMatch(new RegExp(`canEdit \\? [^?]*"${action}"`));
   });
 
   it("rejects exportBackup and importBackup when viewer()", () => {

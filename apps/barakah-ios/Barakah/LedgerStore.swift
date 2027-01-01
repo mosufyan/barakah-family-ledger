@@ -104,7 +104,9 @@ final class LedgerStore: ObservableObject {
     /// Counts each request to go to the top of More.
     @Published var moreHome = 0
     /// Someone with a wallet in Daily starts there, anyone else on the shared year.
-    @Published var tab: AppTab = UserDefaults.standard.bool(forKey: "usesDaily") ? .daily : .year { didSet { asking = false } }
+    @Published var tab: AppTab = UserDefaults.standard.bool(forKey: "usesDaily") ? .daily : .year { didSet { asking = false; more = false } }
+    /// More is open over the tabs. Opening any of the bar's pages closes it.
+    @Published var more = false
     /// Which half of Year is open.
     @Published var yearPage = YearPage.dashboard
     /// The assistant is open over the page.
@@ -121,8 +123,6 @@ final class LedgerStore: ObservableObject {
     struct SignInNote: Equatable { let id = UUID(); let words: String }
     /// What the website said as it handed back to the app's own form.
     @Published var signInNote: SignInNote?
-    /// Someone asked for the form from a widget, a notification or Siri.
-    @Published var adding = false
     private var counted: (revision: Int, homes: LedgerCore.Homes)?
     /// The household's countries, in its own order.
     var homes: LedgerCore.Homes {
@@ -268,7 +268,6 @@ final class LedgerStore: ObservableObject {
         DailyStore.shared.forget()
         Files.clear()
         _ = try? core.load("{}")
-        adding = false
         UserDefaults.standard.removeObject(forKey: "seenUpdatedAt")
         // The next person to sign in decides again.
         UserDefaults.standard.removeObject(forKey: SiriAccess.key)
@@ -327,6 +326,7 @@ final class LedgerStore: ObservableObject {
         }
         // Always the copy that `updatedAt` belongs to.
         var before = core.json()
+        var kept: [String] = []
         do {
             var conflicts = 0
             while true {
@@ -339,7 +339,7 @@ final class LedgerStore: ObservableObject {
                 }
                 unanswered = Unanswered(intent: intent, ids: Self.ids(core.json()).subtracting(Self.ids(before)))
                 do {
-                    try await put()
+                    kept = try await put()
                     unanswered = nil
                     break
                 } catch let failure as Server.Failure where failure.status == 409 && conflicts < Self.retries {
@@ -372,6 +372,15 @@ final class LedgerStore: ObservableObject {
             throw error
         }
         finished()
+        // The server writes who froze a year and when, and keeps a frozen year's Zakat as it was: its copy is then the right one.
+        guard !kept.isEmpty || intent.contains("\"action\":\"zakat_freeze\"") || intent.contains("\"action\":\"zakat_unfreeze\"") else { return }
+        updatedAt = ""
+        if let data = try? await Server.call("api/ledger") { try take(data) }
+        guard let refused = kept.first else { return }
+        // Any other change was saved, and must not be made twice.
+        if intent.contains("\"action\":\"zakat_") || intent.contains("\"action\":\"bring_years\"") {
+            throw Problem("Zakat for \(refused) was not changed. It is frozen, or its figures changed just now. Look again.")
+        }
     }
 
     /// How many times a change is made again on a newer version before giving up.
@@ -448,11 +457,14 @@ final class LedgerStore: ObservableObject {
         try apply(ledger)
     }
 
-    private func put() async throws {
+    /// - Returns: the years whose Zakat the server kept as it was.
+    private func put() async throws -> [String] {
         let body = "{\"expectedUpdatedAt\":\"\(updatedAt)\",\"ledger\":\(core.json())}"
         let saved = try await Server.call("api/ledger", method: "PUT", json: body)
-        struct Saved: Decodable { let updatedAt: String }
-        updatedAt = try JSONDecoder().decode(Saved.self, from: saved).updatedAt
+        struct Saved: Decodable { let updatedAt: String; let zakatKept: [String]? }
+        let read = try JSONDecoder().decode(Saved.self, from: saved)
+        updatedAt = read.updatedAt
+        return read.zakatKept ?? []
     }
 
     private static func intent(_ change: Change, year: String) throws -> String {
@@ -506,8 +518,9 @@ final class LedgerStore: ObservableObject {
         case let .page(name): return tryOut("page/" + name)
         case .more: return tryOut("more")
         case .dashboard: return show(.dashboard)
+        case .zakat: return tab = .zakat
         case let .transactions(kind):
-            // familyledger://transactions/fixed opens that kind, as a guide's "Try it" does.
+            // familyledger://transactions/invest opens that kind, as a guide's "Try it" does.
             if let kind { UserDefaults.standard.set(kind, forKey: "entryType") }
             return show(.transactions)
         case .assistant: return asking = true
@@ -533,12 +546,11 @@ final class LedgerStore: ObservableObject {
         if phase == .ready {
             // Emails link to a page by name; the app has its own for each.
             let page = URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "open" }?.value
-            tab = .more
             switch page {
-            case "access": return section = .people
-            case "activity": return section = .activity
-            case "chat": return section = member?.isOwner == true ? .chats : .people
-            default: section = .link
+            case "access": return openMore(.people)
+            case "activity": return openMore(.activity)
+            case "chat": return openMore(member?.isOwner == true ? .chats : .people)
+            default: openMore(.link)
             }
         }
         openedLink = phase != .ready
@@ -551,6 +563,13 @@ final class LedgerStore: ObservableObject {
         tab = .year
     }
 
+    /// More, or one of its pages, over the page that is open.
+    func openMore(_ page: Page? = nil) {
+        asking = false
+        section = page
+        more = true
+    }
+
     /// Opens the assistant over the page, and starts it the way that was asked for.
     func ask(_ way: AskWay? = nil) {
         asking = true
@@ -559,31 +578,22 @@ final class LedgerStore: ObservableObject {
 
     /// "Try it" in a guide: the place it is about, such as "transactions" or "page/security".
     func tryOut(_ place: String) {
-        if place.hasPrefix("page/") {
+        if place == "page/zakat" {
+            // It was a page under More until 1.0.2.
+            tab = .zakat
+        } else if place.hasPrefix("page/") {
             let page = Page(rawValue: String(place.dropFirst(5)))
             // A link to an owner's page opens More for anyone else: the server would refuse it anyway.
-            section = page.map { Page.forOwner.contains($0) && member?.isOwner != true } == true ? nil : page
-            tab = .more
+            openMore(page.map { Page.forOwner.contains($0) && member?.isOwner != true } == true ? nil : page)
         } else if place == "more" {
             // Back to the top of More, even from a page inside it (the Guide list is one).
-            tab = .more
+            openMore()
             moreHome += 1
         } else if place == "add" {
-            add("")
+            addToDaily("")
         } else if let url = URL(string: "familyledger://\(place)") {
             open(url)
         }
-    }
-
-    /// - Parameter words: "IN/income". Anything unknown means an expense in the household's first country.
-    func add(_ words: String) {
-        let parts = words.split(separator: "/").map(String.init)
-        let country = homes.homes.first { parts.contains($0.id) } ?? homes.home("")
-        let type = parts.lazy.compactMap(EntryType.init).first ?? .expense
-        UserDefaults.standard.set(country.id, forKey: "country")
-        UserDefaults.standard.set(type.rawValue, forKey: "entryType")
-        show(.transactions)
-        adding = true
     }
 
     /// Opens Daily's form. - Parameter words: "IN/income". Anything unknown means an expense
@@ -663,7 +673,7 @@ final class LedgerStore: ObservableObject {
     }
 }
 
-enum AppTab: Hashable { case daily, budget, wallets, year, more }
+enum AppTab: Hashable { case daily, budget, wallets, year, zakat }
 enum YearPage: Hashable { case dashboard, transactions }
 
 struct Problem: LocalizedError {

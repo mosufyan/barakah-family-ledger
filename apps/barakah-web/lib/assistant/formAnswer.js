@@ -3,7 +3,7 @@
  * figure, name and word of the answer comes from here. A field that cannot be used is said so, never passed over.
  */
 import { usualOf } from "./usualMonth.js";
-import { GROWS, KINDS, moneyText } from "../../src/daily/book.js";
+import { GROWS, HOLDS_CASH, KINDS, moneyText } from "../../src/daily/book.js";
 import { currencyOf } from "../../src/countries.js";
 import { homeName, inHome } from "../../src/homes.js";
 import { addDays, monthHolding, weekday } from "../../src/daily/day.js";
@@ -12,7 +12,7 @@ import { familyFigures, inside, match, ownFigures, saysNothing, sumOf } from "./
 import { monthName, monthShort, NEEDED } from "./insights.js";
 import { amountNumber } from "./llmPrivacy.js";
 import { moneySaid } from "./moneySaid.js";
-import { PLANS } from "./formPlans.js";
+import { PLANS, wholeTime } from "./formPlans.js";
 import { countryWords } from "./places.js";
 import { walletFlow } from "./walletFlow.js";
 import { xyChart } from "./yearChart.js";
@@ -604,7 +604,10 @@ export function answerForm(form, known) {
   if (form.than_when.period && daysOf(form.than_when, c.today)?.ahead) { form = { ...form, than_when: { period: "usual", n: 0, from: "", to: "" } }; c.form = form; homes.push("The other time has not come yet, so a usual one is taken for it."); }
   c.used.clear();
   const can = USES[form.ask].split(" "), not = Object.keys(CANNOT).filter((f) => filled(form, f) && !can.includes(f) && !(f === "by" && ANYWAY[form.ask]?.split(" ").includes(form.by))).map((f) => CANNOT[f](c));
-  const answer = (DO[form.ask] || PLANS[form.ask])(c);
+  // "How much have I invested in X", with no time named: what its wallets say was put in, which began before the first transaction here.
+  const into = form.ask === "total" && wholeTime(form) && !form.amounts.length && !form.except.length && !form.by && !form.of && c.mine && (measureOf(c) === "invested" || (measureOf(c) === "moved" && form.things.every((t) => t.as === "to"))) ? c.things().found : [];
+  const putIn = into.length > 0 && into.every((x) => x.wallets?.length && x.wallets.every((w) => HOLDS_CASH.includes(w.kind) && w.start != null));
+  const answer = putIn ? [PLANS.gain(c), measureOf(c) === "moved" && `Moved in by transactions in Daily: ${c.money(sumOf(c.rows("moved", into)))}.`].filter(Boolean).join("\n\n") : (DO[form.ask] || PLANS[form.ask])(c);
   if (answer === PRIVATE) return PRIVATE;
   if (c.cannot) not.push(c.cannot);
   const said = (t) => ["things", "than_things"].some((f) => form[f].includes(t)) && saysNothing(t);

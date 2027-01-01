@@ -1,6 +1,6 @@
 /** Fields about people, data, categories and the exchange rate → a draft intent. */
 import { CLEAR_FAMILY } from "./permissions.js";
-import { CUSTOM_CATEGORY_BUCKETS, builtinCategoriesForKind } from "../../src/categories.js";
+import { OFFERED_BUCKETS, builtinCategoriesForKind } from "../../src/categories.js";
 import { normalizeState } from "../../src/model.js";
 import { household, sql } from "../db.js";
 import { withDetails } from "../personal.js";
@@ -114,14 +114,14 @@ export async function intentFromOwnerFields(fields, { ledger, caps, member, memb
       if (!fields.category) return ask("Which category should I delete?");
       const want = tokens(fields.category).join(" ");
       const same = (c) => tokens(c.label).join(" ") === want;
-      const types = fields.category_type ? [fields.category_type] : CUSTOM_CATEGORY_BUCKETS;
+      const types = fields.category_type ? [fields.category_type] : OFFERED_BUCKETS;
       const found = types.flatMap((type) => (state.customCategories?.[type] || []).filter(same).map((c) => ({ type, id: c.id })));
       if (found.length === 1) return done(found[0]);
       if (found.length) return ask(`“${fields.category}” is in more than one list. Which one: ${found.map((f) => f.type).join(" or ")}?`);
       if (types.some((type) => builtinCategoriesForKind(type).some(same))) {
         return no(`“${fields.category}” is a built-in category, so it can't be deleted. Only categories you added can be.`);
       }
-      const mine = CUSTOM_CATEGORY_BUCKETS.flatMap((t) => (state.customCategories?.[t] || []).map((c) => c.label));
+      const mine = OFFERED_BUCKETS.flatMap((t) => (state.customCategories?.[t] || []).map((c) => c.label));
       return no(`I couldn't find a category called “${fields.category}”. ${mine.length ? `Categories you added: ${mine.join(", ")}.` : "You haven't added any categories yet."}`);
     }
     case "invite": {

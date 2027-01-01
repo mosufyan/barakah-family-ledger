@@ -1,6 +1,6 @@
 import { ZAKAT_CATEGORIES } from "./zakat.js";
 
-/** Shared expense categories for India/USA line items and fixed costs. */
+/** Shared expense categories for India/USA line items. */
 export const CATEGORIES = [
   { id: "fixed", label: "Fixed / recurring", color: "#165456", icon: "🔁" },
   { id: "family", label: "Family support", color: "#b8893d", icon: "👨‍👩‍👧" },
@@ -103,6 +103,8 @@ export const incomeCategoryMap = Object.fromEntries(INCOME_CATEGORIES.map((c) =>
 
 /** Buckets for owner-defined custom categories on Transactions / Zakat. */
 export const CUSTOM_CATEGORY_BUCKETS = ["expense", "income", "invest", "fixed", "zakat"];
+/** The ones someone can add to. A category saved for the old fixed costs stays saved. */
+export const OFFERED_BUCKETS = ["expense", "income", "invest", "zakat"];
 
 const CUSTOM_PALETTE = [
   "#165456",

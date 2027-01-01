@@ -344,7 +344,7 @@ export function countryFromCurrency(text, homes = HOMES) {
 }
 
 function typeFromText(text) {
-  if (/\bfixed\b|\brecurring\b/i.test(text)) return "fixed";
+  if (/\b(?:fixed|recurring)\s+(?:(?:monthly|yearly|family|household)\s+)?(?:costs?|expenses?|charges?|bills?|payments?|fees?)\b/i.test(text)) return "fixed";
   if (/\b(?:expenses?|spent|spend|bought|paid for|i paid|we paid)\b/i.test(text)) return "expense";
   if (/\b(?:invest(?:ed|ments?)?|sip|mutual funds?|401\s?\(?k\)?|roth|ppf|nps)\b/i.test(text)) return "investment";
   if (/\b(?:income|salary|paycheck|received|earned|got paid|refund|cashback|dividends?|bonus|(?:bank|savings?|deposit)(?: account)? interest|interest (?:earned|received|income))\b/i.test(text)) return "income";

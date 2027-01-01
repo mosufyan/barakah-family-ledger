@@ -397,7 +397,7 @@ struct DailyImport {
     }
 
     private struct Row { let number: Int; let date: Day; let amount: Double; let currency: Money; let type, category, group, note, wallet, to: String; let toAmount: Double; let toCurrency: Money?; let off, addedNow: Bool }
-    private struct Described { let name: String; let currency: Money; let country: String; let opening: Double; let day: Day?; let kind: DailyBook.Kind?; let inNetWorth, archived: Bool; let color, icon, invest: String?; let goal, cash: Double? }
+    private struct Described { let name: String; let currency: Money; let country: String; let opening: Double; let day: Day?; let kind: DailyBook.Kind?; let inNetWorth, archived: Bool; let color, icon, invest: String?; let goal, cash, start: Double?; let valuedOn: Day? }
     private struct Look { let category: Bool; let name, group: String; let type: DailyBook.Flow; let hidden: Bool; let color: String; let icon: String? }
 
     /// An entry some import made, by the shape of its id.
@@ -426,7 +426,7 @@ struct DailyImport {
         // MARK: Each row
         func raw(_ row: [String], _ place: Int?) -> String { place.flatMap { row.indices.contains($0) ? row[$0].trimmingCharacters(in: .whitespacesAndNewlines) : nil } ?? "" }
         let headings = heads.map { $0.lowercased() }
-        let places = Dictionary(uniqueKeysWithValues: ["wallet kind", "in net worth", "archived", "country", "investment", "colour", "color", "icon", "goal", "cash in it", "category kind", "left out of budget", "scheduled"].map { ($0, headings.firstIndex(of: $0)) })
+        let places = Dictionary(uniqueKeysWithValues: ["wallet kind", "in net worth", "archived", "country", "investment", "colour", "color", "icon", "goal", "cash in it", "category kind", "left out of budget", "scheduled", "put in", "updated"].map { ($0, headings.firstIndex(of: $0)) })
         let amounts = rows.map { raw($0, columns[.amount]) }
         var decimal = Self.decimal(amounts + rows.map { raw($0, columns[.toAmount]) })
         // Dinars alone, "12,500" in every row, show no decimal mark; semicolons between cells do.
@@ -461,7 +461,8 @@ struct DailyImport {
                     name: words(.wallet), currency: currency, country: Self.country(named: extra("country")), opening: opening, day: Self.day(cell(.date), dayFirst: dayFirst),
                     kind: DailyBook.Kind(rawValue: says("wallet kind")), inNetWorth: says("in net worth") != "no", archived: says("archived") == "yes", color: hex,
                     icon: DailyIcons.all.first { $0 == says("icon") || $0 == extra("icon") }, invest: DailyBook.investing.first { [$0.id, $0.name.lowercased()].contains(says("investment")) }?.id,
-                    goal: number(extra("goal")), cash: number(extra("cash in it"))
+                    goal: number(extra("goal")), cash: number(extra("cash in it")),
+                    start: number(extra("put in")), valuedOn: Self.day(extra("updated"), dayFirst: dayFirst)
                 ))
                 continue
             }
@@ -609,7 +610,7 @@ struct DailyImport {
         }
 
         // MARK: Each wallet the file describes
-        var madeHere = Set<String>(), opensOn: [(id: String, day: Day?, opening: Double?)] = []
+        var madeHere = Set<String>(), opensOn: [(id: String, day: Day?, opening: Double?, start: Double?)] = []
         let earlierWallets = Set((start.imports ?? []).flatMap(\.wallets))
         for row in described {
             let before = result.book.wallets.count
@@ -620,7 +621,7 @@ struct DailyImport {
             let instead = replace && earlierWallets.contains(id) && !madeHere.contains(id)
             if row.day != nil || instead {
                 opensOn.removeAll { $0.id == id }
-                opensOn.append((id, row.day, instead ? row.opening : nil))
+                opensOn.append((id, row.day, instead ? row.opening : nil, instead ? row.start : nil))
             }
             guard madeHere.contains(id) else { continue }
             var wallet = result.book.wallets[at]
@@ -632,6 +633,7 @@ struct DailyImport {
             if let icon = row.icon { wallet.icon = icon }
             if let goal = row.goal, goal > 0 { wallet.goal = goal }
             if let cash = row.cash, cash >= 0 { wallet.cash = cash }
+            if wallet.holdsCash { (wallet.start, wallet.valuedOn) = (row.start, row.valuedOn) }
             result.book.wallets[at] = wallet
             if let day = row.day { madeOpenings.append(.init(wallet: id, by: 0, day: day)) }
             if !result.setUp.contains(wallet.name) { result.setUp.append(wallet.name) }
@@ -685,7 +687,7 @@ struct DailyImport {
         var waiting: [String: [DailyBook.Entry]] = [:]
         for entry in start.entries where !seen.contains(entry.id) { waiting[same(entry), default: []].append(entry) }
         let startNames = Dictionary(start.categories.map { ($0.id, $0.name) }) { a, _ in a }
-        var older: [String: [(Day, Double)]] = [:]
+        var older: [String: [(day: Day, by: Double, put: Double)]] = [:]
         for (row, planned) in planned {
             // One already here keeps the category it was given since, and brings no empty category back.
             if already.contains(planned.id) { result.known += 1; continue }
@@ -706,33 +708,41 @@ struct DailyImport {
             result.book.entries.append(entry)
             seen.insert(entry.id)
             result.added += 1
-            older[entry.wallet, default: []].append((row.date, entry.type == .income ? entry.amount : -entry.amount))
-            if let to = entry.to { older[to, default: []].append((row.date, entry.toAmount ?? entry.amount)) }
+            func moved(_ id: String, _ by: Double) { older[id, default: []].append((row.date, by, Self.putIn(by: entry, into: id, of: result.book))) }
+            moved(entry.wallet, entry.type == .income ? entry.amount : -entry.amount)
+            if entry.type == .transfer, let to = entry.to { moved(to, entry.toAmount ?? entry.amount) }
         }
         if replace {
             let before = result.book.entries.count
             result.book.entries.removeAll { !seen.contains($0.id) && Self.imported($0) }
             result.removed = before - result.book.entries.count
         }
-        for (id, day, opening) in opensOn where !madeHere.contains(id) {
+        for (id, day, opening, says) in opensOn where !madeHere.contains(id) {
             guard let at = result.book.wallets.firstIndex(where: { $0.id == id }) else { continue }
             let wallet = result.book.wallets[at]
-            var by = 0.0
+            var by = 0.0, put = 0.0
             if let opening {
                 // What the file says was in it that day, less what is here from before then.
                 let before = result.book.entries.filter { e in day.map { e.date < $0 } ?? false }.reduce(0.0) { sum, e in
                     sum + (e.wallet == id ? (e.type == .income ? e.amount : -e.amount) : 0) + (e.to == id ? e.toAmount ?? e.amount : 0)
                 }
                 by = opening - before - wallet.opening
-                if abs(by) < 1e-9 { continue }
+                if let start = wallet.start, let says {
+                    put = says - start - result.book.entries.filter { e in day.map { e.date < $0 } ?? false }.reduce(0.0) { $0 + Self.putIn(by: $1, into: id, of: result.book) }
+                }
+                if abs(by) < 1e-9, abs(put) < 1e-9 { continue }
                 result.setUp.append(wallet.name)
             } else {
                 // An earlier import set it up as of a later day. Older entries were already in that figure, so they come off it.
                 guard let day, let known = (start.imports ?? []).flatMap({ $0.openings ?? [] }).filter({ $0.wallet == id }).map(\.day).min(), day < known, result.added > 0 else { continue }
-                by = -(older[id] ?? []).filter { $0.0 < known }.reduce(0) { $0 + $1.1 }
+                let early = (older[id] ?? []).filter { $0.day < known }
+                by = -early.reduce(0) { $0 + $1.by }
+                if wallet.start != nil { put = -early.reduce(0) { $0 + $1.put } }
             }
             result.book.wallets[at].opening = wallet.currency.coins(wallet.opening + by)
-            if let day { madeOpenings.append(.init(wallet: id, by: wallet.currency.coins(by), day: day)) }
+            put = wallet.currency.coins(put)
+            if put != 0, let start = wallet.start { result.book.wallets[at].start = wallet.currency.coins(start + put) }
+            if let day { madeOpenings.append(.init(wallet: id, by: wallet.currency.coins(by), day: day, start: put == 0 ? nil : put)) }
         }
         if replace {
             let used = Set(result.book.entries.flatMap { [$0.wallet, $0.to] } + result.book.bills.flatMap { [$0.wallet, $0.to] })
@@ -781,6 +791,15 @@ struct DailyImport {
         return list
     }
 
+    /// What one transaction adds to the money put into a wallet, as it is kept: the same as `putInBy` in book.js.
+    private static func putIn(by entry: DailyBook.Entry, into id: String, of book: DailyBook) -> Double {
+        switch entry.type {
+        case .transfer: (entry.to == id ? entry.toAmount ?? entry.amount : 0) - (entry.wallet == id ? entry.amount : 0)
+        case .income: entry.wallet == id && !DailySums.isGrowth(book.categories.first { $0.id == entry.category }?.name ?? "") ? entry.amount : 0
+        default: 0
+        }
+    }
+
     /// Takes out one import: its transactions, and the wallets and categories it made that nothing else uses.
     static func remove(_ id: String, from start: DailyBook) -> (book: DailyBook, removed: Int) {
         var book = start
@@ -792,9 +811,11 @@ struct DailyImport {
         let s = book.settings
         let usedCategories = Set(busy.map(\.2) + [s.expenseCategory, s.incomeCategory, s.transferCategory] + book.budget.sections.flatMap { $0.lines.map(\.category) })
         // What this import took off a wallet's start, for entries older than it knew, goes back with them.
-        for one in record?.openings ?? [] where one.by != 0 {
+        for one in record?.openings ?? [] {
             guard let at = book.wallets.firstIndex(where: { $0.id == one.wallet }) else { continue }
-            book.wallets[at].opening = book.wallets[at].currency.coins(book.wallets[at].opening - one.by)
+            let money = book.wallets[at].currency
+            if one.by != 0 { book.wallets[at].opening = money.coins(book.wallets[at].opening - one.by) }
+            if let put = one.start, let start = book.wallets[at].start { book.wallets[at].start = money.coins(start - put) }
         }
         let wallets = Set((record?.wallets ?? []).filter { !usedWallets.contains($0) })
         let categories = Set((record?.categories ?? []).filter { !usedCategories.contains($0) })
@@ -870,7 +891,7 @@ extension DailyImport {
     /// Every column of a Barakah file, always all of them and in this order. `guide` says what each one means.
     static let columnNames = [
         "Date", "Type", "Amount", "Currency", "Category", "Category group", "Wallet", "To wallet", "To amount", "To currency", "Note", "Left out of budget",
-        "Wallet kind", "In net worth", "Archived", "Country", "Colour", "Icon", "Investment", "Goal", "Cash in it", "Category kind", "Scheduled",
+        "Wallet kind", "In net worth", "Archived", "Country", "Colour", "Icon", "Investment", "Goal", "Cash in it", "Category kind", "Scheduled", "Put in", "Updated",
     ]
 
     struct Column: Identifiable { let name, need, words, example, icon, color: String; var id: String { name } }
@@ -899,20 +920,22 @@ extension DailyImport {
         ("Goal", "Wallet rows", "How much you want to have in it.", "5000.00", "star.fill", "#2FB79A"),
         ("Cash in it", "Wallet rows", "How much of an investments wallet is cash.", "250.00", "banknote.fill", "#C27A2C"),
         ("Category kind", "Group and Category rows", "expense, income or savings.", "expense", "chart.pie.fill", "#4F8FBF"),
+        ("Put in", "Wallet rows", "What you had put into an investments wallet before its first transaction here.", "4000.00", "plus", "#5F9A46"),
+        ("Updated", "Wallet rows", "The day you last typed what an investments wallet is worth.", "2026-03-15", "calendar", "#3D7A9A"),
     ].map { Column(name: $0.0, need: $0.1, words: $0.2, example: $0.3, icon: $0.4, color: $0.5) }
 
     /// A made-up file with every kind of row, to fill in or to look at. It imports as it is.
     static let sample = [
         columnNames.joined(separator: ","),
-        "2026-03-01,Wallet,1000.00,USD,,,Sample checking,,,,,,spending,yes,no,US,#4F8FBF,creditcard.fill,,,,,",
-        "2026-03-01,Wallet,250.00,USD,,,Sample savings,,,,,,savings,yes,no,US,#2FB79A,banknote.fill,,5000.00,,,",
-        "2026-03-01,Wallet,0.00,INR,,,Sample India,,,,,,spending,yes,no,IN,#DDA033,building.columns.fill,,,,,",
-        "2026-03-01,Income,3000.00,USD,Salary,Income,Sample checking,,,,March pay,,,,,,,,,,,,",
-        "2026-03-02,Expense,-42.50,USD,Groceries,Food and drinks,Sample checking,,,,\"Weekly shop, with fruit\",,,,,,,,,,,,",
-        "2026-03-04,Income,12.00,USD,Refund,Income,Sample checking,,,,Returned a lamp,,,,,,,,,,,,",
-        "2026-03-05,Transfer,-500.00,USD,Transfer,Savings and transfers,Sample checking,Sample savings,,USD,To savings,,,,,,,,,,,,",
-        "2026-03-06,Transfer,-100.00,USD,Transfer,Savings and transfers,Sample checking,Sample India,8300.00,INR,Sent home,,,,,,,,,,,,",
-        "2026-03-07,Expense,-60.00,USD,Gifts given,Lifestyle,Sample checking,,,,Not in the budget,yes,,,,,,,,,,,",
+        "2026-03-01,Wallet,1000.00,USD,,,Sample checking,,,,,,spending,yes,no,US,#4F8FBF,creditcard.fill,,,,,,,",
+        "2026-03-01,Wallet,250.00,USD,,,Sample savings,,,,,,savings,yes,no,US,#2FB79A,banknote.fill,,5000.00,,,,,",
+        "2026-03-01,Wallet,0.00,INR,,,Sample India,,,,,,spending,yes,no,IN,#DDA033,building.columns.fill,,,,,,,",
+        "2026-03-01,Income,3000.00,USD,Salary,Income,Sample checking,,,,March pay,,,,,,,,,,,,,,",
+        "2026-03-02,Expense,-42.50,USD,Groceries,Food and drinks,Sample checking,,,,\"Weekly shop, with fruit\",,,,,,,,,,,,,,",
+        "2026-03-04,Income,12.00,USD,Refund,Income,Sample checking,,,,Returned a lamp,,,,,,,,,,,,,,",
+        "2026-03-05,Transfer,-500.00,USD,Transfer,Savings and transfers,Sample checking,Sample savings,,USD,To savings,,,,,,,,,,,,,,",
+        "2026-03-06,Transfer,-100.00,USD,Transfer,Savings and transfers,Sample checking,Sample India,8300.00,INR,Sent home,,,,,,,,,,,,,,",
+        "2026-03-07,Expense,-60.00,USD,Gifts given,Lifestyle,Sample checking,,,,Not in the budget,yes,,,,,,,,,,,,,",
     ].joined(separator: "\r\n") + "\r\n"
 }
 
@@ -936,12 +959,14 @@ extension DailySums {
                 if entry.type == .transfer, let to = entry.to { before[to]? += entry.toAmount ?? (wallets[to]?.currency ?? currency).coins(arrived(entry)) }
             }
         }
+        let put = putIn(Dictionary(described.compactMap { w in w.start.map { (w.id, $0) } }) { a, _ in a }, before: period.start)
         var rows = [DailyImport.columnNames]
         for w in described {
             rows.append(line([
                 "Date": "\(period.start)", "Type": "Wallet", "Amount": DailyImport.text(w.currency.coins(before[w.id] ?? w.opening), w.currency.digits), "Currency": w.currency.rawValue, "Wallet": labels[w.id] ?? w.name,
                 "Wallet kind": w.kind.rawValue, "In net worth": yes(w.inNetWorth), "Archived": yes(w.archived), "Country": w.country, "Colour": w.color, "Icon": w.icon,
                 "Investment": w.invest.flatMap { id in DailyBook.investing.first { $0.id == id }?.name }, "Goal": w.goal.map { DailyImport.text($0, w.currency.digits) }, "Cash in it": w.cash.map { DailyImport.text($0, w.currency.digits) },
+                "Put in": put[w.id].map { DailyImport.text(w.currency.coins($0), w.currency.digits) }, "Updated": w.valuedOn.map { "\($0)" },
             ]))
         }
         if !described.isEmpty {

@@ -3,7 +3,7 @@ import { requireMember } from "../lib/auth.js";
 import { rejectCrossOrigin } from "../lib/csrf.js";
 import { DAILY_MAX_BYTES, checkDailyBook, readDailyBook, sharedDailies, writeDailyBook } from "../lib/dailyBook.js";
 import { logForOthers, mergeFromOthers, rightFor, seenByOthers, whoAsked, whoNow } from "../lib/dailyShare.js";
-import { dayGiven, keepBarakahCurrent } from "../lib/dailySync.js";
+import { dayGiven, dropWorth, keepBarakahCurrent, planWith } from "../lib/dailySync.js";
 import { failed } from "../lib/dataCrypto.js";
 import { household, sql } from "../lib/db.js";
 import { error, json, readJson, rateLimited } from "../lib/http.js";
@@ -12,6 +12,9 @@ import { takeToken } from "../lib/rateLimit.js";
 import { keepReceiptsOf } from "../lib/receipts.js";
 import { liveRates, monthRates } from "../lib/rates.js";
 import { applyCookies } from "../lib/responseHeaders.js";
+import { planInvest } from "../src/daily/familyInvest.js";
+import { isHome } from "../src/homes.js";
+import { feedsFamily } from "../src/roles.js";
 
 /** The most this route is sent: a full Daily, with room for one that is too full to be told so. The router takes little from everyone else, as it reads before the sign-in is checked. */
 export const BODY_MAX_BYTES = 2 * DAILY_MAX_BYTES;
@@ -133,7 +136,7 @@ async function putHandler(request) {
       }
       await keepReceiptsOf(there.person.id, whole.book, saved.updatedAt);
       // What Family leaves out may be about a wallet they keep private, so it is told to them alone.
-      const barakah = await keepBarakahCurrent({ member: there.person, book: whole.book, today });
+      const barakah = await keepBarakahCurrent({ member: there.person, book: saved.book, today });
       return reply(json({ ok: true, updatedAt: saved.updatedAt, ...(barakah ? { barakah } : {}) }));
     }
 
@@ -141,13 +144,44 @@ async function putHandler(request) {
     if (saved) {
       await keepReceiptsOf(memberId, checked.book, saved.updatedAt);
       let familyNote = "";
-      const barakah = await keepBarakahCurrent({ tell: (text) => { familyNote = text; }, member, book: checked.book, today: body.today });
+      const barakah = await keepBarakahCurrent({ tell: (text) => { familyNote = text; }, member, book: saved.book, today: body.today });
       return reply(json({ ok: true, updatedAt: saved.updatedAt, ...(barakah ? { barakah } : {}), ...(familyNote ? { familyNote } : {}) }));
     }
     return conflict(await own(member));
   } catch (reason) {
     return failed(reason, "Could not save Daily");
   }
+}
+
+/**
+ * How one's own investments count in Family: the list to choose from, what a choice would do, and saving it after a yes.
+ * Always the signed-in member's own Daily. Nobody can ask about, or choose for, someone else's.
+ */
+async function investAnswer(member, body) {
+  if (!feedsFamily(member.role)) return error(403, "A Viewer’s Daily does not count in Family.");
+  const { country, year, change, save = false } = body.invest ?? {};
+  const unclear = () => error(400, "Something went wrong sending that. Try again.");
+  const [today, isMap] = [dayGiven(body.today), (x) => Boolean(x) && typeof x === "object" && !Array.isArray(x)];
+  if (!isHome(country) || !Number.isInteger(year) || year < 1990 || year > 2200 || typeof save !== "boolean" || (change !== undefined && !isMap(change)) || (save && (!change || !Number.isFinite(body.invest.after)))) return unclear();
+  const { book, updatedAt, share } = await readDailyBook(member.id);
+  if (!book) return error(400, "Add a wallet in Daily first.");
+  const family = await planWith(book, today);
+  if (!family) return error(503, "Family could not be read just now. Try again.");
+  const plan = planInvest(family.state, { book, rates: family.rates, today, member: member.id, role: member.role, hidden: new Set(share.private), room: family.room }, { country, year, change });
+  if (plan.problem) return error(400, plan.problem);
+  const answer = { updatedAt, saved: false, invest: plan.invest, change: plan.change };
+  if (!save) return json({ ok: true, ...answer });
+  const conflict = (now) => json({ ok: false, conflict: true, error: "Something changed meanwhile. Look at the new figures.", ...now }, 409);
+  const same = typeof body.expectedUpdatedAt === "string" && new Date(body.expectedUpdatedAt).getTime() === new Date(updatedAt).getTime();
+  // A yes is for the figures that were shown, and for nothing else.
+  if (!same || body.invest.after !== plan.change.after) return conflict(answer);
+  const checked = checkDailyBook(plan.book);
+  if (checked.problem) return error(checked.tooLarge ? 413 : 400, checked.problem);
+  const saved = await writeDailyBook({ memberId: member.id, book: { ...checked.book, settings: { ...checked.book.settings, invest: checked.book.settings.invest ?? null }, wallets: checked.book.wallets.map((w) => ({ ...w, yearCash: w.yearCash ?? null })) }, baseUpdatedAt: updatedAt });
+  if (!saved) return conflict(answer);
+  let familyNote = "";
+  await keepBarakahCurrent({ tell: (text) => { familyNote = text; }, member, book: saved.book, today, again: country });
+  return json({ ok: true, ...answer, saved: true, updatedAt: saved.updatedAt, ...(familyNote ? { familyNote } : {}) });
 }
 
 /** Says who may open one's own Daily, and which wallets stay private. It is always the signed-in member's own. */
@@ -158,6 +192,7 @@ async function postHandler(request) {
     const { stop, member, memberId, reply } = await start(request, "daily-share");
     if (stop) return stop;
     const body = await readJson(request);
+    if (body?.invest !== undefined) return reply(await investAnswer(member, body));
     const secret = body?.private;
     // Only the private wallets, when that is all that is sent: who can see it stays as it is.
     const onlyPrivate = body?.on === undefined && body?.everyone === undefined && body?.people === undefined;
@@ -172,7 +207,17 @@ async function postHandler(request) {
       if (!book) return reply(error(400, "Add a wallet first, then share."));
       // An app from before people could be chosen says only on or off. On keeps who can see it, or starts with everyone.
       const who = asked.who ?? (share.on ? { everyone: share.everyone, people: share.people } : { everyone: { edit: true }, people: [] });
-      if (await writeDailyBook({ memberId, book, baseUpdatedAt: updatedAt, share: { on: onlyPrivate ? share.on : body.on, private: [...new Set(secret)], who } })) return reply(json({ ok: true, ...(await own(member)) }));
+      if (await writeDailyBook({ memberId, book, baseUpdatedAt: updatedAt, share: { on: onlyPrivate ? share.on : body.on, private: [...new Set(secret)], who } })) {
+        // A wallet made private leaves the worth Family shows at once.
+        if (book.settings.invest?.some((x) => x.show === "worth")) {
+          let stuck = false;
+          await keepBarakahCurrent({ member, book, today: body.today, forget: true, stuck: () => { stuck = true; } });
+          // When it cannot be worked out again just now, none is shown until it can: never one with a private wallet in it.
+          try { if (stuck) await dropWorth(memberId, memberId); }
+          catch { return reply(error(503, "Your choice is saved, but Family could not be updated just now. Try again.")); }
+        }
+        return reply(json({ ok: true, ...(await own(member)) }));
+      }
     }
     return reply(error(409, "Someone else just saved a change. Try again."));
   } catch (reason) {

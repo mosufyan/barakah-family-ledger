@@ -73,19 +73,19 @@ struct SecureShareView: View {
                         : "Most private. The key never leaves this phone until you send the link.")
                 } }
             }
-            .listRowBackground(Color("CardFill"))
+            .listRowBackground(Color.card)
         }
         .disabled(busy)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Button(action: send) {
-                Group { if busy { ProgressView().tint(Color("CardFill")) } else { Label(byEmail ? "Send link by email" : "Make the link", systemImage: AppLock.symbol ?? "lock.fill").fontWeight(.semibold) } }
-                    .foregroundStyle(Color("CardFill")).frame(maxWidth: .infinity, minHeight: 52).background(Color.brand, in: .capsule)
+                Group { if busy { ProgressView().tint(Color.card) } else { Label(byEmail ? "Send link by email" : "Make the link", systemImage: AppLock.symbol ?? "lock.fill").fontWeight(.semibold) } }
+                    .foregroundStyle(Color.card).frame(maxWidth: .infinity, minHeight: 52).background(Color.brand, in: .capsule)
             }
             .buttonStyle(Pressed()).disabled(busy || (people.isEmpty && typed.isEmpty))
             .frame(maxWidth: 480).padding(.horizontal).padding(.vertical, 10)
             // Until there is an address the button is faint, and the words under it showed through.
-            .frame(maxWidth: .infinity).background(Color("Page"))
+            .frame(maxWidth: .infinity).background(Color.page)
         }
         .onAppear { naming = true }
         .task {
@@ -104,10 +104,10 @@ struct SecureShareView: View {
                 Text("\(people.formatted(.list(type: .and))) can open it\(made.until.map { " until \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "").")
                     .multilineTextAlignment(.center)
                 if let link = URL(string: made.link) {
-                    ShareLink(item: link) { Label("Send the link", systemImage: "square.and.arrow.up").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 50).background(Color("CardFill"), in: .capsule) }
+                    ShareLink(item: link) { Label("Send the link", systemImage: "square.and.arrow.up").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 50).background(Color.card, in: .capsule) }
                         .buttonStyle(Pressed())
                 }
-                Text("This is the only time the link is shown.\(password.isEmpty ? "" : " Remember to tell them the password.") You can stop sharing at any time in More, under Shared files.")
+                Text("This is the only time the link is shown.\(password.isEmpty ? "" : " Remember to tell them the password.") You can stop sharing at any time: tap your profile button at the top, then Shared files.")
                     .font(.footnote).foregroundStyle(Color.soft).multilineTextAlignment(.center)
             }
             .frame(maxWidth: 480).padding(20).frame(maxWidth: .infinity)
@@ -187,7 +187,7 @@ struct SharedFilesView: View {
                 EmptyState("Nothing shared yet", systemImage: "lock.doc.fill", description: Text("Make a file under Reports and backup, then choose Share securely."))
             } else if let files {
                 List(files) { file in
-                    Section { row(file) }.listRowBackground(Color("CardFill"))
+                    Section { row(file) }.listRowBackground(Color.card)
                 }
                 .scrollContentBackground(.hidden)
             } else if let problem {

@@ -2,9 +2,9 @@ import XCTest
 
 final class ZakatFilms: FilmTests {
     func testZakat() {
-        go("more")
+        go("dashboard")
         film("zakat") {
-            tap("Zakat"); pause(0.8)
+            bar("Zakat"); pause(0.8)
             step(); down(0.4); pause(1.2)
             step(); up(0.45); pause(1.6)
             step(); tap("Showing US dollars"); pause(2)

@@ -26,6 +26,119 @@ same(Period.month(holding: day("2026-12-25"), startDay: 25).start, day("2026-12-
 same(Period.lastWeek(before: day("2026-12-20"), firstWeekday: 1), Period(start: day("2026-12-13"), end: day("2026-12-19")), "last week, on a Sunday")
 same(Period.lastWeek(before: day("2026-12-20"), firstWeekday: 2), Period(start: day("2026-12-07"), end: day("2026-12-13")), "last week when weeks start on Monday")
 
+// Transfer rates: the same examples as the website's tests/transferRate.test.js
+do {
+    let usd = Money.usd, inr = Money.inr, jpy = Money(rawValue: "JPY")!, kwd = Money(rawValue: "KWD")!, cad = Money(rawValue: "CAD")!, eur = Money(rawValue: "EUR")!
+    let live = ["INR": 93.5, "JPY": 160, "KWD": 0.32, "EUR": 0.9]
+    func made(_ from: Money, _ to: Money, _ amount: Double?, _ rate: Double) -> TransferRate {
+        var r = TransferRate(mine: true)
+        r.follow(from, to, amount) { rate }
+        return r
+    }
+    same(TransferRate.pair(inr, usd), .init(one: usd, more: inr, ahead: false), "a rate reads the same way round")
+    same(TransferRate.todays(live, inr, usd), 93.5, "today's rate")
+    same(TransferRate.words(93.5, inr, usd), "1 USD = ₹93.50", "a rate in words")
+    same(TransferRate.words(3.125, usd, kwd), "1 KWD = $3.125", "a rate in words, dinars")
+
+    var r = made(usd, inr, 1000, 93.5)
+    same([r.rateText, r.arrivedText], ["93.5", "93500"], "both boxes filled")
+    r.typeRate("93.1")
+    same(r.arrivedText, "93100", "the rate fills what arrives")
+    r.typeArrived("93250.50")
+    same(r.rateText, "93.2505", "what arrives fills the rate")
+    r.follow(usd, inr, 2000) { nil }
+    same([r.rateText, r.arrivedText], ["93.2505", "186501"], "a new amount keeps the rate")
+    same(r.toSave(93.5), 186501, "what is saved")
+    r.typeRate("")
+    same([r.arrivedText, r.problem(93.5) ?? ""], ["", "Type the rate, or the amount that arrives."], "emptied")
+
+    r = made(inr, usd, 93500, 93.5)
+    same(r.arrivedText, "1000", "rupees to dollars")
+    r.typeRate("100")
+    same(r.arrivedText, "935", "rupees to dollars, own rate")
+    r.typeArrived("990")
+    same(r.rateText, "94.4444", "rupees to dollars, what arrived")
+    r.typeRate("100")
+    r.follow(usd, inr, 10) { nil }
+    same(r.arrivedText, "1000", "swapped, the rate stays")
+
+    same(made(usd, jpy, 10.55, 160.33).toSave(160), 1691, "whole yen")
+    same(made(usd, kwd, 100, 3.0977).toSave(3.125), 32.282, "three digits of a dinar")
+    same(made(usd, inr, 0.33, 93.333).toSave(93.5), 30.8, "paise")
+
+    r = made(usd, inr, nil, 93.5)
+    r.typeArrived("93000")
+    same(r.rateText, "", "no rate before the amount")
+    for amount in [1.0, 10, 100, 1000] { r.follow(usd, inr, amount) { nil } }
+    same([r.rateText, r.arrivedText, r.problem(93.5) ?? ""], ["93", "93000", ""], "what arrives waits for the amount")
+
+    r = TransferRate(first: .init(amount: 1000, toAmount: 93123.456789, arrived: 93123.456789, from: usd, to: inr))
+    r.follow(usd, inr, 1000) { nil }
+    same([r.mode.rawValue, r.rateText, r.arrivedText], ["mine", "93.1235", "93123.46"], "a saved transfer opens on its own rate")
+    same(r.toSave(80), 93123.456789, "unchanged to the last digit")
+    r.follow(usd, inr, 1001) { nil }
+    same(r.toSave(80), 93216.58, "changed amount")
+    r.follow(usd, inr, 1000) { nil }
+    same(r.toSave(80), 93123.456789, "changed back")
+    r.follow(usd, jpy, 1000) { 160 }
+    same(r.toSave(80), 160000, "another currency")
+    r.follow(usd, inr, 1000) { nil }
+    same(r.toSave(80), 93123.456789, "and back again")
+
+    r = TransferRate(first: .init(amount: 1000, toAmount: nil, arrived: 93500, from: usd, to: inr))
+    r.follow(usd, inr, 1000) { nil }
+    same(r.toSave(93.5), nil, "an old transfer stays as it was")
+    same(r.problem(nil), nil, "and can be saved offline")
+    r.typeRate("90")
+    same(r.toSave(93.5), 90000, "until its rate is changed")
+
+    r = made(usd, inr, 1000, 93.5)
+    for text in ["0", "−5"] { r.typeRate(text); same(r.problem(93.5), "Use a number above 0.", "refuses \(text)") }
+    r.typeRate("9350000")
+    same(r.problem(93.5), "That is very far from today's rate, 1 USD = ₹93.50. Check it.", "absurd")
+    r.typeRate("9000000000")
+    same(r.problem(nil), "That is more than Barakah can keep.", "too much")
+    same(made(inr, usd, 0.1, 93.5).problem(93.5), "Less than $0.01 would arrive. Check the amount and the rate.", "too little")
+
+    same(TransferRate.todays([:], usd, inr), nil, "offline")
+    same(TransferRate.todays(["INR": 93.5], inr, eur), nil, "one of two rates known")
+    r = TransferRate()
+    r.follow(usd, inr, 1000) { nil }
+    same(r.problem(nil), "Today's rate is not available right now. Choose My rate and type it.", "offline words")
+    r.choose(.mine, nil)
+    r.typeRate("93.1")
+    same(r.problem(nil), nil, "one's own rate works offline")
+    same(r.toSave(nil), 93100, "and is saved")
+
+    r = TransferRate()
+    r.follow(usd, inr, 1000) { nil }
+    same(r.words(93.5), "1 USD = ₹93.50 today", "today's words")
+    same(r.toSave(93.5), 93500, "today's sum")
+    r.choose(.mine, 93.5)
+    same([r.rateText, r.words(93.5)], ["93.5", "Same as today's rate"], "starts from today's")
+
+    same(TransferRate.compare(93.1, 93.5, usd, inr), "₹0.40 less per dollar than today's ₹93.50", "less")
+    same(TransferRate.compare(94, 93.5, inr, usd), "₹0.50 more per dollar than today's ₹93.50", "more")
+    check(TransferRate.compare(1.36, 1.37, usd, cad).contains("0.01 less per USD than today's "), "two kinds of dollar")
+    same(TransferRate.compare(93.501, 93.5, usd, inr), "Same as today's rate", "nearly the same")
+
+    var book = DailyBook.fresh()
+    book.wallets = [("us", usd), ("in", inr), ("jp", jpy)].map { DailyBook.Wallet(id: $0.0, name: $0.0, currency: $0.1, opening: 5000) }
+    func move(_ id: String, _ date: String, _ amount: Double, _ arrived: Double?, _ from: String = "us", _ to: String = "in") -> DailyBook.Entry {
+        DailyBook.Entry(id: id, type: .transfer, amount: amount, wallet: from, to: to, toAmount: arrived, category: DailyBook.transferID, date: day(date))
+    }
+    book.entries = [move("a", "2026-12-02", 100, 9100), move("b", "2026-12-09", 9300, 100, "in", "us"), move("c", "2026-12-20", 100, nil), move("d", "2026-12-21", 100, 16000, "us", "jp")]
+    same(TransferRate.last(in: book, usd, inr), 93, "the newest rate, either way")
+    same(TransferRate.last(in: book, inr, jpy), nil, "no rate for a new pair")
+    let sent = move("t", "2026-12-20", 1000, 93100), fee = TransferRate.fee(3.99, for: sent, id: "f", in: book)
+    same(fee, DailyBook.Entry(id: "f", type: .expense, amount: 3.99, wallet: "us", category: "fees", note: "Transfer fee", date: day("2026-12-20")), "a fee")
+    book.entries = [sent, fee]
+    let balances = DailySums(book, rates: Rates(live), today: day("2026-12-31")).balances()
+    same([balances["us"], balances["in"]], [5000 - 1000 - 3.99, 98100], "both counted")
+    book.categories.removeAll { $0.id == "fees" }
+    same(TransferRate.fee(1, for: sent, id: "f", in: book).category, book.usualCategory(.expense), "no fee category")
+}
+
 // Repeats
 func run(_ repeats: Repeats, _ start: String, _ count: Int) -> [String] {
     var list = [repeats.first(from: day(start))]
@@ -739,8 +852,8 @@ do {
     same(DailyBook.Flow.savings.shown, "Saved", "the tab says Saved")
     var ba = DailyBook.Wallet(id: "ba", name: "Brokerage", kind: .investing)
     ba.cash = 2000
-    check(ba.split(6000)?.cash == 2000 && ba.split(6000)?.invested == 4000, "cash and invested parts")
-    check(ba.split(1000)?.cash == 1000 && ba.split(1000)?.invested == 0, "cash never more than the balance")
+    check(ba.split(6000)?.cash == 2000 && ba.split(6000)?.inside == 4000, "cash, and what is in investments")
+    check(ba.split(1000)?.cash == 1000 && ba.split(1000)?.inside == 0, "cash never more than the balance")
     ba.kind = .spending
     check(ba.split(6000) == nil, "only investing kinds split")
     var k = s
@@ -751,6 +864,135 @@ do {
     k.wallets.append(DailyBook.Wallet(id: "gone", name: "Sent to India", kind: .other, opening: 5000, inNetWorth: false))
     let ks = DailySums(k, rate: 85, today: Day(2026, 12, 20))
     check(ks.worth(everything: true) - ks.worth() == 1000, "Show everything leaves out Other wallets kept out of net worth")
+}
+
+// What was put into an investing wallet, and its gain: the website's own worked examples.
+do {
+    struct Figures: Decodable {
+        struct One: Decodable { let worth: Double; let putIn, gain, percent, cash, inside: Double?; let updated: String? }
+        let count, known, cashKnown: Int, worth: Double, putIn, gain, percent, cash, inside: Double?, each: [String: One], knownText, cashText: String
+    }
+    struct Example: Decodable { let what: String, today: Day, rates: [String: Double], book: DailyBook, together: Figures, byKind, byCountry: [String: Figures] }
+    struct Examples: Decodable { let cases: [Example] }
+    func like(_ got: Double?, _ want: Double?, _ words: String) { check(got == nil && want == nil || (got != nil && want != nil && abs(got! - want!) < 1e-9), "\(words): got \(String(describing: got)), wanted \(String(describing: want))") }
+    func compare(_ got: DailySums.Together, _ want: Figures, _ what: String) {
+        same([got.count, got.known, got.cashKnown], [want.count, want.known, want.cashKnown], "\(what), how many")
+        same([got.knownText ?? "", got.cashText ?? ""], [want.knownText, want.cashText], "\(what), in words")
+        for (a, b, name) in [(got.all.worth, want.worth, "worth"), (got.all.putIn, want.putIn, "put in"), (got.all.gain, want.gain, "gain"), (got.all.percent, want.percent, "percent"), (got.all.cash, want.cash, "cash"), (got.all.inside, want.inside, "inside")] as [(Double?, Double?, String)] { like(a, b, "\(what), together, \(name)") }
+        same(got.each.keys.sorted(), want.each.keys.sorted(), "\(what), which wallets")
+        for (id, b) in want.each {
+            guard let a = got.each[id] else { continue }
+            for (x, y, name) in [(a.worth, b.worth, "worth"), (a.putIn, b.putIn, "put in"), (a.gain, b.gain, "gain"), (a.percent, b.percent, "percent"), (a.cash, b.cash, "cash"), (a.inside, b.inside, "inside")] as [(Double?, Double?, String)] { like(x, y, "\(what), \(id), \(name)") }
+            same(a.updated?.description, b.updated, "\(what), \(id), updated")
+        }
+    }
+    // Written by the website's helper; kept beside the repo, so a copy without them says so instead of passing quietly.
+    let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["INVEST_EXAMPLES"] ?? "../../../invest-examples.json")
+    if let data = try? Data(contentsOf: file) {
+        let examples = try JSONDecoder().decode(Examples.self, from: data)
+        check(!examples.cases.isEmpty, "there are worked examples")
+        for one in examples.cases {
+            let sums = DailySums(one.book, rates: Rates(one.rates), today: one.today)
+            compare(sums.investing(), one.together, one.what)
+            for (kind, want) in one.byKind { compare(sums.investing(of: DailyBook.Kind(rawValue: kind)!), want, "\(one.what), \(kind)") }
+            for (code, want) in one.byCountry { compare(DailySums(one.book, rates: Rates(one.rates), today: one.today, country: code).investing(), want, "\(one.what), \(code)") }
+        }
+        print("\(examples.cases.count) worked examples of investing wallets agree with the website")
+    } else { print("No worked examples of investing wallets here: set INVEST_EXAMPLES") }
+
+    for (name, grows) in [("Interest", true), ("Dividends", true), ("Stock profit", true), ("Capital gains", true), ("Investment income", true), ("Salary", false), ("Bonus", false), ("Gifts received", false), ("Pinterest", false)] { same(DailySums.isGrowth(name), grows, name) }
+    same([0.1, 0.125, -0.0312, 0.0001, 0, 12.345].map(DailySums.Invested.share), ["10%", "12.5%", "3.1%", "under 0.1%", "0%", "1,234.5%"], "shares in words")
+    same([5, -5, 0].map(DailySums.Invested.word), ["Gain", "Loss", "No change"], "the word for a gain")
+    same([day("2026-12-12"), day("2026-09-01")].map(DailySums.Invested.updated), ["Updated 12 Dec 2026", "Updated 1 Sep 2026"], "the day a worth was typed")
+
+    // The form, Update value, and what a save sends.
+    let today = day("2026-12-31"), rates = Rates(["INR": 90])
+    var b = DailyBook.fresh()
+    b.wallets = [.init(id: "bank", name: "Bank", opening: 1000), .init(id: "fund", name: "Fund", kind: .investing, opening: 5000)]
+    b.entries = [.init(id: "m", type: .transfer, amount: 1000, wallet: "bank", to: "fund", category: "transfer", date: day("2026-06-15"))]
+    func figures() -> DailySums.Invested { DailySums(b, rates: rates, today: today).investing().each["fund"]! }
+    func sent() -> [String: Any] { ((try! JSONSerialization.jsonObject(with: JSONEncoder().encode(b)) as! [String: Any])["wallets"] as! [[String: Any]])[1] }
+    check(sent()["start"] == nil && sent()["valuedOn"] == nil && figures().putIn == nil && figures().gain == nil, "what the server never sent stays away, and is not zero")
+    let before = DailySums(b, rates: rates, today: today), others = (before.worth(), before.balances(), before.totals(b.entries), before.saved(b.entries[0]), before.sendLines(.invest, in: "US", year: 2026, month: nil, marked: ["fund": "stocks"]))
+    b.keep(b.wallet("fund")!, worth: nil, putIn: .some(5500), rates: rates, today: today)
+    let after = DailySums(b, rates: rates, today: today)
+    check(after.worth() == others.0 && after.balances() == others.1 && after.totals(b.entries) == others.2 && after.saved(b.entries[0]) == others.3 && after.sendLines(.invest, in: "US", year: 2026, month: nil, marked: ["fund": "stocks"]) == others.4, "saying what was put in changes no other figure")
+    check(b.wallet("fund")?.start == 4500 && figures().putIn == 5500 && figures().gain == 500, "all of it, less what its transactions put in")
+    b.value("fund", worth: 7000, cash: 200, rates: rates, today: today)
+    check(figures().worth == 7000 && figures().putIn == 5500 && figures().gain == 1500 && figures().cash == 200 && b.wallet("fund")?.valuedOn == today, "a new worth moves the gain, not what was put in")
+    b.keep(b.wallet("fund")!, worth: nil, putIn: .some(nil), rates: rates, today: today)
+    check(sent()["start"] is NSNull && sent()["valuedOn"] as? String == "2026-12-31", "emptied, it is sent as null")
+    b.keep(b.wallet("fund")!, worth: nil, putIn: .some(0), rates: rates, today: today)
+    check(sent()["start"] as? Double == -1000, "typed less than was moved in, it starts below zero")
+    var other = b.wallet("fund")!
+    other.kind = .savings
+    b.keep(other, worth: nil, putIn: .none, rates: rates, today: today)
+    check(sent()["start"] is NSNull && sent()["valuedOn"] is NSNull, "another kind of wallet has neither")
+    b.keep(.init(id: "new", name: "New", kind: .children), worth: nil, putIn: .some(0), rates: rates, today: today)
+    check(b.wallet("new")?.start == 0 && b.wallet("new")?.valuedOn == nil, "a new empty wallet has had nothing put in")
+    b.wallets[1].kind = .investing
+    b.wallets[1].start = 10
+    b.remove(wallet: "bank", today: today, rates: rates)
+    check(b.wallet("fund")?.start == 1010, "money from a deleted wallet stays put in")
+
+    // Out to a file and back, whole and from a later day.
+    b = .fresh()
+    b.wallets = [.init(id: "bank", name: "Bank", opening: 1000), .init(id: "fund", name: "Fund", kind: .investing, country: "US", opening: 5000, cash: 50, start: 4500, valuedOn: day("2026-12-12")), .init(id: "roth", name: "Roth", kind: .retirement, country: "US", opening: 10)]
+    b.entries = [.init(id: "m", type: .transfer, amount: 1000, wallet: "bank", to: "fund", category: "transfer", date: day("2026-06-15"))]
+    for from in ["2026-01-01", "2026-07-01"] {
+        let text = DailySums(b, rates: rates, today: today).csv(Period(start: day(from), end: today), wallets: b.wallets)
+        let back = try DailyImport(text).into(.fresh(), today: today, rates: rates).book
+        let fund = back.wallets.first { $0.name == "Fund" }!, now = DailySums(back, rates: rates, today: today).investing().each[fund.id]!
+        check(now.putIn == 5500 && now.worth == 6000 && now.gain == 500 && now.cash == 50 && fund.valuedOn == day("2026-12-12"), "an investing wallet comes back from a file that starts on \(from)")
+        check(back.wallets.first { $0.name == "Roth" }!.start == nil, "and one nobody said stays unknown")
+    }
+}
+
+// Older entries brought in later were already in what was put in, so both figures move, and go back with the import.
+do {
+    let heads = "Date,Type,Amount,Currency,Category,Category group,Wallet,Wallet kind,Put in\n"
+    let first = try DailyImport(heads + "2026-03-01,Wallet,1000.00,USD,,,Broker,investing,800.00\n2026-03-02,Income,50.00,USD,Salary,Income,Broker,,\n").into(.fresh())
+    func broker(_ book: DailyBook) -> DailyBook.Wallet? { book.wallets.first { $0.name == "Broker" } }
+    same(broker(first.book)?.start, 800, "what was put in comes with the wallet")
+    let older = try DailyImport(heads + "2026-02-01,Wallet,0.00,USD,,,Broker,,\n2026-02-02,Income,100.00,USD,Salary,Income,Broker,,\n2026-02-03,Income,30.00,USD,Dividends,Income,Broker,,\n").into(first.book)
+    same([broker(older.book)?.opening, broker(older.book)?.start], [870, 700], "a dividend comes off the opening and not off what was put in")
+    same(older.book.imports?.last?.openings?.first?.start, -100, "how far it moved is kept")
+    let back = DailyImport.remove(older.book.imports!.last!.id, from: older.book).book
+    same([broker(back)?.opening, broker(back)?.start], [1000, 800], "taking the import out puts both back")
+}
+
+// A wallet that puts money aside counts as what its name says, as on the website.
+for (name, kind) in [("My Roth IRA", "roth-ira"), ("College savings", "529-plan"), ("401 (k) Acme", "401k"), ("EPF", "pf"), ("ETFs", "etf"), ("Shares", "stocks"), ("Mira", "other"), ("Nest egg", "other")] {
+    same(DailySums.investingGuess(name), kind, name)
+}
+
+// How investments reach Family: the server's answer, what is sent back, and what Family keeps.
+do {
+    let answer = #"{"ok":true,"updatedAt":"2026-12-31T10:00:00.000Z","saved":false,"invest":{"country":"US","name":"USA","year":2026,"current":true,"currency":"USD","canPick":true,"total":8500,"totalText":"$8,500","groups":[{"kind":"529-plan","name":"529 plan","count":"all","countText":"Everything I moved in","mixed":true,"show":"invested","canShow":true,"choices":["all","invested","pick","none"],"big":{"label":"What I invested","amount":8500,"text":"$8,500"},"under":{"label":"Today’s worth","amount":9000,"text":"$9,000"},"gain":null,"notes":["Only you see today’s worth."],"wallets":[{"id":"w1","name":"College fund","currency":"USD","count":"invested","countText":"Only what’s invested","own":true,"private":false,"amount":8500,"text":"$8,500","cash":[{"year":2026,"label":"Cash in it on 1 Jan 2026","amount":null}],"notes":[]}]}]},"change":{"asks":true,"before":8500,"after":7000.1,"beforeText":"$8,500","afterText":"$7,000.10","years":[{"year":2025,"beforeText":"$1","afterText":"$2"}],"notes":["1 line steps aside."]}}"#
+    let read = try JSONDecoder().decode(InvestCount.Answer.self, from: Data(answer.utf8)), group = read.invest.groups[0]
+    check(group.gain == nil && group.wallets[0].cash?[0].amount == nil && group.wallets[0].own, "what is not known stays unknown")
+    same(read.change!.words, "Before: $8,500\nAfter: $7,000.10\n\nAlso changes\n2025: $1 to $2\n\n1 line steps aside.", "before and after in words")
+    func sent(_ choice: InvestCount.Choice?, _ agreed: Double? = nil) throws -> NSDictionary {
+        try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: InvestCount.body(country: "US", year: 2026, today: "2026-12-31", at: "v1", choice, agreed: agreed))) as! NSDictionary
+    }
+    func wanted(_ invest: String) throws -> NSDictionary { try JSONSerialization.jsonObject(with: Data("{\"invest\":{\"country\":\"US\",\"year\":2026,\(invest)},\"today\":\"2026-12-31\",\"expectedUpdatedAt\":\"v1\"}".utf8)) as! NSDictionary }
+    same(try sent(nil), try wanted(#""save":false"#), "asking for the list")
+    same(try sent(.count(kind: "529-plan", "none")), try wanted(#""save":false,"change":{"groups":[{"kind":"529-plan","count":"none"}]}"#), "asking what a choice would do stores nothing")
+    same(try sent(.show(kind: "etf", "worth"), read.change!.after), try wanted(#""save":true,"after":7000.1,"change":{"groups":[{"kind":"etf","show":"worth"}]}"#), "a yes is for the figure that was shown")
+    same(try sent(.wallet(id: "w1", nil)), try wanted(#""save":false,"change":{"wallets":[{"id":"w1","count":null}]}"#), "a wallet goes with its group again")
+    same(try sent(.cash(id: "w1", year: 2026, nil)), try wanted(#""save":false,"change":{"cash":[{"id":"w1","year":2026,"amount":null}]}"#), "cash emptied is unknown, not zero")
+
+    let worth = try JSONDecoder().decode([InvestCount.Worth].self, from: Data(#"[{"kind":"529-plan","name":"529 plan","worth":9000,"worthText":"$9,000","investedText":"Invested $8,500","gain":null}]"#.utf8))
+    check(worth[0].gain == nil && worth[0].worthText == "$9,000", "a shared worth with no gain says none")
+
+    // A save keeps what the server stores about it, and adds nothing it never sent.
+    let coder = JSONEncoder(), stored = #"{"id":"w","name":"W","kind":"investing","icon":"a","color":"b","currency":"USD","opening":1,"inNetWorth":true,"archived":false,"yearCash":[{"year":2026,"cash":500}]}"#
+    let wallet = try JSONDecoder().decode(DailyBook.Wallet.self, from: Data(stored.utf8))
+    same(try JSONSerialization.jsonObject(with: coder.encode(wallet)) as! NSDictionary, try JSONSerialization.jsonObject(with: Data(stored.utf8)) as! NSDictionary, "a wallet's cash at a year's start goes back as it came")
+    var settings = DailyBook.Settings()
+    check((try JSONSerialization.jsonObject(with: coder.encode(settings)) as! [String: Any])["invest"] == nil, "no choices, nothing sent")
+    settings.invest = [.init(country: "US", from: 2026, kind: "etf", count: "invested", show: "worth"), .init(country: "US", from: 2026, wallet: "w", count: "none")]
+    same(try JSONDecoder().decode(DailyBook.Settings.self, from: coder.encode(settings)), settings, "choices go back as they came")
 }
 
 // What cannot be saved: the same rules as the website (lib/assistant/daily.js) and the server.
@@ -830,14 +1072,23 @@ do {
     same(link("dashboard"), .dashboard, "Family")
     same(link("year"), .dashboard, "year")
     same(link("transactions"), .transactions(kind: nil), "transactions")
-    same(link("transactions/fixed"), .transactions(kind: "fixed"), "a guide's fixed expenses")
+    same(link("transactions/fixed"), .transactions(kind: "expense"), "an old link to Family's fixed costs opens Expenses")
+    same(AppLink.kind("fixed"), "expense", "a phone that last showed Fixed starts on Expenses")
+    same(AppLink.kinds, ["expense", "income", "invest"], "the kinds Family lists")
+    for kind in AppLink.kinds { same(AppLink.kind(kind), kind, "\(kind) stays") }
+    same(AppLink.kind("nonsense"), nil, "an unknown kind is none")
+    same(link("add/US/fixed"), .add("/US/fixed"), "an old widget's fixed cost still opens Daily's form")
+    same(["US", "fixed"].compactMap(DailyBook.EntryKind.init).first ?? .expense, .expense, "as an expense")
     same(link("transactions/invest"), .transactions(kind: "invest"), "a guide's investments")
     same(link("transactions/nonsense"), .transactions(kind: nil), "an unknown kind changes nothing")
     same(link("assistant"), .assistant, "the island and the icon's menu")
     same(link("confirm"), .confirm, "Confirm on the island")
-    same(link("zakat"), .page("zakat"), "the Zakat widget")
+    same(link("zakat"), .zakat, "the Zakat widget, Siri and a reminder open Zakat's tab")
+    same(link("page/zakat"), .zakat, "and so does a link from when it was under More")
     same(link("activity"), .page("activity"), "Siri's Activity")
     same(link("page/security"), .page("security"), "a guide's page")
+    same(link("rates"), .page("rates"), "Currencies and rates")
+    same(link("page/rates"), .page("rates"), "the exchange rates guide")
     same(link("page/appOwner"), .page("appOwner"), "the Barakah admin's guide")
     same(link("more"), .more, "More")
     same(link("open?url=https%3A%2F%2Fexample.com%2F%3Finvite%3Dabc"), .web(URL(string: "https://example.com/?invite=abc")), "an invite link from an email")
@@ -847,6 +1098,68 @@ do {
     for place in ["daily", "daily/budget", "daily/wallets", "dashboard", "transactions", "assistant", "zakat", "activity"] {
         if case .web = link(place) { check(false, "\(place) must open a screen") } else { check(true, place) }
     }
+}
+
+// Family's old fixed costs, made repeating.
+do {
+    let today = day("2026-12-31")
+    var book = DailyBook.fresh()
+    book.wallets = [.init(id: "us", name: "Everyday", currency: .usd), .init(id: "in", name: "Hyderabad", currency: .inr)]
+    func line(_ id: String, _ name: String, _ amount: Double, _ money: String = "USD", _ wallets: [String] = ["us"]) -> OldFixed.Line {
+        .init(id: id, name: name, country: money == "USD" ? "US" : "IN", place: "", flag: "", currency: money, moneyName: "", amount: amount, was: "", category: "rent", wallets: wallets)
+    }
+    func pick(_ one: OldFixed.Line, first: String = "2027-01-01") -> OldFixed.Pick { .init(one, first: first, today: today) }
+
+    let rent = pick(line("a", "Rent", 1800)), wifi = pick(line("b", "Internet", 999.5, "INR", ["in"]))
+    let made = rent.bill(in: book, today: today)!
+    same([made.type.rawValue, made.repeats.rawValue, made.note, made.wallet, made.category], ["expense", "month", "Rent", "us", "rent"], "an ordinary monthly expense")
+    near(made.amount, 1800, "its amount")
+    same([made.start, made.next], [day("2027-01-01"), day("2027-01-01")], "from the day offered")
+    var twice = book
+    same(twice.makeRepeating([rent, wifi], today: today), 2, "both are added")
+    same(twice.bills.map(\.note), ["Rent", "Internet"], "in their order")
+    near(twice.bills[1].amount, 999.5, "rupees stay rupees")
+    same(twice.entries, [], "nothing is added for the past")
+    let once = twice
+    same(twice.makeRepeating([rent, wifi], today: today), 2, "again after a lost answer")
+    check(twice == once, "adds nothing twice")
+    same(twice.makeRepeating([pick(line("a", " rent ", 1800))], today: today), 0, "a name another device made repeating meanwhile is left alone")
+    check(twice == once, "and changes nothing")
+    var india = once
+    same(india.makeRepeating([pick(line("c", "Rent", 20000, "INR", ["in"]))], today: today), 1, "rent in another country is another bill")
+    same(india.bills.count, once.bills.count + 1, "and is added")
+
+    // Once it has moved on, the same change made again does not take it back to its first day.
+    twice.postBills(through: day("2027-02-10"))
+    let moved = twice
+    _ = twice.makeRepeating([rent], today: day("2027-02-10"))
+    check(twice == moved, "a repeating transaction keeps its place")
+
+    // Today is the earliest, also when the list was open over midnight.
+    var late = rent
+    late.first = day("2026-11-01")
+    same(late.bill(in: book, today: today)?.next, today, "never before today")
+    var now = book
+    _ = now.makeRepeating([late], today: today)
+    same(now.entries.map(\.date), [today], "today's is added once, and none for November")
+    same(now.bills.first?.next, day("2027-01-31"), "then the next month")
+    same(pick(line("a", "Rent", 1), first: "2026-01-01").first, today, "an old first day becomes today")
+
+    // Something missing: it cannot be added.
+    var bad = rent; bad.typed = ""
+    same(bad.bill(in: book, today: today), nil, "no amount")
+    bad = rent; bad.typed = "0"
+    same(bad.bill(in: book, today: today), nil, "nothing")
+    bad = rent; bad.wallet = "in"
+    same(bad.bill(in: book, today: today), nil, "a wallet in other money")
+    bad = rent; bad.category = "gone"
+    same(bad.bill(in: book, today: today), nil, "a category that is gone")
+    same(pick(line("c", "Gas", 5, "USD", [])).bill(in: book, today: today), nil, "no wallet")
+    var closed = book; closed.wallets[0].archived = true
+    same(rent.bill(in: closed, today: today), nil, "a closed wallet")
+    same(pick(line("d", String(repeating: "a", count: 300), 5)).bill(in: book, today: today)?.note.count, DailyBook.noteLimit, "a long name fits a note")
+    same([OldFixed.added(1), OldFixed.added(3)], ["1 repeating transaction added", "3 repeating transactions added"], "what it says after")
+    check(OldFixed.hidden("a") != OldFixed.hidden("b"), "hidden for one person only")
 }
 
 // The phone's own word for how it checks who is holding it.
@@ -1117,6 +1430,57 @@ do {
     same(thread.sent, ["pendingWrite": "", "before": "how much did I spend this month?"], "the next answer replaces it, for \u{201C}and last month?\u{201D}")
     thread.take(["pendingWrite": NSNull(), "about": 5])
     same(thread, AssistantThread(), "anything odd, or nothing, ends the matter")
+}
+
+// Page colours: readable, kept when missing, and refused when they are not colours. The website's tests use the same darkened ones.
+do {
+    for (picked, drawn) in [("#FFFFFF", "#727272"), ("#FFD400", "#897200"), ("#FF0000", "#E20000"), ("#6B3F7A", "#6B3F7A"), ("#145C5F", "#145C5F"), ("#000000", "#000000")] {
+        same(PageColour.darkened(picked), drawn, "\(picked) under white words")
+    }
+    for bad in ["", "red", "#FFF", "#12345G", "#1234567", "145C5F0", "#١٢٣٤٥٦", "#145C5F;}"] {
+        same(PageColour.valid(bad), nil, "\(bad) is not a colour")
+        var book = DailyBook.Settings(); book.budgetColor = bad; book.zakatColor = bad; book.budgetBody = bad
+        same(book.pickedTop(.budget), "#8A5A12", "a bad top is the first one"); same(book.pickedTop(.zakat), "#232B58", "and so is zakat's")
+        same(book.pickedRest(.budget), "#8A5A12", "a bad rest matches the top")
+        let before = book; book.setTop(.family, bad); book.setRest(.family, bad); same(book, before, "a bad colour is never set")
+    }
+    same(PageColour.valid("#6b3f7a"), "#6B3F7A", "small letters are the same colour")
+    same(DailyIcons.pages.count, 12, "twelve ready-made colours")
+    for picked in DailyIcons.pages { same(PageColour.darkened(picked), picked, "\(picked) needs no darkening") }
+    for picked in DailyIcons.pages + ["#FFFFFF", "#FFD400", "#FF0000", "#00FF00", "#0000FF", "#00FFFF", "#FF00FF", "#808080", "#000000"] {
+        for (shades, minus, good, soft) in [(PageColour.light(picked), "#B3261E", "#1B7A5A", "#4F6264"), (PageColour.dark(picked), "#FF8F80", "#7DCEA0", "#A9BCBE")] {
+            let night = shades.card != "#FFFFFF", name = "\(picked) by \(night ? "night" : "day")"
+            check(PageColour.contrast("#FFFFFF", shades.fill) >= 4.5, "\(name): white on a fill")
+            check(PageColour.contrast(shades.onAccent, shades.accent) >= 4.5, "\(name): words on a button")
+            check(PageColour.contrast(shades.accent, shades.card) >= 4.5, "\(name): coloured words on a card")
+            check(PageColour.contrast(shades.accent, shades.page) >= 4.5, "\(name): coloured words on the page")
+            check(PageColour.contrast(minus, PageColour.mixed(shades.accent, shades.day, over: shades.card)) >= 4.5, "\(name): a day's figures")
+            check(PageColour.contrast(good, shades.card) >= 4.5 && PageColour.contrast(minus, shades.card) >= 4.5, "\(name): amounts on a card")
+            check(PageColour.contrast(soft, shades.card) >= 4.5 && PageColour.contrast(soft, shades.page) >= 4.5, "\(name): quiet words")
+        }
+    }
+
+    // A book from before these colours, and from a website that does not know them.
+    let old = try! JSONDecoder().decode(DailyBook.Settings.self, from: Data(##"{"currency":"USD","overviewColor":"#6B3F7A","budgetColor":"#8A5A12","walletsColor":"#2C5C78","decimals":true,"roundTotals":true,"expenseCategory":"other","incomeCategory":"income","transferCategory":"transfer"}"##.utf8))
+    same(old.pickedRest(.overview), "#6B3F7A", "the rest matches the top until someone says otherwise")
+    same([old.pickedTop(.family), old.pickedTop(.zakat)], ["#145C5F", "#232B58"], "Family and Zakat start as they look today")
+    let sent = try! JSONSerialization.jsonObject(with: try! JSONEncoder().encode(old)) as! [String: Any]
+    for key in ["familyColor", "zakatColor", "overviewBody", "budgetBody", "walletsBody", "familyBody", "zakatBody"] { check(sent[key] == nil, "\(key) is not sent when it never came, so the server keeps it") }
+
+    // Two colours, matching again, and back to the original.
+    var mine = old
+    check(mine.matchesTop(.overview), "matching is the start")
+    mine.match(.overview, false); same(mine.overviewBody, "#6B3F7A", "turned off, the page looks the same at first")
+    mine.setRest(.overview, "#9a3f22"); same([mine.pickedTop(.overview), mine.pickedRest(.overview)], ["#6B3F7A", "#9A3F22"], "two colours")
+    mine.setTop(.overview, "#FFD400"); same(mine.overviewColor, "#FFD400", "what was picked is what is kept")
+    check(mine.top(.overview) != "#FFD400", "and it is darkened where it is drawn")
+    mine.match(.overview, true); same(mine.overviewBody, "", "matching is sent as an empty word"); same(mine.pickedRest(.overview), "#FFD400", "and follows the top")
+    for page in PageKind.allCases { mine.setTop(page, "#5A4FA3"); mine.setRest(page, "#7A2E4A"); same([mine.pickedTop(page), mine.pickedRest(page)], ["#5A4FA3", "#7A2E4A"], "\(page) takes its own") }
+    let back = try! JSONDecoder().decode(DailyBook.Settings.self, from: try! JSONEncoder().encode(mine)); same(back, mine, "all ten are kept")
+    mine.resetColours()
+    same(PageKind.allCases.map(mine.pickedTop), ["#145C5F", "#8A5A12", "#2C5C78", "#145C5F", "#232B58"], "the first tops")
+    same(PageKind.allCases.map(mine.pickedRest), Array(repeating: "#145C5F", count: 5), "over today's green")
+    same(mine.expenseCategory, "other", "nothing else changes")
 }
 
 print("\(passed) passed, \(failed) failed")

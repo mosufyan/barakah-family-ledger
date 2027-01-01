@@ -88,18 +88,14 @@ export function buildExportTables(state, yearId) {
 
   // The USA and India have their own two columns. Any other country adds the amount as it was typed.
   const own = (country, item) => (more.length ? [MONEY.get(currencyOf(country)).code, Number(item.amount) || 0] : []);
-  // Fixed expenses are monthly plans, so they are not part of the totals.
   const lists = [
     ["Expense", "India", "expense", year.items],
     ["Income", "India", "income", year.income],
     ["Investment", "India", "india-invest", year.indiaInvestItems],
-    ["Fixed (monthly)", "India", "india-fixed", year.indiaFixed],
     ["Expense", "USA", "usa-expense", year.usaItems],
     ["Income", "USA", "usa-income", year.usaIncome],
     ["Investment", "USA", "usa-invest", year.usaInvestItems],
-    // The Fixed page counts the USA's costs by the year and every other country's by the month.
-    ["Fixed (yearly)", "USA", "usa-fixed", year.usaFixed],
-    ...more.flatMap((country) => [["Expense", "expense"], ["Income", "income"], ["Investment", "invest"], ["Fixed (monthly)", "fixed"]]
+    ...more.flatMap((country) => [["Expense", "expense"], ["Income", "income"], ["Investment", "invest"]]
       .map(([name, type]) => [name, homeName(country), kindFor(country, type), listFor(year, country, type), country])),
   ];
   const expenses = [
@@ -237,25 +233,8 @@ export function buildWholeSheets(state, { book = null, rows = [] } = {}) {
   return [["About", about], ...years, ...(book && rows.length ? [["Daily", rows]] : []), wholeData(state, book)];
 }
 
-/** Compact HTML preview for CSV / Excel export studio pane. */
-export function buildSheetPreviewHtml(state, yearId, kind = "csv") {
-  const t = buildExportTables(state, yearId);
-  const categories = (t.india ? t.categories : t.others[0]?.categories) || [];
-  const sections =
-    kind === "excel"
-      ? [
-          ["Summary", t.summary],
-          ["Transactions", t.expenses.slice(0, 9)],
-          ["Categories", categories],
-          ["Year comparison", t.yoy],
-        ]
-      : [
-          ["Summary", t.summary.slice(0, 10)],
-          ["Transactions", t.expenses.slice(0, 8)],
-          ["Category mix", categories.slice(0, 8)],
-          ["Year comparison", t.yoy],
-        ];
-
+/** The first rows of each page of a CSV or Excel file, to look at before it is saved. Pages are [name, rows] pairs. */
+export function sheetsPreviewHtml(sheets) {
   const cellText = (c) => {
     if (typeof c === "number" && Number.isFinite(c)) {
       const rounded = Math.abs(c) >= 1000 ? c.toFixed(2) : Number(c.toPrecision(8));
@@ -263,7 +242,7 @@ export function buildSheetPreviewHtml(state, yearId, kind = "csv") {
     }
     return String(c ?? "");
   };
-  const blocks = sections
+  const blocks = sheets
     .map(([title, rows]) => {
       if (!rows?.length) return "";
       const head = rows[0] || [];
@@ -285,7 +264,7 @@ export function buildSheetPreviewHtml(state, yearId, kind = "csv") {
     })
     .join("");
 
-  return `<div class="sheet-preview-inner" data-sheet-kind="${xmlEscape(kind)}">${blocks}</div>`;
+  return `<div class="sheet-preview-inner">${blocks}</div>`;
 }
 
 export function downloadBlob(content, filename, mime) {

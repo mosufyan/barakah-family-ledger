@@ -224,7 +224,7 @@ struct ConsoleFamilyPage: View {
         let currencies: [String]?
         let lines: [Line]?
     }
-    private static let types = ["expense": "expenses", "income": "income", "invest": "investments", "fixed": "fixed costs"]
+    private static let types = ["expense": "expenses", "income": "income", "invest": "investments"]
 
     let home: ConsoleHousehold
     /// "family" or "zakat"
@@ -249,8 +249,9 @@ struct ConsoleFamilyPage: View {
                     if page == "zakat" {
                         list("Zakat", "zakat", "USD", read.lines ?? [], read.categories ?? [], read.currencies ?? [], edits)
                     } else {
-                        ForEach(read.lists ?? [], id: \.kind) { one in
-                            if edits || !one.lines.isEmpty { list("\(one.place) \(Self.types[one.type] ?? one.type)", one.kind, one.currency, one.lines, one.categories, [], edits) }
+                        // Only the kinds Family shows: an older website still sends its old fixed costs.
+                        ForEach((read.lists ?? []).filter { Self.types[$0.type] != nil }, id: \.kind) { one in
+                            if edits || !one.lines.isEmpty { list("\(one.place) \(Self.types[one.type, default: ""])", one.kind, one.currency, one.lines, one.categories, [], edits) }
                         }
                     }
                 }

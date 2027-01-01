@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const css = readFileSync(join(root, "src/style.css"), "utf8");
-const main = readFileSync(join(root, "src/main.js"), "utf8");
 
 describe("zakat metal calculator layout", () => {
   it("locks metal input and select to the same touch height", () => {
@@ -23,17 +22,6 @@ describe("zakat metal calculator layout", () => {
     );
     expect(css).toMatch(
       /\.zakat-metal-pair\s*>\s*\.field:not\(:has\(\.field-hint-text\)\)::after/
-    );
-  });
-});
-
-describe("bring-from-prior modal host", () => {
-  it("uses the fixed txn-modal-host overlay so it sits above the footer", () => {
-    expect(main).toMatch(
-      /host\.className\s*=\s*["']txn-modal-host bring-from-prior-modal["']/
-    );
-    expect(css).toMatch(
-      /\[data-bring-from-prior\],\s*\.bring-from-prior-modal\.txn-modal-host\s*\{[^}]*z-index:\s*140/
     );
   });
 });
