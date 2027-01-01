@@ -3,7 +3,7 @@
  * Worked out here from what the person may already see, in plain sums: nothing goes to an AI service.
  */
 import { countryName } from "../../src/countries.js";
-import { countryOf, gainWord, knownText, shareText } from "../../src/daily/book.js";
+import { countryOf, gainWord, knownText, shareOf, shareText } from "../../src/daily/book.js";
 import { homeName } from "../../src/homes.js";
 import { xyChart } from "./yearChart.js";
 
@@ -292,7 +292,7 @@ export function ownMoney(said, { book, sums, today, money, span = null }) {
     if (chosen.length) {
       const rows = chosen.map((w) => ({ w, ...figures.each.get(w.id) }));
       // Only what someone typed: nothing is worked out from a balance, and no market price is looked up.
-      const moved = (r) => (r.gain === null ? "what you put in is not recorded" : r.gain === 0 ? "no change" : `a ${r.gain > 0 ? "gain" : "loss"} of **${both(r.w, Math.abs(r.gain))}**${r.percent === null ? "" : `, ${shareText(Math.abs(r.percent))} of what you put in`}`);
+      const moved = (r) => (r.gain === null ? "what you put in is not recorded" : r.gain === 0 ? "no change" : `a ${r.gain > 0 ? "gain" : "loss"} of **${both(r.w, Math.abs(r.gain))}**${r.percent === null ? "" : `, ${shareText(Math.abs(r.percent))} ${shareOf(r)}`}`);
       const bare = (r) => moved(r).replaceAll("**", ""), put = (r) => (r.putIn === null ? "" : `${both(r.w, r.putIn)} put in, `);
       const why = rows.some((r) => r.putIn === null) ? "\n\n_I can't say how one has done until you add what you put in: open the wallet in Daily and choose Add what you put in._" : "\n\n_Barakah doesn't look up market prices: each worth is the one in your wallet._";
       const list = rows.map((r) => line(r.w.name, `worth ${both(r.w, r.worth)}, ${put(r)}${bare(r)}`)).join("\n");
@@ -304,7 +304,7 @@ export function ownMoney(said, { book, sums, today, money, span = null }) {
       if (rows.length === 1) {
         const [r] = rows;
         const lead = asksGain && r.gain === null ? `I can't say if **${clean(r.w.name)}** ${/\bworth (?:more|less)\b/.test(text) ? "is worth more or less than you paid" : "has made a gain or a loss"}: what you put in is not recorded.` : asksGain ? `**${clean(r.w.name)}** has ${moved(r)}.` : `**${clean(r.w.name)}** is worth **${both(r.w, r.worth)}** now.`;
-        return { answer: `${lead}\n${line("Worth now", both(r.w, r.worth))}\n${line("You put in", r.putIn === null ? "not recorded" : both(r.w, r.putIn))}${r.gain === null ? "" : `\n${line(gainWord(r.gain), r.gain ? `${both(r.w, Math.abs(r.gain))}${r.percent === null ? "" : ` (${shareText(Math.abs(r.percent))})`}` : "none")}`}${r.cash === null ? "" : `\n${line("Cash in it", both(r.w, r.cash))}\n${line("In investments", both(r.w, r.inside))}`}${why}` };
+        return { answer: `${lead}\n${line("Worth now", both(r.w, r.worth))}\n${line("You put in", r.putIn === null ? "not recorded" : both(r.w, r.putIn))}${r.gain === null ? "" : `\n${line(gainWord(r.gain), r.gain ? `${both(r.w, Math.abs(r.gain))}${r.percent === null ? "" : ` (${shareText(Math.abs(r.percent))} ${shareOf(r)})`}` : "none")}`}${r.cash === null ? "" : `\n${line("Cash, not invested", both(r.w, r.cash))}\n${line("Invested now", both(r.w, r.stake))}`}${why}` };
       }
       const all = sums.investing(chosen), one = (n) => money(sums.currency, n);
       const told = all.putIn === null ? "What you put in is not recorded." : `You put in ${one(all.putIn)}, and that is ${all.gain ? `a ${all.gain > 0 ? "gain" : "loss"} of ${one(Math.abs(all.gain))}` : "no change"}.${knownText(all) ? ` ${knownText(all)}, so this is about ${all.known === 1 ? "that one" : "those"}.` : ""}`;

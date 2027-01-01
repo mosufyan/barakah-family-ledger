@@ -25,7 +25,7 @@ struct DailyWallets: View {
                         ForEach(Array(DailyBook.Kind.allCases.enumerated()), id: \.element) { at, kind in
                             let total = sums.kindTotal(kind)
                             if open.contains(where: { $0.kind == kind }) || total.all != 0 {
-                                figure(kind.name, total.all, Self.tints[kind] ?? Theme.sky, outside: total.outside).tag(at + 1)
+                                figure(kind.name, total.all, Self.tints[kind] ?? Theme.sky, outside: total.outside, waits: total.waiting > 0.004 ? (kind == .cash ? "\(sums.total(total.waiting)) waits in Investments" : "and \(sums.total(total.waiting)) in cash") : nil).tag(at + 1)
                             }
                         }
                     }
@@ -80,10 +80,11 @@ struct DailyWallets: View {
         .retirement: Color(hex: "#C9E89A"), .children: Color(hex: "#FFC2DD"), .debt: Theme.coral, .other: Color(hex: "#B8C8FF"),
     ]
 
-    private func figure(_ name: String, _ amount: Double, _ tint: Color, outside: Double = 0, under: String? = nil) -> some View {
+    private func figure(_ name: String, _ amount: Double, _ tint: Color, outside: Double = 0, under: String? = nil, waits: String? = nil) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 6) { Circle().fill(tint).frame(width: 9, height: 9).shadow(color: tint, radius: 4).accessibilityHidden(true); Text(name).opacity(0.9) }.font(.callout)
             Text(daily.sums.total(amount)).font(.system(size: 50, weight: .medium, design: .serif)).monospacedDigit().amount().contentTransition(.numericText())
+            if let waits { Text(waits).font(.caption).opacity(0.85).monospacedDigit() }
             if let under { Text(under).font(.caption).opacity(0.85).monospacedDigit() }
             else if outside > 0.004 { Text("\(daily.sums.total(outside)) not in net worth").font(.caption).opacity(0.85).monospacedDigit() }
         }
@@ -143,16 +144,21 @@ private struct InvestFacts: View {
         VStack(alignment: .leading, spacing: 12) {
             let pair = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             pair {
-                if let putIn = figures.putIn { fact("You put in", putIn) }
-                fact("Worth now", figures.worth)
+                // Without its cash, a wallet is one figure: nothing says how much of it is invested.
+                if figures.cash == nil {
+                    fact("Worth now", figures.worth)
+                    if let putIn = figures.putIn { fact("You put in", putIn) }
+                } else {
+                    fact("Invested now", figures.stake, Self.inside)
+                    if let cost = figures.cost { fact("You invested", cost) }
+                }
             }
             if let gain = figures.gain { GainLine(gain: gain, percent: figures.percent, say: say) }
-            if let cash = figures.cash, let inside = figures.inside {
-                if cash + inside > 0 { bar(cash / (cash + inside)) }
-                pair {
-                    fact("Cash in it", cash, Self.cash)
-                    fact("In investments", inside, Self.inside)
-                }
+            if let cash = figures.cash {
+                let stake = max(0, figures.stake)
+                if cash + stake > 0 { bar(stake / (cash + stake)) }
+                fact("Cash, not invested", cash, Self.cash)
+                Text("Account total \(say(figures.worth))" + (figures.putIn.map { ". You put in \(say($0)), cash included." } ?? "")).font(.footnote).foregroundStyle(Color.soft).monospacedDigit()
             }
         }
     }
@@ -168,13 +174,13 @@ private struct InvestFacts: View {
         .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 
-    /// Cash against investments. Both are in words under it, so it is for the eye alone.
+    /// Investments against cash. Both are in words under it, so it is for the eye alone.
     private func bar(_ share: Double) -> some View {
         GeometryReader { space in
             let gap: CGFloat = share > 0 && share < 1 ? 3 : 0, wide = max(0, space.size.width - gap)
             HStack(spacing: gap) {
-                if share > 0 { Capsule().fill(Self.cash).frame(width: share < 1 ? max(0, min(wide - 6, max(6, wide * share))) : wide) }
-                if share < 1 { Capsule().fill(Self.inside) }
+                if share > 0 { Capsule().fill(Self.inside).frame(width: share < 1 ? max(0, min(wide - 6, max(6, wide * share))) : wide) }
+                if share < 1 { Capsule().fill(Self.cash) }
             }
         }
         .frame(height: 10).accessibilityHidden(true)
@@ -188,6 +194,8 @@ private struct WalletRow: View {
 
     var body: some View {
         let balance = daily.balances[wallet.id] ?? 0
+        // Once its cash is known, the figure is what is invested; the whole account is in the lines under it.
+        let split = invest?.cash != nil, main = split ? invest?.stake ?? balance : balance
         HStack(spacing: 14) {
             Badge(icon: wallet.icon, color: wallet.color, size: 42)
             VStack(alignment: .leading, spacing: 6) {
@@ -198,9 +206,10 @@ private struct WalletRow: View {
                     }
                     Gap()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(wallet.currency.text(balance, decimals: daily.book.settings.decimals)).fontWeight(.medium).monospacedDigit().amount()
+                        Text(wallet.currency.text(main, decimals: daily.book.settings.decimals)).fontWeight(.medium).monospacedDigit().amount()
+                        if split { Text("Invested").font(.caption).foregroundStyle(Color.soft) }
                         if wallet.currency != daily.sums.currency {
-                            Text("about \(daily.sums.total(daily.sums.convert(balance, from: wallet.currency, to: daily.sums.currency)))").font(.caption).foregroundStyle(Color.soft).monospacedDigit().amount()
+                            Text("about \(daily.sums.total(daily.sums.convert(main, from: wallet.currency, to: daily.sums.currency)))").font(.caption).foregroundStyle(Color.soft).monospacedDigit().amount()
                         }
                     }
                 }
@@ -208,7 +217,7 @@ private struct WalletRow: View {
                     let say = { (amount: Double) in wallet.currency.text(amount, decimals: daily.book.settings.decimals) }
                     if let gain = invest.gain { GainLine(gain: gain, percent: invest.percent, say: say).font(.subheadline) }
                     else if daily.isOwn { Text("Add what you put in").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand) }
-                    let parts = [invest.putIn.map { "You put in \(say($0))" }, invest.cash.map { "Cash in it \(say($0))" }, invest.inside.map { "In investments \(say($0))" }].compactMap { $0 }
+                    let parts = (split ? [invest.cost.map { "You invested \(say($0))" }, invest.cash.map { "Cash, not invested \(say($0))" }, "Account total \(say(invest.worth))"] : [invest.putIn.map { "You put in \(say($0))" }]).compactMap { $0 }
                     if !parts.isEmpty {
                         VStack(alignment: .leading, spacing: 2) { ForEach(parts, id: \.self) { Text($0) } }
                             .font(.caption).foregroundStyle(Color.soft).monospacedDigit()
@@ -241,7 +250,7 @@ private struct WalletPage: View {
                 VStack(spacing: 16) {
                     VStack(spacing: 6) {
                         Image(systemName: wallet.icon).font(.title).accessibilityHidden(true)
-                        Text(wallet.kind == .debt && balance < 0 ? "Still to pay" : invest != nil ? "Worth now" : "Balance").font(.callout).opacity(0.85)
+                        Text(wallet.kind == .debt && balance < 0 ? "Still to pay" : invest != nil ? (invest?.cash == nil ? "Worth now" : "Account total") : "Balance").font(.callout).opacity(0.85)
                         Text(wallet.currency.text(wallet.kind == .debt && balance < 0 ? -balance : balance, decimals: daily.book.settings.decimals))
                             .font(.system(size: 46, weight: .medium, design: .serif)).monospacedDigit().amount()
                         if let day = invest?.updated { Text(DailySums.Invested.updated(day)).font(.footnote).opacity(0.85) }

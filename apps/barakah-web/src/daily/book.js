@@ -118,10 +118,12 @@ export function updatedText(day) {
   const [y, m, d] = partsOf(day);
   return `Updated ${d} ${SHORT_MONTHS[m - 1]} ${y}`;
 }
+/** What a gain's share is a share of, for a sentence: cash that waits is left out once it is known. */
+export const shareOf = (x) => `of what you ${x.cost == null ? "put in" : "invested"}`;
 /** "2 of 5 wallets have what you put in", when some do not. */
 export const knownText = ({ known, count }) => (known < count ? `${known} of ${count} wallets ${known === 1 ? "has" : "have"} what you put in` : "");
 /** The same for how much of it is cash. Nothing when no wallet says. */
-export const cashText = ({ cashKnown, count }) => (cashKnown && cashKnown < count ? `${cashKnown} of ${count} wallets ${cashKnown === 1 ? "says" : "say"} how much is cash` : "");
+export const cashText = ({ cashKnown, count }) => (cashKnown && cashKnown < count ? `${cashKnown} of ${count} wallets ${cashKnown === 1 ? "says" : "say"} how much is cash. The rest counts as invested.` : "");
 /** A book that takes the place of another just as it is: what it does not say about its investing wallets is taken out, not kept. */
 export const justAsItIs = (book) => ({ ...book, wallets: book.wallets.map((w) => ({ ...w, start: w.start ?? null, valuedOn: w.valuedOn ?? null, yearCash: w.yearCash ?? null })), settings: { ...book.settings, invest: book.settings.invest ?? null } });
 /** What one transaction adds to the money put into a wallet: transfers and income that is not the investment's own. Spending there, such as a fee, is not taken off. */
@@ -422,6 +424,8 @@ export function dailySums(whole, rates, today, chosen = "") {
    * Investing, retirement and children wallets: what was put in, what it is worth now, its cash and its gain.
    * `each` has every wallet in its own currency; the rest is all of them together, at today's rates, in this page's currency.
    * What nobody said stays null: it is never guessed, and never counted as nothing.
+   * Cash that waits is not invested: `stake` is the worth without it, `cost` what was put in without it, and the gain is a
+   * part of that cost, since cash neither gains nor loses. Where the cash is not known, all of it counts as invested.
    * `known` is how many of `count` wallets have what was put in, `cashKnown` how many say how much is cash.
    */
   const investing = (list = book.wallets) => {
@@ -431,19 +435,23 @@ export function dailySums(whole, rates, today, chosen = "") {
     if (put.size) for (const entry of book.entries) {
       if (countsBy(entry, today)) for (const id of new Set([entry.wallet, entry.to])) if (put.has(id)) put.set(id, put.get(id) + putInBy(book, entry, id, arrived));
     }
-    const figures = (money, worth, putIn, split) => {
+    const figures = (money, worth, putIn, split, waiting = split?.cash ?? 0) => {
       const gain = putIn === null ? null : coins(money, coins(money, worth) - coins(money, putIn));
-      return { putIn: putIn === null ? null : coins(money, putIn), gain, percent: gain !== null && coins(money, putIn) > 0 ? gain / coins(money, putIn) : null, cash: split ? coins(money, split.cash) : null, inside: split ? coins(money, split.inside) : null };
+      // With nothing invested now, or more waiting than was put in, there is no cost to say.
+      const spent = gain === null ? 0 : coins(money, coins(money, putIn) - coins(money, waiting));
+      const part = split ? (coins(money, worth - waiting) > 0 ? spent : 0) : spent;
+      return { putIn: putIn === null ? null : coins(money, putIn), gain, percent: part > 0 ? gain / part : null, cost: split && part > 0 ? part : null, cash: split ? coins(money, split.cash) : null, inside: split ? coins(money, split.inside) : null };
     };
     const each = new Map(own.map((w) => {
       const worth = coins(w.currency, all.get(w.id) || 0);
-      return [w.id, { worth, ...figures(w.currency, worth, put.get(w.id) ?? null, cashSplit(w, worth)), updated: w.valuedOn ?? null }];
+      const split = cashSplit(w, worth);
+      return [w.id, { worth, stake: coins(w.currency, worth - (split?.cash ?? 0)), ...figures(w.currency, worth, put.get(w.id) ?? null, split), updated: w.valuedOn ?? null }];
     }));
-    const sum = (some, key) => total(some, (w) => convert(each.get(w.id)[key], w.currency, currency));
+    const sum = (some, key) => total(some, (w) => convert(each.get(w.id)[key] ?? 0, w.currency, currency));
     const [said, split] = [own.filter((w) => put.has(w.id)), own.filter((w) => each.get(w.id).cash !== null)];
     return {
-      each, count: own.length, known: said.length, cashKnown: split.length, worth: coins(currency, sum(own, "worth")),
-      ...figures(currency, sum(said, "worth"), said.length ? sum(said, "putIn") : null, split.length ? { cash: sum(split, "cash"), inside: sum(split, "inside") } : null),
+      each, count: own.length, known: said.length, cashKnown: split.length, worth: coins(currency, sum(own, "worth")), stake: coins(currency, sum(own, "stake")),
+      ...figures(currency, sum(said, "worth"), said.length ? sum(said, "putIn") : null, split.length ? { cash: sum(split, "cash"), inside: sum(split, "inside") } : null, sum(said, "cash")),
     };
   };
   /**
@@ -455,12 +463,18 @@ export function dailySums(whole, rates, today, chosen = "") {
     const counts = (w) => w.inNetWorth || (everything && w.kind !== "other");
     return total(book.wallets.filter((w) => counts(w) && (!kind || w.kind === kind)), (w) => convert(all.get(w.id) || 0, w.currency, currency));
   };
-  /** Every wallet of a kind, and how much of that is left out of net worth. */
+  /**
+   * Every wallet of a kind, and how much of that is left out of net worth. Cash that waits in Investments counts as Cash:
+   * `waiting` is how much moved there. Retirement and Children keep theirs, since it is not free to spend.
+   */
   const kindTotal = (kind) => {
     const all = balances();
     const of = (list) => total(list, (w) => convert(all.get(w.id) || 0, w.currency, currency));
     const list = book.wallets.filter((w) => w.kind === kind);
-    return { all: of(list), outside: of(list.filter((w) => !w.inNetWorth)) };
+    const waits = (some) => total(some, (w) => convert(cashSplit(w, all.get(w.id) || 0)?.cash ?? 0, w.currency, currency));
+    const ready = ["cash", "investing"].includes(kind) ? book.wallets.filter((w) => w.kind === "investing") : [];
+    const [moved, movedOut] = [ready, ready.filter((w) => !w.inNetWorth)].map((some) => (kind === "cash" ? 1 : -1) * waits(some));
+    return { all: of(list) + moved, outside: of(list.filter((w) => !w.inNetWorth)) + movedOut, waiting: Math.abs(moved) };
   };
 
   /** Whether an entry is in the totals yet: its day has come, or it was added now. Every total here asks this. */

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkFilms } from "../scripts/check-web-films.mjs";
 import { STILL } from "../scripts/web-film-scripts.mjs";
 import { stepAt } from "../src/guide/ui.js";
@@ -8,7 +8,10 @@ const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("the website's own clips in the guides", () => {
   it("every guide has its clip in light and dark, with a time for each step, or a reason not to", () => {
+    // The guides people have today: one for a feature that is not released needs its clip on the day it is.
+    vi.stubEnv("ASSISTANT_CHANGES", "");
     const { wrong, filmed, still } = checkFilms();
+    vi.unstubAllEnvs();
     expect(wrong, "run node scripts/web-films.mjs for these").toEqual([]);
     expect(filmed.length).toBeGreaterThan(50);
     expect(still.sort()).toEqual(Object.keys(STILL).sort());

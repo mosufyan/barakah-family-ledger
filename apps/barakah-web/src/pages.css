@@ -588,6 +588,7 @@ a.button.primary { display: inline-flex; align-items: center; justify-content: c
 .y-count-wallet form { gap: 0.3rem; }
 .y-count-sum { display: grid; justify-items: end; text-align: end; flex: none; max-width: 55%; }
 .y-count-sum small { color: var(--muted); font-size: 0.86rem; }
+.y-count-tip { padding: 0.1rem 0.5rem; border-radius: 99px; background: color-mix(in srgb, #7b5cc4 18%, var(--card)); color: var(--ink); font-size: 0.8rem; font-style: normal; font-weight: 600; white-space: nowrap; }
 .y-count-hint { padding: 0.7rem 0.85rem; border-radius: 1rem; background: color-mix(in srgb, #dda033 20%, var(--card)); color: var(--ink); }
 .y-count-cash button { flex: none; }
 .y-count-cash { display: flex; gap: 0.5rem; }

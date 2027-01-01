@@ -38,6 +38,9 @@ enum InvestCount {
         let big: Figure
         let under: Figure?
         let gain: Gain?
+        /// Cash in these wallets today, and the choice that leaves it out.
+        let waiting: Figure?
+        let suggest: String?
         let notes: [String]?
         let wallets: [Wallet]
         var id: String { kind }

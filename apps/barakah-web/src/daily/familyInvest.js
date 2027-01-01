@@ -324,6 +324,9 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
     const invested = { label: unsure ? "Still includes cash" : SHOWS.invested, amount: investedOf(state, book, sums, member, country, String(year), kind) };
     const now = year === thisYear ? worthOf(book, sums, choices, country, year, kind, show === "worth" ? hidden : new Set()) : null;
     const worth = now && { label: SHOWS.worth, amount: now.worth };
+    // Cash in these wallets today. It is savings until something is bought with it, whatever they count as.
+    const waits = year === thisYear ? coins(home, mine.reduce((sum, w) => sum + (countOf(w) === "none" ? 0 : sums.convert(cashSplit(w, coins(w.currency, left.get(w.id) || 0))?.cash ?? 0, w.currency, home)), 0)) : 0;
+    const waiting = waits > 0.004 ? { label: "Cash waiting to be invested", amount: waits } : null;
     const said = (x) => x && { ...x, text: money(x.amount) };
     const wallets = mine.map((w) => {
       const its = countOf(w);
@@ -345,6 +348,7 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
       return { id: w.id, name: w.archived ? `${w.name} (archived)` : w.name, currency: w.currency, count: its, countText: COUNTS[its], own: Boolean(choices.own(country, year, w.id)), private: hidden.has(w.id), amount, text: money(amount), unsure: moves.unknown.has(w.id), label: moves.unknown.has(w.id) ? "Moved in, cash included" : its === "invested" ? "Invested" : "", ...(cash.length ? { cash } : {}), notes };
     });
     const notes = [];
+    if (waiting && count === "all") notes.push(`Money moved in is counted here, cash included. Choose “${COUNTS.invested}” to leave cash out.`);
     if ((raw.get(kind) ?? 0) < -0.004) notes.push(mine.some((w) => countOf(w) === "invested" && !moves.unknown.has(w.id))
       ? `More is waiting as cash, or was taken out, than you moved in during ${year}. Nothing new was invested, so this counts as ${money(0)}.`
       : `More came out than went in during ${year}, so this counts as ${money(0)}.`);
@@ -355,7 +359,7 @@ export function investView(state, { book, sums, member, role, hidden = new Set()
     return {
       kind, name: INVESTING.get(kind), count, countText: COUNTS[count], mixed: wallets.some((w) => w.count !== count), show,
       canShow: year === thisYear && count !== "none", choices: Object.keys(COUNTS).filter((x) => x !== "pick" || edits || count === "pick"),
-      big: said(show === "worth" && worth ? worth : invested), under: said(show === "worth" && worth ? invested : worth),
+      big: said(show === "worth" && worth ? worth : invested), under: said(show === "worth" && worth ? invested : worth), ...(waiting ? { waiting: said(waiting), suggest: "invested" } : {}),
       gain: now && now.gain !== null ? { word: gainWord(now.gain), amount: now.gain, text: money(Math.abs(now.gain)) } : null,
       notes, wallets,
     };

@@ -257,7 +257,7 @@ const GUIDES = [
     steps: [
       step("Open Wallets in the bar.", [top("Net worth", "$14,300"), row("creditcard.fill", BLUE, "Everyday bank", "$2,140"), row("chart.line.uptrend.xyaxis", INDIGO, "Retirement", "$9,800")]),
       step("Open a wallet and choose Edit to change its type, or whether it counts in net worth.", [tap(row("umbrella.fill", MINT, "Rainy day fund", "$3,800")), pick(["Savings", "Investments", "Retirement"], 0), sw("Count in net worth")]),
-      step("For a brokerage, type how much of it is cash.", [field("Cash in it", "$2,000"), done("Cash $2,000 · In investments $4,000")]),
+      step("For a brokerage, type how much of it is cash.", [field("Cash in it", "$2,000"), done("Invested now $4,000 · Cash, not invested $2,000")]),
       step("Move money with a transfer. Between two currencies, use today’s rate or type your own.", [pick(["Expense", "Income", "Transfer"], 2), field("From", "Everyday bank"), tap(field("To", "Rainy day fund"))]),
     ] },
   { id: "daily-invest", group: "Daily", for: ALL, icon: "chart.line.uptrend.xyaxis", color: INDIGO, title: "See how your investments are doing",
@@ -266,7 +266,7 @@ const GUIDES = [
     steps: [
       step("Open an investment wallet and choose Add what you put in. Count everything you moved in, less what you took out.", [row("chart.line.uptrend.xyaxis", INDIGO, "Brokerage", "$9,000"), tap(btn("Add what you put in")), field("You put in so far", "$8,500")]),
       step("When its worth changes, choose Update value. Type what it is worth now, and how much of that is cash.", [tap(btn("Update value")), field("Worth now", "$9,000"), field("Cash in it", "$2,000")]),
-      step("The wallet shows your gain or loss. Money you move in later is added by itself.", [row("creditcard.fill", BLUE, "You put in", "$8,500"), row("chart.line.uptrend.xyaxis", INDIGO, "Worth now", "$9,000"), done("Gain $500 (5.9%)")]),
+      step("The wallet shows what is invested, its gain or loss, and the cash apart. Money you move in later is added by itself.", [row("chart.line.uptrend.xyaxis", INDIGO, "Invested now", "$7,000"), row("creditcard.fill", BLUE, "Cash, not invested", "$2,000"), done("Gain $500 (7.7%)")]),
     ] },
   { id: "daily-everything", group: "Daily", for: ALL, icon: "wallet.pass.fill", color: GOLD, title: "See everything you have, in any currency",
     about: "Net worth leaves out wallets such as retirement. Show everything adds them, and the money sign shows all countries in another currency.",

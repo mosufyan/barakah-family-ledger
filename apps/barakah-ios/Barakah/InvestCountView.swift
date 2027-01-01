@@ -145,6 +145,7 @@ private struct InvestUnder: View {
 
     var body: some View {
         if let under = group.under { Text("\(under.label) \(under.text)").font(.footnote).foregroundStyle(Color.soft).monospacedDigit() }
+        if let waiting = group.waiting { Text("\(waiting.label) \(waiting.text)").font(.footnote).foregroundStyle(Color.soft).monospacedDigit() }
         if let gain = group.gain { InvestGain(word: gain.word, text: gain.text).font(.footnote) }
     }
 }
@@ -193,7 +194,7 @@ private struct InvestCountSheet: View {
                         }
                         Section {
                             ForEach(InvestCount.counts.filter { group.choices.contains($0.id) }, id: \.id) { one in
-                                choice(one.name, one.hint, on: group.count == one.id, again: group.mixed) { model.choose(.count(kind: kind, one.id)) }
+                                choice(one.name, one.hint, on: group.count == one.id, again: group.mixed, suggested: group.suggest == one.id) { model.choose(.count(kind: kind, one.id)) }
                             }
                         } header: { SoftTitle(words: group.mixed ? "Count in \(String(list.year)): Mixed" : "Count in \(String(list.year))") }
                         if group.canShow {
@@ -233,13 +234,14 @@ private struct InvestCountSheet: View {
         ForEach(notes ?? [], id: \.self) { Text($0).font(.footnote).foregroundStyle(Color.soft) }
     }
 
-    private func choice(_ name: String, _ hint: String?, on: Bool, again: Bool = false, _ pick: @escaping () -> Void) -> some View {
+    private func choice(_ name: String, _ hint: String?, on: Bool, again: Bool = false, suggested: Bool = false, _ pick: @escaping () -> Void) -> some View {
         // While a wallet differs, the group's own choice can be tapped again to bring every wallet along.
         Button { if !on || again { pick() } } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(Color.brand).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).foregroundStyle(Color.primary)
+                    if suggested { Text("Suggested").font(.footnote.weight(.semibold)).foregroundStyle(Color.brand) }
                     if let hint { Text(hint).font(.footnote).foregroundStyle(Color.soft) }
                 }
                 Spacer(minLength: 0)

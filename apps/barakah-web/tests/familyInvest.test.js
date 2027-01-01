@@ -133,6 +133,17 @@ describe("only what is invested", () => {
     // Money is still in it, and today's worth counts that.
     expect(old(40)(2026)).toContain("Old broker (archived)");
   });
+  it("says how much cash waits in this year's wallets, whatever they count as, and never for a year that is over", () => {
+    const at = (count, year = 2026, cash = 800) => {
+      const x = book([wallet("bank", "spending"), wallet("brokerage", "investing", { cash, yearCash: [{ year: 2026, cash: 0 }] })], [move("a", "2026-02-01", 3000, "brokerage")], [{ country: "US", from: 2025, kind: "stocks", count }]);
+      const s = blank(); feed(s, x);
+      return investView(s, { book: x, sums: sumsOf(s, x), member: "aaa", role: "owner" }, "US", year).groups.find((g) => g.kind === "stocks");
+    };
+    for (const count of ["all", "invested"]) expect(at(count)).toMatchObject({ waiting: { label: "Cash waiting to be invested", amount: 800, text: "$800" }, suggest: "invested" });
+    expect(at("all").notes).toContain("Money moved in is counted here, cash included. Choose “Only what’s invested” to leave cash out.");
+    expect(at("invested").big.text).toBe("$2,200");
+    for (const group of [at("none"), at("all", 2025), at("all", 2026, 0), at("all", 2026, null)]) expect(group?.waiting).toBeUndefined();
+  });
   it("is never below zero, and says why", () => {
     const x = b(900, 100, []);
     x.entries = [{ id: "s", type: "expense", date: "2026-01-02", amount: 1, wallet: "bank", category: "groceries", note: "" }];

@@ -4,7 +4,7 @@ import { expect, expectNoSidewaysScroll, openApp, openTab, signedIn } from "./fi
 
 const list = (known) => ({ country: "US", name: "USA", year: 2026, current: true, currency: "USD", canPick: true, total: 1, totalText: known ? "$3,610.50" : "$9,510.50", more: [], groups: [{
   kind: "stocks", name: "Stocks / shares", count: "invested", countText: "Only what’s invested", mixed: false, show: "invested", canShow: true, choices: ["all", "invested", "none"],
-  big: { label: "Still includes cash", amount: 1, text: known ? "$3,610.50" : "$9,510.50" }, under: null, gain: null, notes: [],
+  big: { label: "Still includes cash", amount: 1, text: known ? "$3,610.50" : "$9,510.50" }, under: null, gain: null, notes: [], waiting: { label: "Cash waiting to be invested", amount: 5900, text: "$5,900" }, suggest: "invested",
   wallets: [
     { id: "a", name: "Everyday brokerage with a long name", currency: "USD", count: "invested", own: false, private: false, amount: 1, text: "$3,610.50", unsure: true, label: "Moved in, cash included", notes: ["This still counts everything moved in. Type the cash it held on 1 Jan 2026 to leave it out."], cash: [{ year: 2026, label: "Cash in it on 1 Jan 2026", amount: null }] },
     { id: "b", name: "New brokerage", currency: "USD", count: "invested", own: false, private: false, amount: 1, text: known ? "$0" : "$5,900", unsure: !known, label: known ? "Invested" : "Moved in, cash included", notes: known ? [] : ["This still counts everything moved in. The wallet was new in 2026, so it held no cash on 1 Jan: use $0."], cash: [{ year: 2026, label: "Cash in it on 1 Jan 2026", amount: known ? 0 : null, ...(known ? {} : { suggest: 0, suggestText: "Use $0" }) }] },
@@ -25,6 +25,8 @@ for (const theme of ["light", "dark"]) signedIn(`the cash a new wallet began wit
   await page.locator('[data-action="txn-country"][data-value="US"]').click();
   await page.locator('[data-action="invest-count"][data-value="stocks"]').click();
   await expect(page.locator(".y-count-now")).toContainText("Still includes cash");
+  await expect(page.locator(".y-count-now")).toContainText("Cash waiting to be invested $5,900");
+  await expect(page.locator(".y-count-tip")).toHaveText("Suggested");
   const use = page.locator("[data-count-use]");
   await expect(use).toHaveCount(1);
   await use.scrollIntoViewIfNeeded();

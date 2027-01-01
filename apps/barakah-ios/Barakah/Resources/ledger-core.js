@@ -2222,15 +2222,18 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
           for (const id of /* @__PURE__ */ new Set([entry2.wallet, entry2.to])) if (put2.has(id)) put2.set(id, put2.get(id) + putInBy(book, entry2, id, arrived));
         }
       }
-      const figures = (money, worth2, putIn, split2) => {
+      const figures = (money, worth2, putIn, split2, waiting = split2?.cash ?? 0) => {
         const gain = putIn === null ? null : coins(money, coins(money, worth2) - coins(money, putIn));
-        return { putIn: putIn === null ? null : coins(money, putIn), gain, percent: gain !== null && coins(money, putIn) > 0 ? gain / coins(money, putIn) : null, cash: split2 ? coins(money, split2.cash) : null, inside: split2 ? coins(money, split2.inside) : null };
+        const spent = gain === null ? 0 : coins(money, coins(money, putIn) - coins(money, waiting));
+        const part = split2 ? coins(money, worth2 - waiting) > 0 ? spent : 0 : spent;
+        return { putIn: putIn === null ? null : coins(money, putIn), gain, percent: part > 0 ? gain / part : null, cost: split2 && part > 0 ? part : null, cash: split2 ? coins(money, split2.cash) : null, inside: split2 ? coins(money, split2.inside) : null };
       };
       const each = new Map(own.map((w) => {
         const worth2 = coins(w.currency, all.get(w.id) || 0);
-        return [w.id, { worth: worth2, ...figures(w.currency, worth2, put2.get(w.id) ?? null, cashSplit(w, worth2)), updated: w.valuedOn ?? null }];
+        const split2 = cashSplit(w, worth2);
+        return [w.id, { worth: worth2, stake: coins(w.currency, worth2 - (split2?.cash ?? 0)), ...figures(w.currency, worth2, put2.get(w.id) ?? null, split2), updated: w.valuedOn ?? null }];
       }));
-      const sum3 = (some, key3) => total(some, (w) => convert(each.get(w.id)[key3], w.currency, currency));
+      const sum3 = (some, key3) => total(some, (w) => convert(each.get(w.id)[key3] ?? 0, w.currency, currency));
       const [said2, split] = [own.filter((w) => put2.has(w.id)), own.filter((w) => each.get(w.id).cash !== null)];
       return {
         each,
@@ -2238,7 +2241,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         known: said2.length,
         cashKnown: split.length,
         worth: coins(currency, sum3(own, "worth")),
-        ...figures(currency, sum3(said2, "worth"), said2.length ? sum3(said2, "putIn") : null, split.length ? { cash: sum3(split, "cash"), inside: sum3(split, "inside") } : null)
+        stake: coins(currency, sum3(own, "stake")),
+        ...figures(currency, sum3(said2, "worth"), said2.length ? sum3(said2, "putIn") : null, split.length ? { cash: sum3(split, "cash"), inside: sum3(split, "inside") } : null, sum3(said2, "cash"))
       };
     };
     const netWorth = (kind, everything = false) => {
@@ -2250,7 +2254,10 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       const all = balances();
       const of = (list2) => total(list2, (w) => convert(all.get(w.id) || 0, w.currency, currency));
       const list = book.wallets.filter((w) => w.kind === kind);
-      return { all: of(list), outside: of(list.filter((w) => !w.inNetWorth)) };
+      const waits = (some) => total(some, (w) => convert(cashSplit(w, all.get(w.id) || 0)?.cash ?? 0, w.currency, currency));
+      const ready = ["cash", "investing"].includes(kind) ? book.wallets.filter((w) => w.kind === "investing") : [];
+      const [moved2, movedOut] = [ready, ready.filter((w) => !w.inNetWorth)].map((some) => (kind === "cash" ? 1 : -1) * waits(some));
+      return { all: of(list) + moved2, outside: of(list.filter((w) => !w.inNetWorth)) + movedOut, waiting: Math.abs(moved2) };
     };
     const hasCounted = (entry2) => countsBy(entry2, today2);
     const entriesIn = (period) => book.entries.filter((e) => inPeriod(period, e.date));
@@ -7938,10 +7945,10 @@ ${styleBlock}</head>
       ${box2(114, y + 38, 842, 10, "#EDF1F1", 5)}${box2(114, y + 38, Math.min(1, x.spent / x.planned) * 842, 10, over ? HUES.expenses : HUES.income, 5)}`;
     });
   }
-  var investWords = (x, say2) => [x.putIn === null ? "" : `You put in ${say2(x.putIn)}`, x.gain === null ? "" : `${gainWord(x.gain)}${x.gain ? ` ${say2(Math.abs(x.gain))}` : ""}${x.gain && x.percent !== null ? ` (${shareText(x.percent)})` : ""}`].filter(Boolean).join(" · ");
-  var cashWords = (x, say2) => x.cash === null ? "" : `Cash in it ${say2(x.cash)}`;
+  var investWords = (x, say2) => [x.cost !== null ? `You invested ${say2(x.cost)}` : x.putIn === null || x.cash !== null ? "" : `You put in ${say2(x.putIn)}`, x.gain === null ? "" : `${gainWord(x.gain)}${x.gain ? ` ${say2(Math.abs(x.gain))}` : ""}${x.gain && x.percent !== null ? ` (${shareText(x.percent)})` : ""}`].filter(Boolean).join(" · ");
+  var cashWords = (x, say2) => x.cash === null ? "" : `Cash, not invested ${say2(x.cash)}`;
   var investedLines = (f) => [investWords(f.invested, f.sums.total), [cashWords(f.invested, f.sums.total), knownText(f.invested)].filter(Boolean).join(" · ")].filter(Boolean);
-  var investedRow = (f, y) => `${word2(44, y, "Investments in it, worth now", { size: 25 })}${word2(956, y, f.sums.total(f.invested.worth), { size: 27, bold: 600, end: true })}${investedLines(f).map((text3, i) => word2(44, y + 34 + i * 30, text3, { size: 21, color: SOFT, room: 900 })).join("")}`;
+  var investedRow = (f, y) => `${word2(44, y, "Investments in it, worth now", { size: 25 })}${word2(956, y, f.sums.total(f.invested.stake), { size: 27, bold: 600, end: true })}${investedLines(f).map((text3, i) => word2(44, y + 34 + i * 30, text3, { size: 21, color: SOFT, room: 900 })).join("")}`;
   var worthRow = (f, y) => `${word2(44, y, "Net worth today", { size: 29, bold: 600 })}${word2(956, y, f.sums.total(f.worth), { size: 31, bold: 600, end: true })}`;
   function walletsBlock(f, { wallets, worth }) {
     const [more, part] = f.invested.count ? [50 + investedLines(f).length * 30, (y) => investedRow(f, y + 46)] : [0, () => ""];
@@ -8049,7 +8056,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
           ...Object.entries(GIVEN).map(([id, name]) => [name, cents4(view.giving[id])]),
           ["All giving", cents4(view.given)]
         ] : [],
-        ...worth ? [["Net worth today", cents4(f.worth)], ...f.invested.count ? [["Investments in it, worth now", cents4(f.invested.worth)], ["You put in", said2(f.invested.putIn)], [gainHead, said2(f.invested.gain)], ...knownText(f.invested) ? [[knownText(f.invested), ""]] : []] : []] : []
+        ...worth ? [["Net worth today", cents4(f.worth)], ...f.invested.count ? [["Investments in it, worth now", cents4(f.invested.stake)], ...f.invested.cash === null ? [] : [["Cash, not invested", said2(f.invested.cash)], ["You invested", said2(f.invested.cost)]], ["You put in, cash included", said2(f.invested.putIn)], [gainHead, said2(f.invested.gain)], ...knownText(f.invested) ? [[knownText(f.invested), ""]] : []] : []] : []
       ]],
       [f.byMonth ? "Months" : "Days", [[step2, `Income ${unit}`, `Expenses ${unit}`, `Left ${unit}`], ...f.steps.map((s) => [f.byMonth ? s.day.slice(0, 7) : s.day, cents4(s.income), cents4(s.expenses), cents4(s.income - s.expenses)])]],
       ["Categories", [["Type", "Group", "Category", `Amount ${unit}`, "Share (%)"], ...[["Expense", f.spending, now.expenses], ["Income", f.income, now.income]].flatMap(([type, groups, total2]) => groups.flatMap((g) => g.parts.map((p) => [type, g.name, p.name, cents4(p.amount), Math.round(p.amount / total2 * 1e3) / 10])))]]
@@ -8063,12 +8070,12 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       sheets.push(["Budget", [["Section", "Category", `Planned ${unit}`, `Spent ${unit}`, `Left ${unit}`], ...f.budget.sections.flatMap((s) => s.lines.map((x) => [s.name, categoryOf(book, x.category)?.name ?? "Other", cents4(x.planned), cents4(x.spent), cents4(x.left)]))]]);
     }
     const grows = f.wallets.some((w) => w.invest);
-    if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today", ...grows ? ["You put in", "Cash in it", "In investments", gainHead, "Gain (%)", "Updated"] : []], ...f.wallets.map((w) => [
+    if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today", ...grows ? ["You put in, cash included", "Cash, not invested", "Invested now", "You invested", gainHead, "Gain (%)", "Updated"] : []], ...f.wallets.map((w) => [
       w.name,
       KINDS2[w.kind] ?? "",
       w.currency,
       coins(w.currency, w.balance),
-      ...grows ? w.invest ? [said2(w.invest.putIn), said2(w.invest.cash), said2(w.invest.inside), said2(w.invest.gain), w.invest.percent === null ? "" : rate(w.invest.percent * 100), said2(w.invest.updated)] : Array(6).fill("") : []
+      ...grows ? w.invest ? [said2(w.invest.putIn), said2(w.invest.cash), said2(w.invest.inside), said2(w.invest.cost), said2(w.invest.gain), w.invest.percent === null ? "" : rate(w.invest.percent * 100), said2(w.invest.updated)] : Array(7).fill("") : []
     ])]]);
     if (list) sheets.push(["Transactions", [
       ["Date", "Type", "What", "Category", "Group", ...wallets ? ["Wallet", "To wallet"] : [], "Currency", "Amount", `Worth ${unit}`],
@@ -8704,7 +8711,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("Open Wallets in the bar.", [top("Net worth", "$14,300"), row("creditcard.fill", BLUE, "Everyday bank", "$2,140"), row("chart.line.uptrend.xyaxis", INDIGO, "Retirement", "$9,800")]),
         step("Open a wallet and choose Edit to change its type, or whether it counts in net worth.", [tap(row("umbrella.fill", MINT, "Rainy day fund", "$3,800")), pick(["Savings", "Investments", "Retirement"], 0), sw("Count in net worth")]),
-        step("For a brokerage, type how much of it is cash.", [field("Cash in it", "$2,000"), done("Cash $2,000 · In investments $4,000")]),
+        step("For a brokerage, type how much of it is cash.", [field("Cash in it", "$2,000"), done("Invested now $4,000 · Cash, not invested $2,000")]),
         step("Move money with a transfer. Between two currencies, use today’s rate or type your own.", [pick(["Expense", "Income", "Transfer"], 2), field("From", "Everyday bank"), tap(field("To", "Rainy day fund"))])
       ]
     },
@@ -8722,7 +8729,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("Open an investment wallet and choose Add what you put in. Count everything you moved in, less what you took out.", [row("chart.line.uptrend.xyaxis", INDIGO, "Brokerage", "$9,000"), tap(btn("Add what you put in")), field("You put in so far", "$8,500")]),
         step("When its worth changes, choose Update value. Type what it is worth now, and how much of that is cash.", [tap(btn("Update value")), field("Worth now", "$9,000"), field("Cash in it", "$2,000")]),
-        step("The wallet shows your gain or loss. Money you move in later is added by itself.", [row("creditcard.fill", BLUE, "You put in", "$8,500"), row("chart.line.uptrend.xyaxis", INDIGO, "Worth now", "$9,000"), done("Gain $500 (5.9%)")])
+        step("The wallet shows what is invested, its gain or loss, and the cash apart. Money you move in later is added by itself.", [row("chart.line.uptrend.xyaxis", INDIGO, "Invested now", "$7,000"), row("creditcard.fill", BLUE, "Cash, not invested", "$2,000"), done("Gain $500 (7.7%)")])
       ]
     },
     {

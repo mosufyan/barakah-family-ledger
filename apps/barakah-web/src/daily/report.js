@@ -274,12 +274,12 @@ function budgetBlock(f) {
   });
 }
 
-/** "You put in $8,500 · Gain $500 (5.9%)", with what nobody said left out. */
-const investWords = (x, say) => [x.putIn === null ? "" : `You put in ${say(x.putIn)}`, x.gain === null ? "" : `${gainWord(x.gain)}${x.gain ? ` ${say(Math.abs(x.gain))}` : ""}${x.gain && x.percent !== null ? ` (${shareText(x.percent)})` : ""}`].filter(Boolean).join(" · ");
-const cashWords = (x, say) => (x.cash === null ? "" : `Cash in it ${say(x.cash)}`);
+/** "You invested $3,500" once its cash is known, or "You put in $8,500 · Gain $500 (5.9%)", with what nobody said left out. */
+const investWords = (x, say) => [x.cost !== null ? `You invested ${say(x.cost)}` : x.putIn === null || x.cash !== null ? "" : `You put in ${say(x.putIn)}`, x.gain === null ? "" : `${gainWord(x.gain)}${x.gain ? ` ${say(Math.abs(x.gain))}` : ""}${x.gain && x.percent !== null ? ` (${shareText(x.percent)})` : ""}`].filter(Boolean).join(" · ");
+const cashWords = (x, say) => (x.cash === null ? "" : `Cash, not invested ${say(x.cash)}`);
 /** The lines under the investments in net worth: what went in and the gain, then the cash and whose figures are missing. */
 const investedLines = (f) => [investWords(f.invested, f.sums.total), [cashWords(f.invested, f.sums.total), knownText(f.invested)].filter(Boolean).join(" · ")].filter(Boolean);
-const investedRow = (f, y) => `${word(44, y, "Investments in it, worth now", { size: 25 })}${word(956, y, f.sums.total(f.invested.worth), { size: 27, bold: 600, end: true })}${investedLines(f).map((text, i) => word(44, y + 34 + i * 30, text, { size: 21, color: SOFT, room: 900 })).join("")}`;
+const investedRow = (f, y) => `${word(44, y, "Investments in it, worth now", { size: 25 })}${word(956, y, f.sums.total(f.invested.stake), { size: 27, bold: 600, end: true })}${investedLines(f).map((text, i) => word(44, y + 34 + i * 30, text, { size: 21, color: SOFT, room: 900 })).join("")}`;
 const worthRow = (f, y) => `${word(44, y, "Net worth today", { size: 29, bold: 600 })}${word(956, y, f.sums.total(f.worth), { size: 31, bold: 600, end: true })}`;
 /** The wallets, the net worth, or both in one card. */
 function walletsBlock(f, { wallets, worth }) {
@@ -391,7 +391,7 @@ export function reportSheets(f, given = {}) {
       ["Income", cents(now.income)], ["Expenses", cents(now.expenses)], ["Saved: income less spending", cents(cents(now.income) - cents(now.expenses))], ["Invested", cents(view.invested)], ["Left after investing", cents(view.left)],
       ...(rates ? [["Savings rate (%)", rate(view.rates.savings)], ["Expense rate (%)", rate(view.rates.expense)], ["Investment rate (%)", rate(view.rates.invest)], ["Giving rate (%)", rate(view.rates.giving)],
         ...Object.entries(GIVEN).map(([id, name]) => [name, cents(view.giving[id])]), ["All giving", cents(view.given)]] : []),
-      ...(worth ? [["Net worth today", cents(f.worth)], ...(f.invested.count ? [["Investments in it, worth now", cents(f.invested.worth)], ["You put in", said(f.invested.putIn)], [gainHead, said(f.invested.gain)], ...(knownText(f.invested) ? [[knownText(f.invested), ""]] : [])] : [])] : []),
+      ...(worth ? [["Net worth today", cents(f.worth)], ...(f.invested.count ? [["Investments in it, worth now", cents(f.invested.stake)], ...(f.invested.cash === null ? [] : [["Cash, not invested", said(f.invested.cash)], ["You invested", said(f.invested.cost)]]), ["You put in, cash included", said(f.invested.putIn)], [gainHead, said(f.invested.gain)], ...(knownText(f.invested) ? [[knownText(f.invested), ""]] : [])] : [])] : []),
     ]],
     [f.byMonth ? "Months" : "Days", [[step, `Income ${unit}`, `Expenses ${unit}`, `Left ${unit}`], ...f.steps.map((s) => [f.byMonth ? s.day.slice(0, 7) : s.day, cents(s.income), cents(s.expenses), cents(s.income - s.expenses)])]],
     ["Categories", [["Type", "Group", "Category", `Amount ${unit}`, "Share (%)"], ...[["Expense", f.spending, now.expenses], ["Income", f.income, now.income]].flatMap(([type, groups, total]) => groups.flatMap((g) => g.parts.map((p) => [type, g.name, p.name, cents(p.amount), Math.round((p.amount / total) * 1000) / 10])))]],
@@ -405,8 +405,8 @@ export function reportSheets(f, given = {}) {
     sheets.push(["Budget", [["Section", "Category", `Planned ${unit}`, `Spent ${unit}`, `Left ${unit}`], ...f.budget.sections.flatMap((s) => s.lines.map((x) => [s.name, categoryOf(book, x.category)?.name ?? "Other", cents(x.planned), cents(x.spent), cents(x.left)]))]]);
   }
   const grows = f.wallets.some((w) => w.invest);
-  if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today", ...(grows ? ["You put in", "Cash in it", "In investments", gainHead, "Gain (%)", "Updated"] : [])], ...f.wallets.map((w) => [w.name, KINDS[w.kind] ?? "", w.currency, coins(w.currency, w.balance),
-    ...(grows ? (w.invest ? [said(w.invest.putIn), said(w.invest.cash), said(w.invest.inside), said(w.invest.gain), w.invest.percent === null ? "" : rate(w.invest.percent * 100), said(w.invest.updated)] : Array(6).fill("")) : [])])]]);
+  if (wallets) sheets.push(["Wallets", [["Wallet", "Kind", "Currency", "Balance today", ...(grows ? ["You put in, cash included", "Cash, not invested", "Invested now", "You invested", gainHead, "Gain (%)", "Updated"] : [])], ...f.wallets.map((w) => [w.name, KINDS[w.kind] ?? "", w.currency, coins(w.currency, w.balance),
+    ...(grows ? (w.invest ? [said(w.invest.putIn), said(w.invest.cash), said(w.invest.inside), said(w.invest.cost), said(w.invest.gain), w.invest.percent === null ? "" : rate(w.invest.percent * 100), said(w.invest.updated)] : Array(7).fill("")) : [])])]]);
   if (list) sheets.push(["Transactions", [
     ["Date", "Type", "What", "Category", "Group", ...(wallets ? ["Wallet", "To wallet"] : []), "Currency", "Amount", `Worth ${unit}`],
     ...f.entries.filter((x) => !kinds || kinds.includes(x.type)).reverse().map((x) => [x.date, TYPES[x.type], `${titleOf(book, x)}${sums.hasCounted(x) ? "" : " (scheduled)"}`, categoryOf(book, x.category)?.name ?? "", groupOf(book, x.category)?.name ?? "", ...(wallets ? [walletOf(book, x.wallet)?.name ?? "", walletOf(book, x.to)?.name ?? ""] : []), sums.moneyOf(x.wallet), coins(sums.moneyOf(x.wallet), x.type === "income" ? x.amount : -x.amount), x.type === "transfer" || !sums.hasCounted(x) ? "" : cents(x.type === "income" ? sums.worth(x) : -sums.worth(x))]),

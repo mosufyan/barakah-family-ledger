@@ -46,12 +46,12 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 8,550 tests in 309 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
+| Website and server tests | 8,571 tests in 311 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
 | Browser tests at computer, phone and tablet size | 635 pass in Chrome |
 | Safari and Firefox | 299 pass in Safari's engine, 287 in Firefox |
-| iPhone rules | 1,506 checks pass; the app builds |
-| iPhone saving | 46 checks of the app's own saving code against a stand-in server pass |
-| Website and iPhone compared | The same answer for 406,250 figures in 1,000 made-up books |
+| iPhone rules | 2,787 checks pass; the app builds |
+| iPhone saving | 72 checks of the app's own saving code against a stand-in server pass |
+| Website and iPhone compared | The same answer for 585,674 figures in 1,000 made-up books |
 | Questions to the assistant | 19,205 written questions, checked against sums made apart from the app. Every normal run asks a sample of them, and the sample passes |
 | Roles, sharing and access | 110 made-up households for roles and sharing, and 100 for the Barakah admin's access, checked against rules written apart from the app |
 | Known weaknesses in packages (`npm audit`) | 0 |
