@@ -10,7 +10,7 @@
 import { chromium } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
 import { createECDH, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { guidesFor } from "../src/guides.js";
@@ -322,7 +322,8 @@ async function cut(name, film, shots, ended, sprite) {
     if (statSync(file).size < SMALL) break;
   }
   rmSync(rough);
-  const times = existsSync(TIMES) ? JSON.parse(readFileSync(TIMES, "utf8")) : {};
+  let times = {};
+  try { times = JSON.parse(readFileSync(TIMES, "utf8")); } catch (error) { if (error.code !== "ENOENT") throw error; }
   times[name] = film.marks.map((t) => Math.round((soon(t) / whole) * 1000) / 1000);
   writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(times).sort(([a], [b]) => (a < b ? -1 : 1)))).replaceAll('],"', '],\n"')}\n`);
   return `${length.toFixed(1)}s, ${Math.round(statSync(file).size / 1024)} KB, ${shots.length} pictures, steps at ${times[name].map((x) => (x * length).toFixed(1)).join(" ")}`;
