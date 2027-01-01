@@ -95,7 +95,7 @@ final class DailyFilms: FilmTests {
     func testReceipts() {
         go("daily")
         film("receipts") {
-            tap("List"); need(app.textFields["Search all transactions"]).tap(); type("Orphan"); pause(1); tap("Orphan sponsorship")
+            tap("List"); need(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Search ' OR placeholderValue BEGINSWITH 'Search '")).firstMatch).tap(); type("Orphan"); pause(1); tap("Orphan sponsorship")
             step(); find("Add a receipt"); pause(1.8)
             step(); app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sponsorship-receipt' OR label BEGINSWITH 'Receipt'")).firstMatch.tap(); pause(6)
         }

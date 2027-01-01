@@ -9,6 +9,8 @@ struct DailyOverview: View {
     @State private var search = ""
     /// What is searched for: the typed words, a moment after typing stops, so a long list is not sifted on every key.
     @State private var asked = ""
+    /// Whether the words are looked for in every month, and not only the one above.
+    @State private var everywhere = false
     @State private var kind: DailyBook.EntryKind?
     @State private var year = Day.today.year
     @AppStorage("dailyFlow") private var flow = DailyBook.Flow.expense
@@ -41,6 +43,7 @@ struct DailyOverview: View {
                 }
             }
             .offersGuide("daily")
+            .onChange(of: daily.month) { everywhere = false }
         }
     }
 
@@ -72,13 +75,13 @@ struct DailyOverview: View {
     }
 
     @ViewBuilder private func list(_ entries: [DailyBook.Entry]) -> some View {
-        // Words look through every month; without them it is the month above.
         let words = asked.trimmingCharacters(in: .whitespaces)
-        let from = words.isEmpty ? entries : sums.book.entries.filter { matches($0, words) }
-        let shown = kind == nil ? from : from.filter { $0.type == kind }
+        let shown = found(words.isEmpty || !everywhere ? entries : sums.book.entries, words)
+        let more = words.isEmpty || everywhere ? 0 : found(sums.book.entries, words).count - shown.count
+        let month = MonthPager.name(daily.period)
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.soft).accessibilityHidden(true)
-            TextField("Search all transactions", text: $search).submitLabel(.search).autocorrectionDisabled()
+            TextField("Search \(everywhere ? "every month" : month)", text: $search).submitLabel(.search).autocorrectionDisabled()
             if !search.isEmpty {
                 Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.soft).frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("Clear search")
             }
@@ -95,14 +98,26 @@ struct DailyOverview: View {
         .padding(.leading, 16).padding(.trailing, 6).frame(minHeight: 48)
         .background(Color.card, in: .rect(cornerRadius: 18, style: .continuous))
         .task(id: search) {
-            if search.isEmpty { asked = ""; return }
+            if search.trimmingCharacters(in: .whitespaces).isEmpty { asked = ""; everywhere = false; return }
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { asked = search }
         }
         if shown.isEmpty {
-            EmptyState(words.isEmpty ? "No transactions" : "Nothing found", systemImage: words.isEmpty ? "tray" : "magnifyingglass",
+            EmptyState(words.isEmpty ? "No transactions" : everywhere ? "Nothing found" : "Nothing found in \(month)", systemImage: words.isEmpty ? "tray" : "magnifyingglass",
                                    description: Text(words.isEmpty ? "Press + to add the first one for this month." : "Try a note, a category, a wallet or an amount."))
         } else { EntryList(entries: shown) }
+        if !words.isEmpty, everywhere || more > 0 {
+            Button { everywhere.toggle() } label: {
+                Text(everywhere ? "Only \(month)" : "Show \(more.formatted()) more from other months")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Color.card, in: .rect(cornerRadius: 18, style: .continuous)).contentShape(.rect)
+            }
+            .buttonStyle(Pressed())
+        }
+    }
+
+    private func found(_ entries: [DailyBook.Entry], _ words: String) -> [DailyBook.Entry] {
+        entries.filter { (kind == nil || $0.type == kind) && (words.isEmpty || matches($0, words)) }
     }
 
     private func matches(_ entry: DailyBook.Entry, _ words: String) -> Bool {

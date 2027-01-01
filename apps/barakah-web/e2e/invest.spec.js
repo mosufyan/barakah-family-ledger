@@ -105,28 +105,25 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-/** Something the whole household keeps: one line typed under Fixed. */
-const fixedLine = async (page, home) => {
+/** Something the whole household keeps: one line typed in Zakat. */
+const typedLine = async (page) => {
   await openApp(page);
-  await openTab(page, "transactions");
-  await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
-  await page.locator(`[data-action="txn-country"][data-value="${home.id}"]`).click();
+  await openTab(page, "zakat");
   const label = `Waits ${Math.floor(Math.random() * 1e6)}`;
-  const row = page.locator(".y-row").filter({ hasText: label });
-  const form = page.locator("[data-txn-add-form]");
+  const form = page.locator("[data-zakat-asset-form]");
   return {
     add: async () => {
-      await page.locator('[data-action="add-txn"]:visible').first().click();
-      await form.locator('[data-txn-add="label"]').fill(label);
-      await form.locator('[data-txn-add="amount"]').fill("12");
+      await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+      await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+      await form.locator('[data-zakat-asset="notes"]').fill(label);
+      await form.locator('[data-zakat-asset="amount"]').fill("12");
       await form.locator('button[type="submit"]').click();
-      await expect(row).toHaveCount(1);
+      await expect(page.locator("#app").getByText(label, { exact: true })).toHaveCount(1);
     },
     remove: async () => {
-      await row.click();
-      await form.locator('[data-action="txn-delete"]').click();
-      await page.locator("[data-txn-delete-confirm]").click();
-      await expect(row).toHaveCount(0);
+      await page.locator("tr, li").filter({ hasText: label }).locator('[data-action="zakat-delete"]').click();
+      await page.locator('[data-action="zakat-delete-confirm"]').click();
+      await expect(page.locator("#app").getByText(label, { exact: true })).toHaveCount(0);
     },
     kept: async () => JSON.stringify((await (await page.request.get("/api/ledger")).json()).ledger.years).includes(label),
   };
@@ -135,7 +132,7 @@ const fixedLine = async (page, home) => {
 signedIn("a change made while the one before it is still being saved is saved too", async ({ page }, info) => {
   const home = HOME[info.project.name];
   signedIn.skip(!home, "Desktop and phone cover it");
-  const line = await fixedLine(page, home);
+  const line = await typedLine(page);
   // The server has the first save, but its answer is slow, as on a weak connection.
   let letGo;
   const held = new Promise((resolve) => (letGo = resolve));
@@ -157,7 +154,7 @@ signedIn("a change made while the one before it is still being saved is saved to
 signedIn("a change the server could not take is sent again by itself", async ({ page }, info) => {
   const home = HOME[info.project.name];
   signedIn.skip(!home, "Desktop and phone cover it");
-  const line = await fixedLine(page, home);
+  const line = await typedLine(page);
   let down = true, turnedAway = 0;
   await page.route("**/api/ledger", async (route) => {
     if (route.request().method() !== "PUT" || !down) return route.fallback();

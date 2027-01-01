@@ -197,6 +197,8 @@ async function ownerActions({ page, info, mode, say, cards, replies }) {
 
 for (const theme of ["light", "dark"]) {
   signedIn(`text chat makes changes after Confirm (${theme})`, async ({ page }, info) => {
+    // Other tests save to the same household, so a card can ask for Confirm more than once.
+    signedIn.setTimeout(120_000);
     await openAssistant(page, theme);
     const chat = page.locator("[data-assistant-messages]");
     const field = page.locator("[data-assistant-composer] textarea");
@@ -352,12 +354,8 @@ for (const [what, act] of Object.entries(PARTS)) {
 for (const slow of [true, false]) {
   signedIn(`an edit made right after confirming keeps what the assistant saved (${slow ? "slow" : "failed"} loading)`, async ({ page }, info) => {
     signedIn.skip(info.project.name !== "desktop", "The page and the assistant are side by side only here");
-    // The two run at once, in one household: each adds a line to its own country.
-    const country = slow ? "IN" : "US";
     await openApp(page);
-    await openTab(page, "transactions");
-    await page.locator('[data-action="txn-type"][data-value="fixed"]').click();
-    await page.locator(`[data-action="txn-country"][data-value="${country}"]`).click();
+    await openTab(page, "zakat");
     await tapAssistant(page);
     const panel = page.locator("[data-assistant-panel]");
     const name = uniqueName("Parking");
@@ -383,15 +381,16 @@ for (const slow of [true, false]) {
     await confirm(card, panel.getByText(`Saved. Added ${name}, ₹320.`));
     await expect.poll(() => asked).toBeGreaterThan(0);
     const mine = uniqueName("Typed");
-    const form = page.locator("[data-txn-add-form]");
-    await page.locator('[data-action="add-txn"]:visible').first().click();
-    await form.locator('[data-txn-add="label"]').fill(mine);
-    await form.locator('[data-txn-add="amount"]').fill("45");
+    const form = page.locator("[data-zakat-asset-form]");
+    await page.locator('[data-action="add-zakat-asset"]:visible').first().click();
+    await form.locator('[data-zakat-asset="category"]').selectOption("cash");
+    await form.locator('[data-zakat-asset="notes"]').fill(mine);
+    await form.locator('[data-zakat-asset="amount"]').fill("45");
     await form.locator('button[type="submit"]').click();
-    await expect.poll(() => savedLine(page, mine)).toMatchObject({ amount: 45 });
+    await expect.poll(async () => JSON.stringify((await (await page.request.get("/api/ledger")).json()).ledger.years)).toContain(mine);
     expect(await savedLine(page, name), "what the assistant saved is still there").toMatchObject({ amount: 320 });
     letGo();
-    await expect(page.locator(".y-row").filter({ hasText: mine })).toHaveCount(1);
+    await expect(page.locator("#app").getByText(mine, { exact: true })).toHaveCount(1);
     expect(await savedLine(page, name)).toMatchObject({ amount: 320 });
   });
 }

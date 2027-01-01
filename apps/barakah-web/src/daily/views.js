@@ -44,7 +44,7 @@ const many = (count, one) => `${count.toLocaleString("en-US")} ${one}${count ===
 /* ---------- Pieces the pages share ---------- */
 
 /** What someone may still press in a Daily that is not theirs. The server checks again. */
-const LOOKING = new Set(["again", "part", "open", "back", "country", "country-pick", "month", "year", "flow", "split", "unfold", "more", "archived", "everything", "day", "search", "type", "entry", "bill", "export", "whose", "share"]);
+const LOOKING = new Set(["again", "part", "open", "back", "country", "country-pick", "month", "year", "flow", "split", "unfold", "more", "archived", "everything", "day", "search", "everywhere", "type", "entry", "bill", "export", "whose", "share"]);
 const ADDING = new Set(["add", "add-expense", "add-income", "add-transfer", "transfer", "bill-new", "add-on"]);
 export const allowed = (name) => !daily.whose || LOOKING.has(name) || (daily.whose.canEdit && ADDING.has(name));
 export const act = (name, value = "") => `data-d="${name}" data-v="${e(value)}"${allowed(name) ? "" : " hidden"}`;
@@ -315,19 +315,23 @@ function yearPart(view) {
 /* ---------- List ---------- */
 
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export function listFound(entries, view) {
+/** The list: the month above, and of it only what fits the words. `everywhere` looks through every month. */
+export function listFound(entries, view, everywhere = view.everywhere) {
   const { book } = daily;
   const words = plain(view.search.trim());
-  // Words look through every month; without them it is the month above.
-  const from = !words ? entries : daily.sums.book.entries.filter((x) => [x.note, categoryOf(book, x.category)?.name, walletOf(book, x.wallet)?.name, walletOf(book, x.to)?.name, x.amount.toFixed(2)].some((text) => plain(text ?? "").includes(words)));
+  const from = !words ? entries : (everywhere ? daily.sums.book.entries : entries).filter((x) => [x.note, categoryOf(book, x.category)?.name, walletOf(book, x.wallet)?.name, walletOf(book, x.to)?.name, x.amount.toFixed(2)].some((text) => plain(text ?? "").includes(words)));
   return view.type ? from.filter((x) => x.type === view.type) : from;
 }
 function listPart(entries, view) {
   const shown = listFound(entries, view);
-  const words = view.search.trim();
-  return `<div class="d-search is-full">${icon("search")}<input type="search" ${act("search")} value="${e(view.search)}" placeholder="Search all transactions" aria-label="Search all transactions" autocomplete="off" />
+  const words = view.search.trim(), month = periodName(dailyPeriod());
+  const more = words && !view.everywhere ? listFound(entries, view, true).length - shown.length : 0;
+  const reach = !words ? "" : view.everywhere
+    ? `<button type="button" class="d-more" ${act("everywhere")}>Only ${month}</button>`
+    : more > 0 ? `<button type="button" class="d-more" ${act("everywhere", "1")}>Show ${more.toLocaleString("en-US")} more from other months</button>` : "";
+  return `<div class="d-search is-full">${icon("search")}<input type="search" ${act("search")} value="${e(view.search)}" placeholder="Search ${view.everywhere ? "every month" : month}" aria-label="Search ${view.everywhere ? "every month" : month}" autocomplete="off" />
     <select ${act("type")} aria-label="Show">${Object.entries({ "": "Everything", expense: "Expenses", income: "Income", transfer: "Transfers" }).map(([id, name]) => `<option value="${id}" ${id === view.type ? "selected" : ""}>${name}</option>`).join("")}</select></div>
-    <div class="is-full">${shown.length ? entryList(shown, view.most) : words ? nothing("Nothing found", "Try a note, a category, a wallet or an amount.", "search") : nothing("No transactions", "Press + to add the first one for this month.")}</div>`;
+    <div class="is-full">${shown.length ? entryList(shown, view.most) : words ? nothing(view.everywhere ? "Nothing found" : `Nothing found in ${month}`, "Try a note, a category, a wallet or an amount.", "search") : nothing("No transactions", "Press + to add the first one for this month.")}${reach}</div>`;
 }
 const strip = (totals) => `<div class="d-strip">${[["Income", totals.income], ["Expenses", totals.expenses], ["Balance", totals.left]].map(([name, amount]) => `<div><span>${name}</span><strong>${daily.sums.total(amount)}</strong></div>`).join("")}</div>`;
 

@@ -11,7 +11,7 @@ export { refreshDaily };
 import { act, comingRow, dailyPage, dayWords, entryList, nothing, panel } from "./views.js";
 
 const freshView = () => ({
-  place: "overview", part: { overview: "overview", budget: "remaining" }, trail: [], flow: "expense", split: false, opened: new Set(), search: "", type: "", most: 200, archived: false, everything: false,
+  place: "overview", part: { overview: "overview", budget: "remaining" }, trail: [], flow: "expense", split: false, opened: new Set(), search: "", everywhere: false, type: "", most: 200, archived: false, everything: false,
   year: partsOf(today())[0], send: { country: "", year: partsOf(today())[0], month: 0 }, canEdit: false, waiting: () => [],
 });
 let view = freshView();
@@ -24,7 +24,7 @@ export function mountDaily(place, given) {
   view.canEdit = given.canEdit;
   view.waiting = given.waiting;
   // The bar chooses the page. Pressing it again goes back to that page's start.
-  if (given.place !== view.place || given.fresh) Object.assign(view, { place: given.place, trail: [], search: "", most: 200 });
+  if (given.place !== view.place || given.fresh) Object.assign(view, { place: given.place, trail: [], search: "", everywhere: false, most: 200 });
   // A guide's "Try it" names the part of the page it is about, such as the List.
   if (given.part) view.part[given.place] = given.part;
   if (host !== place) {
@@ -79,7 +79,7 @@ function paint() {
 }
 /** A new page starts at its top, and a reader hears where it is. */
 function turn() {
-  Object.assign(view, { search: "", most: 200 });
+  Object.assign(view, { search: "", everywhere: false, most: 200 });
   paint();
   const top = host.getBoundingClientRect().top + scrollY - (document.querySelector(".chrome-sticky")?.offsetHeight ?? 0) - 12;
   if (scrollY > top) scrollTo({ top: Math.max(0, top) });
@@ -88,6 +88,10 @@ const find = (list, id) => list.find((x) => x.id === id);
 
 const does = {
   again: () => refreshDaily(),
+  everywhere(on) {
+    view.everywhere = Boolean(on);
+    paint();
+  },
   part(id) {
     view.part[view.place] = id;
     turn();
@@ -108,6 +112,7 @@ const does = {
   countries: () => countriesForm(),
   month(by) {
     daily.month = by === "0" ? 0 : daily.month + Number(by);
+    view.everywhere = false;
     paint();
   },
   year(by) {
@@ -252,6 +257,7 @@ function listen(place) {
     if (target.closest(".d-settings")) return;
     if (target.dataset.d === "search") {
       view.search = target.value;
+      if (!target.value.trim()) view.everywhere = false;
       clearTimeout(typing);
       typing = setTimeout(paint, 120);
     }

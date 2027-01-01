@@ -166,6 +166,21 @@ final class ConsoleTests: FilmTests {
         go("page/activity"); says("Barakah admin"); shot("52-activity")
     }
 
+    // MARK: Daily's search
+
+    /// It stays in the month on screen. The other months are one tap away, and another month is that month only again.
+    func testSearch() {
+        go("daily"); tap("List"); pause(1)
+        let field = app.textFields.firstMatch, rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rent, '"))
+        need(field).tap(); field.typeText("Rent\n"); pause(1.5)
+        XCTAssertEqual(rows.count, 1, "only this month's rent"); shot("60-search-month")
+        find("Show "); let more = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'more from other months'")).firstMatch
+        need(more).tap(); pause(1); XCTAssertGreaterThan(rows.count, 1, "every month's rent"); shot("61-search-everywhere")
+        for _ in 0..<3 { up() }
+        need(app.buttons["Month before"]).tap(); pause(1); XCTAssertFalse(app.staticTexts["Today"].exists, "this month's rent is gone")
+        XCTAssertEqual(field.value as? String, "Rent", "the words stay"); find("Rent, "); find("Show "); shot("62-search-before")
+    }
+
     // MARK: The console's own authenticator
 
     func testOwnAuthenticator() {

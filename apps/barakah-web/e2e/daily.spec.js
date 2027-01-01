@@ -238,3 +238,45 @@ signedIn("the list shows what came in, went out and is left, with nothing coveri
     await expect(one).toBeInViewport({ ratio: 1 });
   }
 });
+
+signedIn("a search stays in the month on screen, and every month is one tap away", async ({ page }) => {
+  const [wallet, word] = [own("Bank"), own("Salary")];
+  await openDaily(page);
+  await addWallet(page, wallet);
+  await place(page, "Overview");
+  await addExpense(page, { amount: "31", wallet, note: `${word} now` });
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel(/^Amount in/).fill("32");
+  await form.locator('.d-pick[data-go="wallet"]').click();
+  await page.getByRole("dialog", { name: "Wallet" }).locator('.d-chip[data-go="pick"]', { hasText: wallet }).first().click();
+  await form.locator('.d-pick[data-go="date"]').click();
+  const days = page.getByRole("dialog", { name: "Date" });
+  await days.getByRole("button", { name: "Month before" }).click();
+  await days.locator(".d-calendar-grid").getByRole("button").nth(9).click();
+  await expect(days).toHaveCount(0);
+  await form.getByLabel("Note").fill(`${word} before`);
+  await form.locator('[type="submit"]').click();
+  await expect(form).toHaveCount(0);
+
+  await list(page);
+  const rows = page.locator(".d-day .d-row", { hasText: word });
+  const search = page.locator('.daily [data-d="search"]');
+  await search.fill(word);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("now");
+  await accessible(page, ".daily");
+  await expectNoSidewaysScroll(page);
+  const more = page.getByRole("button", { name: "Show 1 more from other months" });
+  await more.click();
+  await expect(rows).toHaveCount(2);
+  await accessible(page, ".daily");
+  // Another month is that month only again, and the words stay.
+  await page.getByRole("button", { name: "Month before" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("before");
+  await expect(search).toHaveValue(word);
+  await page.getByRole("button", { name: "Month before" }).click();
+  await expect(page.getByText(/^Nothing found in /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show 2 more from other months" })).toBeVisible();
+});

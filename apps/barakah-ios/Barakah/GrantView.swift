@@ -387,7 +387,11 @@ struct AppOwnerPage: View {
         }
         // Its own space, apart from the household's tabs, banner and assistant.
         // However it closes (a link from a widget or a notification can take the app elsewhere), the console's sign-in ends.
-        .fullScreenCover(isPresented: $consoleOpen, onDismiss: { ConsoleSession.leave() }) { ConsoleView() }
+        .fullScreenCover(isPresented: $consoleOpen, onDismiss: {
+            ConsoleSession.leave()
+            // What was changed in there is this household's too: the pages behind it must not show the old figures.
+            Task { await store.refresh(); await DailyStore.shared.refresh() }
+        }) { ConsoleView() }
     }
 
     private func section(_ part: AccessPart, _ access: LedgerStore.Household.Help.Access?, _ help: LedgerStore.Household.Help) -> some View {

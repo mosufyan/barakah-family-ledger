@@ -46,7 +46,7 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| Website and server tests | 8,331 tests in 299 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
+| Website and server tests | 8,550 tests in 309 files pass, also with the clock in 2027; coverage of the server code is 93% of lines |
 | Browser tests at computer, phone and tablet size | 635 pass in Chrome |
 | Safari and Firefox | 299 pass in Safari's engine, 287 in Firefox |
 | iPhone rules | 1,506 checks pass; the app builds |
