@@ -18,7 +18,7 @@ const book = (extra = {}) => ({
     entry("milk"), entry("ring", { wallet: "gift", amount: 60 }),
     entry("hide", { type: "transfer", wallet: "bank", to: "gift", amount: 40 }),
     entry("back", { type: "transfer", wallet: "gift", to: "cash", amount: 5 }),
-    entry("later", { type: "transfer", wallet: "bank", to: "gift", amount: 7, date: "2027-02-01" }),
+    entry("later", { type: "transfer", wallet: "bank", to: "gift", amount: 7, date: "2099-02-01" }),
   ],
   bills: [{ id: "rent", type: "expense", amount: 60, wallet: "bank", category: "food", note: "Rent", repeats: "month", start: "2026-12-06", next: "2027-01-06" }, { id: "club", type: "expense", amount: 9, wallet: "gift", category: "food", note: "Secret club", repeats: "month", start: "2026-12-06", next: "2027-01-06" }],
   budget: { startDay: 1, other: true, savings: false, debt: false, plain: true, hidden: [], order: [], sections: [] },
