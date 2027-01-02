@@ -9280,7 +9280,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       color: BLUE,
       title: "Let it look after your Daily",
       about: "Add, change, move or delete your own Daily transactions by asking.",
-      good: ["What is in your Daily is never sent to an AI company", "Works for viewers too, on their own Daily"],
+      good: ["What you type about your Daily is worked out by Barakah itself", "Works for viewers too, on their own Daily"],
       web: "assistant",
       ios: "assistant",
       steps: [
@@ -9296,15 +9296,15 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "mic",
       color: CORAL2,
       title: "Ask aloud, or have a live call",
-      about: "Ask aloud, or talk back and forth like a phone call.",
+      about: "Talk instead of typing. What you say, and the short answer with its amounts, go to Grok's voice service, made by xAI.",
       good: ["Hands stay free", "Changes still wait for your confirmation"],
       web: "assistant",
       ios: "assistant",
       off: { good: ["Hands stay free", "The same answers as typing"] },
       steps: [
         step("In the assistant, click Talk.", [top("What would you like to know?"), tap(btn("Talk"))], "In the assistant, tap Ask aloud or Talk live. The waves move while it listens."),
-        step("Push to talk: hold, speak, let go.", [tap(btns("Hold to talk", "Ask aloud", CORAL2)), me("How much zakat is due?")], "Ask aloud: speak, then tap Send."),
-        step("For a live call, choose Live call and press the round button. Then just talk. You can cut in.", [row("pulse", MINT, "Live call", "0:42"), it("Zakat due is $612."), btn("End", CORAL2)], "Talk live: just talk. Answers are read aloud and their charts show on the call. It carries on in the Dynamic Island if you leave the app.")
+        step("Push to talk: hold, speak, let go.", [tap(btns("Hold to talk", "Ask aloud", CORAL2)), me("How much zakat is due?")], "Ask aloud: speak, then tap Send. Tap to stop the answer."),
+        step("For a live call, choose Live call and press the round button. Then just talk. To stop an answer, tap it or just start talking.", [row("pulse", MINT, "Live call", "0:42"), it("Zakat due is $612."), btn("End", CORAL2)], "Talk live: just talk. Answers are said aloud and their charts show on the call. Tap to stop one, or just start talking. It carries on in the Dynamic Island if you leave the app.")
       ]
     },
     {
