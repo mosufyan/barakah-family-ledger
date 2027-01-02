@@ -26,6 +26,9 @@ final class LiveCall: ObservableObject {
     private var item: String?
     private var turn = 0
     private var tools = 0
+    private var shownAlready = false
+    /// A reply was asked for and has not begun. Cut off in between, it must not speak when it comes.
+    private var awaited = false, unwantedUntil = Date.distantPast
     private var spokenTo = Date.distantPast
     private var news: Task<Void, Never>?
     private var over = false
@@ -232,7 +235,16 @@ final class LiveCall: ObservableObject {
         case "input_audio_buffer.speech_started":
             spokenTo = .now
             interrupt()
+        case "input_audio_buffer.speech_stopped":
+            // What comes after this answers what they just said.
+            unwantedUntil = .distantPast
         case "response.created":
+            awaited = false
+            if unwantedUntil > .now {
+                unwantedUntil = .distantPast
+                if let id { cancelled.insert(id) }
+                return send(["type": "response.cancel"])
+            }
             response = id
             spokenTo = .distantPast
             state = .speaking
@@ -243,7 +255,8 @@ final class LiveCall: ObservableObject {
             guard !stale, response != nil, let audio = (event["delta"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return }
             level = sound.play(audio)
         case "response.output_audio_transcript.done":
-            if !stale { caption(event["transcript"], mine: false) }
+            guard !stale else { return }
+            if shownAlready { shownAlready = false; lastWords = .now } else { caption(event["transcript"], mine: false) }
         case "conversation.item.input_audio_transcription.completed":
             caption(event["transcript"], mine: true)
         case "response.function_call_arguments.done":
@@ -260,15 +273,17 @@ final class LiveCall: ObservableObject {
         }
     }
 
-    /// Speaking over the assistant stops it, and tells it how much was heard.
+    /// Speaking over the assistant, or a tap on it, stops it and tells it how much was heard.
     func interrupt() {
         let wasSpeaking = response != nil || sound.playing
         if let response {
             cancelled.insert(response)
             send(["type": "response.cancel"])
         }
+        if awaited { awaited = false; unwantedUntil = .now + 3 }
         turn += 1
         response = nil
+        shownAlready = false
         let played = sound.hush()
         if wasSpeaking, let item {
             send(["type": "conversation.item.truncate", "item_id": item, "content_index": 0, "audio_end_ms": played])
@@ -293,7 +308,7 @@ final class LiveCall: ObservableObject {
         Task {
             defer { tools -= 1 }
             var output: String
-            var say = "", tongue = ""
+            var spoken = false
             do {
                 let around = assistant.around
                 let body = String(decoding: try SafeJSON.data(["toolName": name, "args": args, "locale": assistant.locale, "today": "\(Day.today)", "aloud": true,
@@ -303,8 +318,7 @@ final class LiveCall: ObservableObject {
                 output = json["output"] as? String ?? ""
                 if over { return }
                 assistant.thread.take(json)
-                say = json["say"] as? String ?? ""
-                tongue = json["sayLocale"] as? String ?? "en-US"
+                spoken = json["spoken"] as? Bool == true
                 // The screen shows the full answer with its charts. The voice says it in a few words.
                 if let caption = json["caption"] as? String { assistant.heard(.answer(caption), since: began) }
                 if let next = json["suggestions"] as? [String] { assistant.offer(next) }
@@ -312,17 +326,15 @@ final class LiveCall: ObservableObject {
             } catch {
                 output = "That did not work: \(Assistant.words(error))"
             }
-            guard !over, turn == asked, !output.isEmpty else { return }
+            guard !over else { return }
+            // Cut off while it was being looked up: the service still waits for a result, but no reply is asked for.
+            if turn != asked || output.isEmpty { output = "The member spoke before this was said. Do not say it. Listen to what they want now." }
             send(["type": "conversation.item.create", "item": ["type": "function_call_output", "call_id": event["call_id"] ?? "", "output": String(output.prefix(4000))]])
-            // This iPhone reads amounts aloud itself, so the voice service never gets them.
-            if !say.isEmpty {
-                item = nil
-                state = .speaking
-                sound.say(say, in: tongue)
-                lastWords = .now
-            } else {
-                send(["type": "response.create"])
-            }
+            // The next reply says in short what the screen already shows in full.
+            guard turn == asked else { return }
+            shownAlready = spoken
+            awaited = true
+            send(["type": "response.create"])
         }
     }
 }
@@ -339,9 +351,6 @@ private final class CallSound: @unchecked Sendable {
     private var began: AVAudioFramePosition?
     private var quiet: (@Sendable () -> Void)?
     private var isMuted = false
-    /// Reading amounts aloud: until the last sound has played, the microphone sends only silence.
-    private var reading = false
-    private var reader: Reader?
     @MainActor private var started = false
 
     var muted: Bool {
@@ -382,7 +391,7 @@ private final class CallSound: @unchecked Sendable {
             }
             guard out.frameLength > 0, let samples = out.int16ChannelData?[0] else { return }
             let count = Int(out.frameLength)
-            if self.lock.withLock({ self.isMuted || self.reading }) { for i in 0..<count { samples[i] = 0 } }
+            if self.lock.withLock({ self.isMuted }) { for i in 0..<count { samples[i] = 0 } }
             var sum = 0.0
             for i in 0..<count { let s = Double(samples[i]) / 32768; sum += s * s }
             heard(Data(bytes: samples, count: count * 2), min(1, sqrt(sum / Double(count)) * 4))
@@ -419,34 +428,7 @@ private final class CallSound: @unchecked Sendable {
     }
 
     private func played() {
-        let last = lock.withLock { waiting = max(0, waiting - 1); return waiting == 0 && reader == nil }
-        if last { fellQuiet() }
-    }
-
-    private func fellQuiet() {
-        // Its echo in the room dies away before the microphone counts again.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self else { return }
-            self.lock.withLock { if self.waiting == 0, self.reader == nil { self.reading = false } }
-        }
-        quiet?()
-    }
-
-    /// Reads words aloud with this iPhone's own voice, after whatever is still being said.
-    /// They go through the same player, so iOS keeps them out of the microphone too.
-    func say(_ words: String, in language: String) {
-        let reader = Reader()
-        lock.withLock { reading = true; self.reader = reader }
-        reader.read(words, language, as: Self.speaker) { [weak self, weak reader] buffer in
-            guard let self, let reader, self.lock.withLock({ self.reader === reader }) else { return }
-            if let buffer, self.engine.isRunning {
-                self.lock.withLock { self.waiting += 1 }
-                self.player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in self?.played() }
-            } else {
-                let silent = self.lock.withLock { self.reader = nil; return self.waiting == 0 }
-                if silent { self.fellQuiet() }
-            }
-        }
+        if lock.withLock({ waiting = max(0, waiting - 1); return waiting == 0 }) { quiet?() }
     }
 
     private var position: AVAudioFramePosition {
@@ -457,7 +439,7 @@ private final class CallSound: @unchecked Sendable {
     func hush() -> Int {
         let heard = lock.withLock { began.map { max(0, position - $0) } ?? 0 }
         player.stop()
-        lock.withLock { waiting = 0; began = nil; reader = nil; reading = false }
+        lock.withLock { waiting = 0; began = nil }
         if engine.isRunning { player.play() }
         return Int(Double(heard) / 24)
     }
@@ -465,51 +447,10 @@ private final class CallSound: @unchecked Sendable {
     @MainActor func stop() {
         guard started else { return }
         started = false
-        lock.withLock { reader = nil }
         engine.inputNode.removeTap(onBus: 0)
         player.stop()
         engine.stop()
         Microphone.release()
-    }
-}
-
-/// Turns words into sound on this iPhone. Nothing is sent anywhere.
-final class Reader: @unchecked Sendable {
-    private let voice = AVSpeechSynthesizer()
-    private var converter: AVAudioConverter?
-    private var ended = false
-
-    /// - Parameter heard: each piece of sound, then nil at the end.
-    func read(_ words: String, _ language: String, as format: AVAudioFormat, heard: @escaping @Sendable (AVAudioPCMBuffer?) -> Void) {
-        let speech = AVSpeechUtterance(string: words)
-        speech.voice = Self.best(language)
-        // Kept alive by its own callback until the last piece.
-        voice.write(speech) { piece in
-            guard !self.ended else { return }
-            guard let piece = piece as? AVAudioPCMBuffer, piece.frameLength > 0 else {
-                self.ended = true
-                return heard(nil)
-            }
-            if self.converter == nil { self.converter = AVAudioConverter(from: piece.format, to: format) }
-            guard let converter = self.converter,
-                  let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(piece.frameLength) * format.sampleRate / piece.format.sampleRate) + 64) else { return }
-            var given = false
-            converter.convert(to: out, error: nil) { _, status in
-                status.pointee = given ? .noDataNow : .haveData
-                defer { given = true }
-                return given ? nil : piece
-            }
-            if out.frameLength > 0 { heard(out) }
-        }
-    }
-
-    /// The most natural voice on this iPhone for the language.
-    static func best(_ language: String) -> AVSpeechSynthesisVoice? {
-        let short = language.prefix(2)
-        return AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix(short) && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice) && $0.quality != .default }
-            .max { ($0.quality.rawValue, $0.language == language ? 1 : 0) < ($1.quality.rawValue, $1.language == language ? 1 : 0) }
-            ?? AVSpeechSynthesisVoice(language: language)
     }
 }
 

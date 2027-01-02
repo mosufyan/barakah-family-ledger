@@ -37,7 +37,8 @@ struct AssistantView: View {
             .background { if assistant.highRiskWaiting { Color(light: "#FCEBEA", dark: "#2B0F0D").ignoresSafeArea() } else { AssistantGlow() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if assistant.blocked == nil { composer } }
             .navigationTitle("Assistant")
-            .toolbarBackground(assistant.highRiskWaiting ? AnyShapeStyle(Color(hex: "#A8261C")) : AnyShapeStyle(Theme.assistant), for: .navigationBar)
+            .toolbarBackground(assistant.highRiskWaiting ? AnyShapeStyle(Color(hex: "#A8261C")) : AnyShapeStyle(Color(hex: Aurora.top)), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar).toolbarColorScheme(.dark, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .animation(Motion.or(.easeInOut(duration: 0.25)), value: assistant.highRiskWaiting)
@@ -97,24 +98,41 @@ struct AssistantView: View {
     private var welcome: some View {
         ScrollView {
             VStack(spacing: 16) {
-                VStack(spacing: 14) {
-                    Text(assistant.recording ? "Listening" : assistant.starting ? "Starting the microphone" : "What would you like to know?")
-                        .font(.title2.weight(.bold)).multilineTextAlignment(.center).contentTransition(.opacity)
-                    Wave(level: assistant.recording ? assistant.level : 0.1).frame(height: 76).padding(.horizontal, -20)
+                VStack(spacing: 10) {
+                    Button { live && !assistant.recording ? assistant.startCall() : talk() } label: {
+                        Orb(mood: assistant.recording ? .listening : .ready, level: assistant.recording ? assistant.level : 0.12).frame(width: 190, height: 190)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(Pressed()).disabled(!live && !pushToTalk).accessibilityHidden(true)
+                    .padding(.vertical, -14)
+                    Text(assistant.recording ? "Listening" : assistant.starting ? "Starting the microphone" : greeting)
+                        .font(.system(.title, design: .serif).weight(.medium)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7).contentTransition(.opacity)
+                    Text("What would you like to know?").font(.body).opacity(0.92)
                     if live || pushToTalk {
                         Line(spacing: 12) {
                             if live, !assistant.recording { pill("Talk live", "waveform") { assistant.startCall() } }
                             if pushToTalk { pill(assistant.recording ? "Send" : "Ask aloud", assistant.recording ? "arrow.up" : "mic.fill", action: talk) }
                         }
-                        .disabled(assistant.starting)
+                        .disabled(assistant.starting).padding(.top, 8)
+                        Text(Self.voiceNote).font(.caption).multilineTextAlignment(.center).opacity(0.85)
                     }
                 }
                 .foregroundStyle(.white).frame(maxWidth: .infinity)
-                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 22)
-                .background(Theme.assistant, in: UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous))
-                // Pulling the page down shows more of the same colour, not a gap.
-                .background(alignment: .bottom) { Theme.assistant.frame(height: 900).offset(y: -60) }
+                .padding(.horizontal, 20).padding(.top, 0).padding(.bottom, 24)
+                // It reaches up behind the bar and the clock, so the colour has no seam, also when the page is pulled down.
+                .background {
+                    Aurora().overlay(alignment: .top) { LinearGradient(colors: [Color(hex: Aurora.top), Color(hex: Aurora.top).opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 150) }
+                        .background(alignment: .top) { Color(hex: Aurora.top).frame(height: 900).offset(y: -899) }.clipShape(HeroShape())
+                }
                 VStack(spacing: 16) {
+                    if !assistant.suggestions.isEmpty {
+                        tiles("Ask", assistant.suggestions.prefix(4).map { Idea(title: $0, icon: Self.icon($0).0, color: Self.icon($0).1) }) { assistant.ask($0.title) }
+                    }
+                    if store.member?.canEdit == true, assistant.status?.changes == true {
+                        tiles("Do", Self.actions) { idea in typed = idea.start; typing = true }
+                        Text("You always see what will change, and confirm it, before anything is saved.").font(.footnote).foregroundStyle(Color.soft)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if smart.offers(to: store.member?.id) {
                         UnderstandOffer {
                             smart.answered(store.member?.id)
@@ -124,14 +142,6 @@ struct AssistantView: View {
                             withAnimation(Motion.or(.snappy)) { smart.answered(store.member?.id) }
                         }
                     }
-                    if !assistant.suggestions.isEmpty {
-                        tiles("Ask", assistant.suggestions.prefix(4).map { Idea(title: $0, icon: Self.icon($0).0, color: Self.icon($0).1) }) { assistant.ask($0.title) }
-                    }
-                    if store.member?.canEdit == true, assistant.status?.changes == true {
-                        tiles("Do", Self.actions) { idea in typed = idea.start; typing = true }
-                        Text("You always see what will change, and confirm it, before anything is saved.").font(.footnote).foregroundStyle(Color.soft)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
                 .padding(.horizontal, 16).frame(maxWidth: 720)
             }
@@ -139,6 +149,15 @@ struct AssistantView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .offersGuide("assistant", unless: typing || assistant.recording || assistant.starting || !assistant.messages.isEmpty)
+    }
+
+    /// Said where talking starts, so everyone in the household knows who speaks.
+    static let voiceNote = "Spoken answers, with their amounts, are said by Grok's voice, made by xAI."
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: .now), name = (store.member?.name ?? "").split(separator: " ").first.map(String.init) ?? ""
+        let words = hour < 5 || hour >= 17 ? "Good evening" : hour < 12 ? "Good morning" : "Good afternoon"
+        return name.isEmpty ? words : "\(words), \(name)"
     }
 
     private struct Idea: Identifiable {
@@ -154,8 +173,13 @@ struct AssistantView: View {
         Idea(title: "Change or delete a transaction", icon: "pencil", color: "#3D7A9A", start: "Change "),
     ]
 
+    /// Neighbours never share a colour.
+    private static let chips = ["#2FB79A", "#7A55C0", "#E0664C", "#3D7AE0", "#DDA033"]
+
     private static func icon(_ question: String) -> (String, String) {
         let text = question.lowercased()
+        if text.contains("budget") { return ("target", "#A5620B") }
+        if text.contains("daily") { return ("chart.bar.fill", "#2FB79A") }
         if text.contains("zakat") { return ("moon.stars.fill", "#5F9A46") }
         if text.contains("spend") || text.contains("expense") || text.contains("categor") { return ("chart.pie.fill", "#E0664C") }
         if text.contains("invest") { return ("chart.line.uptrend.xyaxis", "#DDA033") }
@@ -168,20 +192,10 @@ struct AssistantView: View {
     private func tiles(_ title: String, _ ideas: [Idea], _ action: @escaping (Idea) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: size.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                ForEach(ideas) { idea in
-                    let color = Color(hex: Badge.colourful(idea.color))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: size.isAccessibilitySize ? 1 : 2), spacing: 12) {
+                ForEach(Array(ideas.enumerated()), id: \.element.id) { place, idea in
                     Button { action(idea) } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Badge(icon: idea.icon, color: idea.color, size: 34)
-                            Text(idea.title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(13).frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-                        .background(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20, style: .continuous))
-                        .background(Color("CardFill"), in: .rect(cornerRadius: 20, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(color.opacity(0.30)))
-                        .contentShape(.rect)
+                        QuestionTile(title: idea.title, icon: idea.icon, paint: QuestionTile.paints[place % QuestionTile.paints.count])
                     }
                     .buttonStyle(Pressed())
                 }
@@ -192,7 +206,8 @@ struct AssistantView: View {
     private func pill(_ name: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 46).background(.black.opacity(0.22), in: .capsule)
+                .frame(maxWidth: .infinity, minHeight: 50).background(.black.opacity(0.24), in: .capsule)
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom)))
         }
         .buttonStyle(Pressed())
     }
@@ -213,15 +228,15 @@ struct AssistantView: View {
                     } else if !assistant.suggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
-                                ForEach(assistant.suggestions, id: \.self) { question in
-                                    let (icon, color) = Self.icon(question)
+                                ForEach(Array(assistant.suggestions.enumerated()), id: \.element) { place, question in
+                                    let icon = Self.icon(question).0, color = Self.chips[place % Self.chips.count]
                                     Button { assistant.ask(question) } label: {
                                         HStack(spacing: 7) {
                                             Badge(icon: icon, color: color, size: 22)
                                             Text(question).font(.footnote.weight(.medium))
                                         }
                                         .padding(.leading, 7).padding(.trailing, 13).frame(minHeight: 36)
-                                        .background(Color(hex: Badge.colourful(color)).opacity(0.16), in: .capsule)
+                                        .background(Color(hex: Badge.colourful(color)).opacity(0.22), in: .capsule)
                                         .overlay(Capsule().strokeBorder(Color(hex: Badge.colourful(color)).opacity(0.35)))
                                         .frame(minHeight: 44).contentShape(.rect)
                                     }
@@ -266,6 +281,7 @@ struct AssistantView: View {
                 Text("Starting the microphone").foregroundStyle(Color.soft).frame(maxWidth: .infinity, minHeight: 44)
                 ProgressView().frame(width: 44, height: 44)
             } else {
+                if assistant.speaking { round("stop.fill", "Stop speaking", filled: true) { assistant.stopSound() } }
                 TextField(store.member?.canEdit == true && assistant.status?.changes == true ? "Ask, or say what to add" : "Ask about your family's money", text: $typed, axis: .vertical)
                     .font(.callout)
                     .lineLimit(1...5)
@@ -287,7 +303,8 @@ struct AssistantView: View {
         }
         .padding(5)
         .background(Color("CardFill"), in: .rect(cornerRadius: 27, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous).strokeBorder(Theme.assistant.opacity(0.75), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous).strokeBorder(LinearGradient(colors: ["#2FB79A", "#3D7AE0", "#9A5BE0", "#F0728A"].map { Color(hex: $0) }, startPoint: .leading, endPoint: .trailing), lineWidth: 2))
+        .shadow(color: Color(hex: "#4B2A86").opacity(scheme == .dark ? 0 : 0.18), radius: 12, y: 5)
         .padding(.horizontal).padding(.vertical, 8)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
@@ -376,13 +393,6 @@ private struct AssistantGlow: View {
     }
 }
 
-private struct AssistantBackdrop: View {
-    var body: some View {
-        // Flat behind the bar, so no line shows where it ends.
-        LinearGradient(stops: [.init(color: Color(hex: Theme.dashboard), location: 0.15), .init(color: Color(hex: "#0C3D42"), location: 0.55), .init(color: Color(hex: "#082127"), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-    }
-}
-
 private struct MessageView: View {
     let message: Assistant.Message
     let change: (Assistant.Draft) -> Void
@@ -430,7 +440,7 @@ private struct Thinking: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Spark(size: 24)
+            Orb(level: 0.35).frame(width: 34, height: 34)
             Text("Thinking").font(.subheadline).foregroundStyle(Color.soft)
             TimelineView(.animation(minimumInterval: 1 / 30, paused: calm)) { time in
                 let now = time.date.timeIntervalSinceReferenceDate
@@ -691,7 +701,10 @@ private struct CallView: View {
                 .animation(Motion.or(.smooth), value: call.state)
                 .frame(minHeight: 44)
                 .padding(.top, reading ? 6 : 24)
-            if !reading { Wave(level: call.level).frame(height: 180) }
+            if !reading {
+                orb.frame(maxWidth: 300, maxHeight: 300)
+                Text(call.state == .speaking ? "Tap to stop" : AssistantView.voiceNote).font(.footnote).multilineTextAlignment(.center).opacity(0.85).padding(.horizontal, 32).frame(minHeight: 40, alignment: .top)
+            }
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -710,7 +723,13 @@ private struct CallView: View {
             }
             HStack(spacing: reading ? 12 : 28) {
                 control(call.muted ? "mic.slash.fill" : "mic.fill", call.muted ? "Unmute" : "Mute", call.muted ? .white : .white.opacity(0.14), call.muted ? .black : .white) { call.muted.toggle() }
-                if reading { Wave(level: call.level).frame(height: 44).frame(maxWidth: .infinity) }
+                if reading {
+                    HStack(spacing: 8) {
+                        orb.frame(width: 84, height: 84).padding(.vertical, -14)
+                        if call.state == .speaking { Text("Tap to stop").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).onTapGesture { call.interrupt() }.accessibilityHidden(true) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
                 control("xmark", "End", Color(hex: "#FF8E75"), Color(hex: "#2A0B05")) { call.end() }
             }
             .padding(.horizontal, reading ? 16 : 0).padding(.bottom, reading ? 4 : 20)
@@ -724,13 +743,23 @@ private struct CallView: View {
             }
             .buttonStyle(Pressed()).padding(.leading, 16).padding(.top, reading ? 6 : 12).accessibilityLabel("Keep talking and use the app")
         }
-        .background { AssistantBackdrop() }
+        .background { Aurora().overlay(.black.opacity(0.30)).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .sensoryFeedback(.impact(weight: .light), trigger: call.state)
         .sensoryFeedback(.success, trigger: saved) { $1 > $0 }
         .sheet(item: $changing) { DraftForm(draft: $0) }
+    }
+
+    /// Its colours tell who is talking. A tap while it speaks stops it, and it listens again.
+    private var orb: some View {
+        let speaks = call.state == .speaking
+        return Button { if speaks { call.interrupt() } } label: {
+            Orb(mood: speaks ? .speaking : call.muted ? .muted : call.state == .connecting ? .ready : .listening, level: call.level).contentShape(.circle)
+        }
+        .buttonStyle(Pressed()).allowsHitTesting(speaks)
+        .accessibilityLabel("Stop speaking").accessibilityHidden(!speaks)
     }
 
     /// The newest is always in view: an answer from its first line, a card down to its buttons. Again once the waves have made room.
