@@ -62,7 +62,7 @@ import { homeMetrics, moneyIn, showIn, sum, yearMetrics } from "./calc.js";
 import { daysBetween, today } from "./daily/day.js";
 import { typedValue } from "./daily/book.js";
 import { MONTHS, badge } from "./daily/views.js";
-import { askDaily, confirmDaily } from "./daily/forms.js";
+import { askDaily, confirmDaily } from "./daily/sheet.js";
 import { canFreezeZakat, copyFromLastYear, copyOffer, dropMetal, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, priceMetals, settleCarried, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSavingsSaid, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
 import { askUnfreeze, freezePanel, openChanges, openCopy, openFreeze } from "./zakatFreezeUi.js";
 import { HOW, mountFeatures, showPart } from "./landingFeatures.js";

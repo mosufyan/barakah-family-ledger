@@ -1,7 +1,7 @@
 /** One weight of gold or silver for Zakat from 2027 on: today's price or one's own, how much of it to count, and what was bought since. */
 import { MONEY, flagOf } from "./countries.js";
 import { moneyText, typedNumber } from "./daily/book.js";
-import { sheet } from "./daily/forms.js";
+import { sheet } from "./daily/sheet.js";
 import { icon } from "./daily/icons.js";
 import { escapeAttr as a, escapeHtml as e } from "./escapeHtml.js";
 import { homeName } from "./homes.js";

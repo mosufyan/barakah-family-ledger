@@ -1,5 +1,5 @@
 /** The Zakat page's own windows: freezing a year, what changed since, and copying from last year. All sums are in zakatYear.js. */
-import { confirmDaily, sheet } from "./daily/forms.js";
+import { confirmDaily, sheet } from "./daily/sheet.js";
 import { icon } from "./daily/icons.js";
 import { badge } from "./daily/views.js";
 import { escapeHtml as e } from "./escapeHtml.js";

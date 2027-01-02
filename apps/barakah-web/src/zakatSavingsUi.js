@@ -5,7 +5,7 @@
  * `mine` is the signed-in person's own accounts and categories, sent only to them, and null for everyone else.
  */
 import { typedNumber } from "./daily/book.js";
-import { sheet } from "./daily/forms.js";
+import { sheet } from "./daily/sheet.js";
 import { icon } from "./daily/icons.js";
 import { badge } from "./daily/views.js";
 import { escapeAttr as a, escapeHtml as e } from "./escapeHtml.js";

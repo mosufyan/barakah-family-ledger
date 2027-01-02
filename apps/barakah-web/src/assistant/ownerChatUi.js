@@ -335,7 +335,7 @@ export function mountOwnerLiveInbox(opts) {
       const session = sessions.find((s) => s.id === kept.selectedId);
       if (!session) return;
       const { name } = getMember(session.memberId);
-      void import("../daily/forms.js").then(async ({ confirmDaily }) => {
+      void import("../daily/sheet.js").then(async ({ confirmDaily }) => {
         if (!(await confirmDaily({ title: "Delete this chat?", words: `The chat with ${name || "this person"} is deleted. This can't be undone.`, yes: "Delete chat" }))) return;
         void act(async (sessionId) => {
           await opts.remove({ sessionId });

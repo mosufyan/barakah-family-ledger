@@ -7,7 +7,7 @@ import { cloudDaily, cloudRates, cloudSaveDaily } from "../cloud.js";
 import { BACKUP_PASSWORD_LENGTH, lockBackup } from "../backupLock.js";
 import { bringYears, importPlan, readData } from "../barakahData.js";
 import { freshBook, justAsItIs } from "../daily/book.js";
-import { confirmDaily } from "../daily/forms.js";
+import { confirmDaily } from "../daily/sheet.js";
 import { importInto, readImport, tableRows } from "../daily/table.js";
 import { escapeHtml } from "../escapeHtml.js";
 import { buildWholeSheets } from "../exportFormats.js";
