@@ -185,7 +185,7 @@ export function seenByOthers(book, share, today, rates) {
     add(entry.to, sums.arrived(entry));
   }
   // Family and Zakat are drawn in each reader's own colours.
-  const { sends: _sends, invest: _invest, wallet, countries, familyColor: _f, familyBody: _fb, zakatColor: _z, zakatBody: _zb, ...settings } = book.settings;
+  const { sends: _sends, invest: _invest, zakat: _zakat, wallet, countries, familyColor: _f, familyBody: _fb, zakatColor: _z, zakatBody: _zb, ...settings } = book.settings;
   const alone = onlyPrivate(book, secret, hidden);
   const shownCountries = countries?.filter((c) => !alone.countries.has(c)) ?? [];
   // Which file each import came from stays with its owner.

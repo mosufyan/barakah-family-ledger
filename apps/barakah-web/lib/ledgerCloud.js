@@ -18,6 +18,7 @@ const CLOUD_LEDGER_KEYS = [
   "investChosen",
   "investWorth",
   "investKinds",
+  "zakatMoney",
   "years",
   "audit",
   "onboardingDone",
@@ -82,10 +83,10 @@ export function keepHomes(before, ledger) {
  * and does not by itself when it comes back: its people choose again.
  */
 export function keepInvestShared(before, ledger) {
-  const { investWorth: _worth, investKinds: _kinds, ...sent } = ledger;
+  const { investWorth: _worth, investKinds: _kinds, zakatMoney: _zakat, ...sent } = ledger;
   const now = homesOf(sent);
   const worth = Object.fromEntries(Object.entries(before?.investWorth ?? {}).map(([code, people]) => [code, now.includes(code) ? people : Object.fromEntries(Object.keys(people).map((id) => [id, false]))]));
-  return { ...sent, ...(before?.investWorth ? { investWorth: worth } : {}), ...(before?.investKinds ? { investKinds: before.investKinds } : {}) };
+  return { ...sent, ...(before?.investWorth ? { investWorth: worth } : {}), ...(before?.investKinds ? { investKinds: before.investKinds } : {}), ...(before?.zakatMoney ? { zakatMoney: before.zakatMoney } : {}) };
 }
 
 /**

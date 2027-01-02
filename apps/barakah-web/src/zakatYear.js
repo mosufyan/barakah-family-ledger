@@ -7,7 +7,7 @@ import { moneyIn, resolveGivingCategory } from "./calc.js";
 import { MONEY, currencyOf } from "./countries.js";
 import { currenciesOf, homeName, homesOf, inHome, isHome, kindFor, listFor, rateFor, rateIn } from "./homes.js";
 import { adjustedRateFromPercent, metalFinalAmount, rateForKarat, zakatMetal } from "./metals.js";
-import { frozenZakatSheet, normalizeZakatRules, previousYearId, resolveZakatPriorYearIds, resolveZakatSheet, usualZakatPriorYearIds, zakatAlwaysListed, zakatCategory } from "./zakat.js";
+import { frozenZakatSheet, normalizeZakatRules, previousYearId, resolveZakatPriorYearIds, resolveZakatSheet, usualZakatPriorYearIds, zakatAlwaysListed, zakatCategory, zakatSavings } from "./zakat.js";
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const cents = (v) => Number(num(v).toFixed(2));
@@ -37,7 +37,8 @@ export function zakatYearsToSave(yearId, ids, available) {
 /** "Counts 2024 and 2025. 2026 is skipped: it has not been a full year." */
 export function zakatYearsNote(state, yearId) {
   const { available, selected } = zakatYearsOf(state, yearId);
-  if (!available.length) return "";
+  // Counted from what people have, not from earlier years.
+  if (!available.length || zakatSavings({ ...state.years?.[yearId], id: yearId }, state.zakatMoney?.[yearId])) return "";
   const last = previousYearId(yearId);
   const skipped = usualZakatPriorYearIds(available, yearId).length < available.length && !selected.includes(last) && available.includes(last);
   return `${selected.length ? `Counts ${listed(selected)}.` : "Counts no earlier year."}${skipped ? ` ${last} is skipped: it has not been a full year.` : ""}`;
@@ -50,7 +51,7 @@ export function zakatSheetOf(state, yearId, displayCurrency = "USD", { live = fa
   const priorYears = selected.map((id) => state.years[id]).filter(Boolean);
   return resolveZakatSheet({
     year, priorYears, previousYear: priorYears.at(-1) || state.years[available.at(-1)] || null,
-    customCategories: state.customCategories?.zakat || [], displayCurrency, homes: homesOf(state), investWorth: state.investWorth ?? null, live,
+    customCategories: state.customCategories?.zakat || [], displayCurrency, homes: homesOf(state), investWorth: state.investWorth ?? null, zakatMoney: state.zakatMoney?.[yearId] ?? null, live,
   });
 }
 
@@ -61,7 +62,7 @@ export const zakatCurrencies = (state, yearId) => {
 
 /** Quiet lines under "Investments count as". */
 export function zakatInvestNotes(state, sheet) {
-  if (sheet.rules?.investBy !== "worth" || sheet.frozen) return [];
+  if (sheet.savings || sheet.rules?.investBy !== "worth" || sheet.frozen) return [];
   const names = sheet.investMissing.map(({ country, kind }) => `${categoryMeta(kindFor(country, "invest"), kind, "other", state.customCategories)?.label || "Other"} in ${inHome(country)}`);
   return [
     "Today’s worth is the whole wallet, with money added since those years.",
@@ -114,13 +115,21 @@ export function makeZakatCopy(state, yearId, { id = newFreezeId(), on, settled =
     rules: sheet.rules, rates: Object.fromEntries(currenciesOf(state).filter((code) => code !== "USD").map((code) => [code, rateIn(year, code)])),
     sums: { ...only(sheet, SUM_KEYS), belowNisab: sheet.belowNisab },
     money: Object.fromEntries([["USD", sheet], ...others].map(([code, s]) => [code, only(s, MONEY_KEYS)])),
-    rows, payments: zakatPayments(state, yearId),
+    rows, payments: zakatPayments(state, yearId), savings: sheet.savings,
   });
 }
 
 /** As many rows and currencies as a year can have: 60 typed, every kind there is, and the household's own. */
 const MOST = { rows: 200, money: 60, payments: 60, years: 40 };
 const tooFar = (v) => !Number.isFinite(v) || Math.abs(v) > 1e15;
+
+/** What each country had, in a frozen copy. */
+function frozenSavings(x) {
+  if (!x || typeof x !== "object" || ![x.from, x.to, x.on].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return null;
+  const lines = (list, keys) => (Array.isArray(list) ? list : []).slice(0, MOST.rows).filter((r) => isHome(r?.country) && keys.every((key) => !tooFar(Number(r[key]))))
+    .map((r) => ({ country: r.country, currency: currencyOf(r.country), ...Object.fromEntries(keys.map((key) => [key, cents(r[key])])), ...(typeof r.kind === "string" ? { kind: r.kind.slice(0, 48) } : {}), ...(r.unsure === true ? { unsure: true } : {}) }));
+  return { from: x.from, to: x.to, on: x.on, by: x.by === "put" ? "put" : "worth", people: Math.min(1000, Math.max(0, Math.trunc(num(x.people)))), part: x.part === true, nowUsd: cents(x.nowUsd), savedUsd: cents(x.savedUsd), countsUsd: cents(x.countsUsd), cash: lines(x.cash, ["now", "saved"]), invest: lines(x.invest, ["worth", "put", "added", "counts"]) };
+}
 
 /** A copy as it may be stored, or null when it is not one. Every field is checked and bounded, and nothing else is kept. */
 export function normalizeZakatFrozen(raw) {
@@ -152,6 +161,7 @@ export function normalizeZakatFrozen(raw) {
     money: Object.fromEntries(moneys.map(([code, x]) => [code, only(x, MONEY_KEYS)])),
     rows,
     payments: (Array.isArray(raw.payments) ? raw.payments : []).slice(0, MOST.payments).filter((p) => isHome(p?.country)).map((p) => ({ country: p.country, currency: currencyOf(p.country), amount: cents(p.amount), rate: num(p.rate), usd: cents(p.usd) })),
+    ...(frozenSavings(raw.savings) ? { savings: frozenSavings(raw.savings) } : {}),
   };
 }
 
@@ -198,7 +208,7 @@ export function keepZakat(before, ledger, who, now = new Date()) {
     if (!sent) return [id, open];
     const asked = owner ? normalizeZakatFrozen(sent) : null;
     if (asked?.by) return [id, { ...open, zakatFrozen: asked }];
-    const state = { ...ledger, investWorth: ledger.investWorth ?? before?.investWorth, years: { ...ledger.years, [id]: open } };
+    const state = { ...ledger, investWorth: ledger.investWorth ?? before?.investWorth, zakatMoney: before?.zakatMoney, years: { ...ledger.years, [id]: open } };
     const made = asked && canFreezeZakat(state, id) ? makeZakatCopy(state, id, asked) : null;
     if (!made || !sameFigures(made, asked)) {
       kept.push(id);

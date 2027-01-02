@@ -13,6 +13,7 @@ import { MONEY, homeOf } from "./countries.js";
 import { LIMITS } from "./limits.js";
 import { LIST_TYPES, homesOf, isFirst, isHome } from "./homes.js";
 import { cleanInvestChosen, cleanInvestKinds, cleanInvestWorth } from "./yearInvest.js";
+import { cleanZakatMoney } from "./daily/zakatMoney.js";
 import { isRole } from "./roles.js";
 
 /** Keep ids as short safe tokens for HTML attributes / DOM selectors. */
@@ -442,7 +443,7 @@ export function normalizeState(raw) {
   // Homes whose investments are chosen in Year instead of sent by Daily.
   merged.investChosen = cleanInvestChosen(merged.investChosen);
   // What people's own choices for investments bring: written by the server alone (src/daily/familyInvest.js).
-  for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds]]) {
+  for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds], ["zakatMoney", cleanZakatMoney]]) {
     const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes);
     if (value) merged[name] = value;
     else delete merged[name];
