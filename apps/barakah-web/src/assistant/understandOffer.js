@@ -5,7 +5,7 @@ const key = (member) => `barakah-understand-offer:${member}`;
 
 export const offerHtml = () => `<section class="assistant-understand" data-assistant-understand aria-label="Understand me better">
     <i data-css="background:#8C6BB8">${icon("sparkles")}</i>
-    <div><strong>Understand me better</strong><p>An AI service can help with how you ask. Read what is sent, then decide.</p>
+    <div><strong>Understand me better</strong><p>Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now.</p>
       <div class="assistant-understand-do"><button type="button" class="primary" data-assistant-understand-open>Turn on</button><button type="button" class="ghost" data-assistant-understand-no>Not now</button></div></div>
   </section>`;
 

@@ -38,7 +38,8 @@ import { GIVEN_ROLES, roleChangeNote, roleChart, ROLE_IDS, ROLES } from "../src/
 import { findGuides, guidesFor } from "../src/guides.js";
 import { priorYearsWithLines } from "../src/bringFromPrior.js";
 import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, zakatFillsItself, ZAKAT_GROUPS } from "../src/zakat.js";
-import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsOf, zakatYearsToSave } from "../src/zakatYear.js";
+import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, dropMetal, priceMetals, settleCarried, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSavingsSaid, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsOf, zakatYearsToSave } from "../src/zakatYear.js";
+import { zakatNotes } from "../src/zakatNotes.js";
 import { daysBetween, today as todayIs } from "../src/daily/day.js";
 
 let state = null;
@@ -95,6 +96,18 @@ const besideTogether = (year, amount, shown) => {
 const rounded = (rate) => Number(Number(rate).toPrecision(6));
 const sum = (rows) => rows.reduce((total, r) => total + (Number(r.amount) || 0), 0);
 
+
+/** What the iPhone's own pages also show: what each country saved, and gold and silver each by themselves. */
+function savingsMore(said, sheet, year, money) {
+  if (!said) return null;
+  const shown = sheet.displayCurrency, rateOf = (code) => (code === "USD" ? 1 : year.zakatFrozen ? year.zakatFrozen.rates?.[code] || 1 : rateIn(year, code));
+  const savedBy = sheet.savings.homes.map(({ country, currency, flow }) => {
+    const kept = (flow.in || 0) - (flow.out || 0);
+    return { country, name: homeName(country), flag: flagOf(country), value: moneyIn(currency)(kept), other: currency === shown ? "" : money((kept / rateOf(currency)) * (shown === "USD" ? 1 : sheet.fx)) };
+  });
+  const metal = (id) => money(sheet.rows.filter((r) => zakatMetal(r.category) === id).reduce((s, r) => s + r.counted, 0));
+  return { ...said, fresh: { ...said.fresh, savedBy }, metals: { ...said.metals, gold: metal("gold"), silver: metal("silver") } };
+}
 
 globalThis.LedgerCore = {
   load(json) {
@@ -199,7 +212,7 @@ globalThis.LedgerCore = {
     const sheet = zakatSheetOf(state, yearId, currency);
     // A frozen year has only the money it was frozen with.
     const money = moneyIn(sheet.displayCurrency);
-    const own = (row) => (row.manual && (year.zakatAssets || []).find((a) => a.id === row.id)) || {};
+    const own = (row) => row.carried || (row.manual && (year.zakatAssets || []).find((a) => a.id === row.id)) || {};
     return JSON.stringify({
       due: money(sheet.due),
       total: money(sheet.total),
@@ -217,7 +230,10 @@ globalThis.LedgerCore = {
       currency: sheet.displayCurrency,
       currencies: zakatCurrencies(state, yearId),
       yearsNote: zakatYearsNote(state, yearId),
-      investBy: sheet.rules?.investBy || "invested",
+      savings: savingsMore(zakatSavingsSaid(state, yearId, sheet), sheet, year, money),
+      // For somebody asked to say yes before anybody has: the notes do not exist yet, but these words do.
+      privateNote: zakatNotes({ said: {}, sheet, usd: {}, money }).private,
+      investBy: sheet.savings ? (sheet.savings.by === "put" ? "invested" : "worth") : sheet.rules?.investBy || "invested",
       investNotes: zakatInvestNotes(state, sheet),
       twiceNote: zakatTwiceNote(sheet),
       rateNote: rateWords(state, yearId, "zakat"),
@@ -257,9 +273,13 @@ globalThis.LedgerCore = {
           country: row.country || "",
           currency: row.currency,
           // What was typed, in the currency it was typed in.
-          amount: row.manual ? Number(sheet.frozen ? row.typed : saved.amount) || 0 : row.amountUsd,
+          amount: row.carried ? Number(row.carried.amount) || 0 : row.manual ? Number(sheet.frozen ? row.typed : saved.amount) || 0 : row.amountUsd,
           notes: String(saved.notes || ""),
           grams: Number(saved.grams) || 0,
+          newGrams: Number(saved.newGrams) || 0,
+          ownPrice: saved.ownPrice === true,
+          // Gold or silver of an earlier year, which saving turns into this year's own.
+          carried: Boolean(row.carried),
           rate: Number(saved.liveRatePerGram) || 0,
           // No adjusted rate means the whole price, whatever the stored percentage says:
           // an empty one is read back as 0.
@@ -535,8 +555,8 @@ globalThis.LedgerCore = {
       applied = { ok: true, message: "Exchange rates saved" };
       return;
     }
-    if (/^zakat_(?:freeze|unfreeze|copy|rules|years)$/.test(intent.action) && !state.years[intent.yearId]) return void (applied = { ok: false, message: "Year not found" });
-    if (/^zakat_(?:copy|rules|years)$/.test(intent.action) && state.years[intent.yearId].zakatFrozen) return void (applied = { ok: false, message: ZAKAT_FROZEN(intent.yearId) });
+    if (/^zakat_(?:freeze|unfreeze|copy|rules|years|prices)$/.test(intent.action) && !state.years[intent.yearId]) return void (applied = { ok: false, message: "Year not found" });
+    if (/^zakat_(?:copy|rules|years|prices)$/.test(intent.action) && state.years[intent.yearId].zakatFrozen) return void (applied = { ok: false, message: ZAKAT_FROZEN(intent.yearId) });
     if (intent.action === "zakat_freeze") {
       const problem = freezeZakat(state, intent.yearId, { settled: intent.payload?.settled === true, today: intent.payload?.today || todayIs() });
       if (problem) return void (applied = { ok: false, message: problem });
@@ -555,9 +575,13 @@ globalThis.LedgerCore = {
       if (applied.ok) pushAudit(state, `Zakat ${intent.yearId}: ${applied.message.toLowerCase()}`);
       return;
     }
+    if (intent.action === "zakat_prices") {
+      applied = priceMetals(state, intent.yearId, intent.payload?.prices);
+      return;
+    }
     if (intent.action === "zakat_rules") {
-      const { investBy } = state.years[intent.yearId].zakatRules || {};
-      state.years[intent.yearId].zakatRules = normalizeZakatRules({ ...(investBy ? { investBy } : {}), ...intent.payload });
+      const { investBy, newMoney } = state.years[intent.yearId].zakatRules || {};
+      state.years[intent.yearId].zakatRules = normalizeZakatRules({ ...(investBy ? { investBy } : {}), ...(newMoney ? { newMoney } : {}), ...intent.payload });
       applied = { ok: true, message: "Zakat rules changed" };
       return;
     }
@@ -568,6 +592,13 @@ globalThis.LedgerCore = {
       year.zakatPriorYearIds = zakatYearsToSave(intent.yearId, intent.payload.ids, available);
       applied = { ok: true, message: "Zakat years changed" };
       return;
+    }
+    if (/^zakat_asset_(?:add|edit|delete)$/.test(intent.action) && isMetalZakatCategory(intent.payload?.category) && !state.years[intent.yearId]?.zakatFrozen) {
+      settleCarried(state, intent.yearId, intent.payload.category);
+      if (intent.action === "zakat_asset_delete" && dropMetal(state, intent.yearId, intent.payload.id)) {
+        pushAudit(state, `Deleted zakat asset: ${intent.payload.category}`);
+        return void (applied = { ok: true, message: "Deleted" });
+      }
     }
     applyWriteIntent(state, intent).then(
       (res) => {

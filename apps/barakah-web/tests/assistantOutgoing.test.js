@@ -24,6 +24,8 @@ import { putLedger } from "./helpers/ledger.js";
 
 vi.mock("../lib/rates.js", async (original) => ({ ...(await original()), liveRates: async () => ({ USD: 1, GBP: 0.8, INR: 84 }), monthRates: async () => ({}) }));
 
+// The made-up figures belong to this day. The server takes a day from the app only when its own clock is near it.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T20:00:00Z") });
 const TODAY = "2026-12-31", ORIGIN = "http://localhost";
 const ROLES = ["owner", "editor", "contributor", "viewer"];
 const PEOPLE = ROLES.map((role, i) => ({ id: `out-${role}`, role, name: ["Zubaida Trial", "Imran Trial", "Hafsa Trial", "Yunus Trial"][i], email: `out-${role}@example.test` }));

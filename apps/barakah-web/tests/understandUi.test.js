@@ -55,6 +55,10 @@ describe("the offer in the assistant", () => {
   const shelf = () => { const kept = {}; return { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }; };
   const make = (more = {}) => understandOffer({ member: "m1", load: async () => choice(), open: () => {}, store: shelf(), ...more });
 
+  it("says what it is, that it is optional, and that it is off", () => {
+    expect(plain(offerHtml())).toContain("Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now.");
+  });
+
   it("comes only where a yes would work and has not been given", async () => {
     expect(await make().wanted()).toBe(true);
     for (const load of [async () => choice({ on: true }), async () => choice({ available: false }), async () => ({}), async () => null, async () => { throw new Error("older website"); }]) expect(await make({ load }).wanted()).toBe(false);
@@ -67,7 +71,7 @@ describe("the offer in the assistant", () => {
     first.dismiss();
     expect(await make({ store }).wanted()).toBe(false);
     expect(await make({ store, member: "m2" }).wanted()).toBe(true);
-    expect(await make({ store, load: async () => choice({ notice: { version: "2-grok-claude" } }) }).wanted()).toBe(true);
+    expect(await make({ store, load: async () => choice({ notice: { version: `${NOTICE_VERSION}-changed` } }) }).wanted()).toBe(true);
   });
 
   it("opens the notice, and turns nothing on by itself", async () => {

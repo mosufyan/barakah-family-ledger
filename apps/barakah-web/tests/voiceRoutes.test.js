@@ -269,6 +269,20 @@ describe("a tool the voice calls", () => {
     expect(asked).toEqual([]);
   });
 
+  it("gives the service the short answer with its amounts when the app asks for it, and nobody's name", async () => {
+    const live = (question) => as("contributor", "tool", { toolName: "ledger_read", args: { question }, aloud: true, today });
+    const spent = await live(`What are our expenses in ${year}?`);
+    expect(spent).toMatchObject({ status: 200, spoken: true });
+    expect(spent.output).toMatch(/<<<[^]*7,?431[^]*>>>$/);
+    expect(spent.output).not.toMatch(/stay on the member's screen/);
+    const who = await live("Who is in this household?");
+    expect(who.caption).toContain(a.mark);
+    for (const r of [spent, who]) {
+      expect(r.output).not.toMatch(new RegExp(`${a.mark}|${b.mark}|@`));
+      expect(r.text).not.toMatch(/"say(?:Locale)?":/);
+    }
+  });
+
   it.each(["owner", "editor"])("turns a change to Family by the %s into a card, saved only when it is confirmed, once", async (role) => {
     const was = await family();
     const r = await as(role, "tool", ADD);

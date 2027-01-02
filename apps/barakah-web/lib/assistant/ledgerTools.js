@@ -228,6 +228,9 @@ export function ledgerZakatDue(rawLedger, yearId) {
     /** A frozen year: every figure above is from its copy. */
     frozen: said ? { line: said.line, settled: said.settled, settledLine: said.settledLine, rates: year.zakatFrozen.rates } : null,
     debtsUsd: sheet.debtsUsd,
+    /** From 2027 on, when someone counts their money: whether this year's new money is left "out" or "count"s, and how much there is. */
+    newMoney: sheet.savings ? (sheet.rules?.newMoney === "count" ? "count" : "out") : null,
+    newUsd: sheet.savings?.freshUsd ?? 0,
     displayCurrency: sheet.displayCurrency,
     fx: sheet.fx,
   };

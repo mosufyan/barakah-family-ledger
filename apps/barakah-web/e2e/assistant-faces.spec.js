@@ -1,4 +1,4 @@
-/** Who is speaking in the chat, and the waves in place of a logo. */
+/** Who is speaking in the chat, with Barakah's logo beside an answer. */
 import { expect, expectNoSidewaysScroll, openApp, openAssistant, signedIn } from "./fixtures.js";
 
 for (const theme of ["light", "dark"]) {

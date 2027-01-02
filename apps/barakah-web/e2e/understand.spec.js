@@ -66,6 +66,7 @@ for (const theme of ["light", "dark"]) {
     await openApp(page, theme);
     await openAssistant(page);
     await expect(offer(page)).toBeVisible();
+    await expect(offer(page)).toContainText("Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now.");
     // It never stands in the way of a question.
     await expect(page.locator("[data-assistant-composer] textarea")).toBeEditable();
     expect(await tooSmallToTap(page, "[data-assistant-understand] button")).toEqual([]);

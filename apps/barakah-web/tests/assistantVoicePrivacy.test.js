@@ -34,21 +34,20 @@ describe("what a live call hears", () => {
 });
 
 describe("what push to talk reads aloud", () => {
-  const ask = async (question, aloud = false) => {
+  const ask = async (question, aloud = false, locale = "en-US") => {
     const ttsFetch = vi.fn(async () => new Response(Buffer.from([1]), { status: 200 }));
     const turn = await runVoiceTurn({
       audio: Buffer.from("x"), mimeType: "audio/webm", ledger: LEDGER, members: PEOPLE, member: PEOPLE[0],
       policy: sanitizeAssistantPolicy({ ...DEFAULT_ASSISTANT_POLICY, enableChatLlm: false }),
-      aloud, enableCloudTts: true, grokApiKey: "grok_api_key_ok",
+      aloud, locale, enableCloudTts: true, grokApiKey: "grok_api_key_ok",
       stt: { apiKey: "grok_api_key_ok", fetchImpl: async () => new Response(JSON.stringify({ text: question }), { status: 200, headers: { "Content-Type": "application/json" } }) },
       tts: { apiKey: "grok_api_key_ok", fetchImpl: ttsFetch },
     });
-    if (aloud) {
-      expect(ttsFetch).not.toHaveBeenCalled();
-      return { answer: turn.answer, said: turn.say };
-    }
+    // One voice says it, once, and nothing is left for the device to read.
     expect(ttsFetch).toHaveBeenCalledTimes(1);
-    return { answer: turn.answer, said: JSON.parse(ttsFetch.mock.calls[0][1].body).text };
+    expect(turn).not.toHaveProperty("say");
+    const sent = JSON.parse(ttsFetch.mock.calls[0][1].body);
+    return { answer: turn.answer, said: sent.text, language: sent.language };
   };
 
   it("keeps entry names on the screen", async () => {
@@ -57,13 +56,25 @@ describe("what push to talk reads aloud", () => {
     expect(said).toBe("The answer is on your screen.");
   });
 
-  it("sends nothing to a voice service when the device reads by itself", async () => {
+  it("says the short answer with its amounts when the app asks for it", async () => {
     expect((await ask("List my USA expenses", true)).said).toMatch(/Groceries/);
-    expect((await ask("How much did we spend in the USA this year?", true)).said).toMatch(/\$/);
+    const { answer, said } = await ask("How much did we spend in the USA this year?", true);
+    const amounts = said.match(/\$[\d,.]*\d/g);
+    expect(new Set(amounts).size).toBe(amounts.length);
+    for (const amount of amounts) expect(answer).toContain(amount);
     expect((await ask("What will we spend next month?", true)).said).toMatch(/estimate|need/);
   });
 
-  it.each(["How much did we spend in the USA this year?", "Add 45 dollars to groceries in Family", "make Wexford an editor"])("%s: no amount, name or change goes to a voice service", async (question) => {
+  it("says nobody's name, email or phone", async () => {
+    const { answer, said } = await ask("Who has access to the household ledger?", true);
+    expect(answer).toMatch(/Zubaida/);
+    expect(said).not.toMatch(/Zubaida|Trial|Wexford|Plimpton|@/);
+  });
+  it("speaks English words in English, whatever language the talk is in", async () => {
+    expect((await ask("How much did we spend in the USA this year?", true, "hi-IN")).language).toBe("en");
+  });
+
+  it.each(["How much did we spend in the USA this year?", "Add 45 dollars to groceries in Family", "make Wexford an editor"])("%s: an app that does not ask for amounts hears none", async (question) => {
     const { answer, said } = await ask(question);
     expect(answer).toMatch(/\d|Wexford/);
     expect(said).toBe("The answer is on your screen.");

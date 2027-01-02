@@ -125,7 +125,7 @@ export const knownText = ({ known, count }) => (known < count ? `${known} of ${c
 /** The same for how much of it is cash. Nothing when no wallet says. */
 export const cashText = ({ cashKnown, count }) => (cashKnown && cashKnown < count ? `${cashKnown} of ${count} wallets ${cashKnown === 1 ? "says" : "say"} how much is cash. The rest counts as invested.` : "");
 /** A book that takes the place of another just as it is: what it does not say about its investing wallets is taken out, not kept. */
-export const justAsItIs = (book) => ({ ...book, wallets: book.wallets.map((w) => ({ ...w, start: w.start ?? null, valuedOn: w.valuedOn ?? null, yearCash: w.yearCash ?? null })), settings: { ...book.settings, invest: book.settings.invest ?? null } });
+export const justAsItIs = (book) => ({ ...book, wallets: book.wallets.map((w) => ({ ...w, start: w.start ?? null, valuedOn: w.valuedOn ?? null, yearCash: w.yearCash ?? null })), settings: { ...book.settings, invest: book.settings.invest ?? null, zakat: book.settings.zakat ?? null } });
 /** What one transaction adds to the money put into a wallet: transfers and income that is not the investment's own. Spending there, such as a fee, is not taken off. */
 export function putInBy(book, entry, id, arrived) {
   let sum = 0;

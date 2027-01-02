@@ -100,7 +100,8 @@ const text = (value) => (typeof value === "string" ? value : "");
  * }} given `before` is what the last answer was about, `pending` a change still waiting for a detail, `recent` what they asked lately
  * @returns {Promise<{ answer: string, kind: "guide" | "daily" | "change" | "question", usedLlm: boolean, local: boolean, spoken: string, speak: string,
  *   draft: object | null, pending: string, about: string, suggestions: string[] }>}
- *   `local` keeps the answer on the member's own screen; `spoken` is all of it a voice service may hear; `speak` is for their own device to read
+ *   `local` keeps the answer away from the AI chat; `spoken` is all that an app without spoken amounts lets the voice service hear; `speak` is
+ *   what the short spoken answer is made from (aloud.js), which goes to the voice service without anybody's name
  */
 export async function answerMember(given) {
   const found = await answerAny(changesOn() || PLANS.test(text(given.pending)) ? given : { ...given, pending: "" });

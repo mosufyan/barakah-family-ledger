@@ -28,7 +28,7 @@ final class Screens: FilmTests {
         }
         func toggle() -> XCUIElement { app.switches[name].firstMatch }
         func isOn(_ on: Bool) { XCTAssertTrue(NSPredicate(format: "value == %@", on ? "1" : "0").evaluate(with: toggle()) || toggle().waitForValue(on ? "1" : "0")) }
-        let offer = app.staticTexts["An AI service can help with how you ask. Read what is sent, then decide."].firstMatch
+        let offer = app.staticTexts["Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now."].firstMatch
 
         /// Opens the assistant as a person does, without go()'s putting away of every offer.
         func assistant() {

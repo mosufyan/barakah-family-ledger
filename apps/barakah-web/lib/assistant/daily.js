@@ -233,7 +233,8 @@ const FAMILY_PAGE = /\b(?:on|to|in|into|onto|from)\s+(?:the |our |my )?(?:(?:fam
 
 /**
  * Answers or prepares a card when the message is about the member's own Daily.
- * `local` keeps the answer on the screen; `spoken` is all that a voice service may hear.
+ * `local` keeps the answer away from the AI chat; `spoken` is all that the voice service hears for an app without spoken
+ * amounts. For the others it says a short form of the answer, with its amounts and without names (aloud.js).
  * @returns {Promise<null | { answer: string, spoken: string, draft?: object, pending?: string, local: true, usedLlm: false }>}
  */
 export async function handleDailyRequest({ message = "", fields = null, pending = "", place = "", country = "", today, ledger, member, members = [], policy } = {}) {

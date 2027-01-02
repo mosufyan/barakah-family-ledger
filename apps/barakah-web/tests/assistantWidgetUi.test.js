@@ -214,8 +214,8 @@ describe("assistant widget styles", () => {
     expect(html).toContain("assistant-widget--voice");
     expect(html).toContain('data-assistant-voice-stage="1"');
     expect(html).toContain('data-assistant-talk="1"');
-    expect(html).toContain("Push-to-talk");
-    expect(html).toContain("Live call");
+    expect(html).toContain("Ask aloud");
+    expect(html).toContain("Talk live");
     expect(html).toContain("Back to text chat");
     expect(html).toContain('data-assistant-footer="1" hidden');
   });

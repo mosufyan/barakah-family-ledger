@@ -1,4 +1,4 @@
-import { zakatMetal } from "./metals.js";
+import { zakatMetal, metalExtras } from "./metals.js";
 import { AFTER_TAX, normalizeZakatRules, zakatCounts, zakatPenalty, zakatTax } from "./zakat.js";
 import { normalizeZakatFrozen } from "./zakatYear.js";
 import { resolveGivingCategory } from "./calc.js";
@@ -13,6 +13,7 @@ import { MONEY, homeOf } from "./countries.js";
 import { LIMITS } from "./limits.js";
 import { LIST_TYPES, homesOf, isFirst, isHome } from "./homes.js";
 import { cleanInvestChosen, cleanInvestKinds, cleanInvestWorth } from "./yearInvest.js";
+import { cleanZakatMoney } from "./daily/zakatMoney.js";
 import { isRole } from "./roles.js";
 
 /** Keep ids as short safe tokens for HTML attributes / DOM selectors. */
@@ -333,6 +334,8 @@ export function normalizeYear(year, key, legacy = {}) {
         return raw.adjustPercent != null && Number.isFinite(p) && p >= 0 && p <= 100 ? p : null;
       })(),
       karat,
+      // A price typed by hand stays when today's is looked up, and what was bought since the last Zakat day waits a year.
+      ...metalExtras(raw, category),
       counts: zakatCounts(raw.counts),
       // Typed while 401(k), IRA and crypto had their own rows, so it does not include them.
       ...(category === "investments" && raw.apart === true ? { apart: true } : {}),
@@ -442,8 +445,8 @@ export function normalizeState(raw) {
   // Homes whose investments are chosen in Year instead of sent by Daily.
   merged.investChosen = cleanInvestChosen(merged.investChosen);
   // What people's own choices for investments bring: written by the server alone (src/daily/familyInvest.js).
-  for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds]]) {
-    const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes);
+  for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds], ["zakatMoney", cleanZakatMoney]]) {
+    const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes, Object.keys(merged.years));
     if (value) merged[name] = value;
     else delete merged[name];
   }

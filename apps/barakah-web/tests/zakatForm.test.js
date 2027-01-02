@@ -5,6 +5,7 @@ import * as countries from "../src/countries.js";
 import * as homes from "../src/homes.js";
 import * as metals from "../src/metals.js";
 import * as zakat from "../src/zakat.js";
+import { ZAKAT_BY_SAVINGS } from "../src/daily/zakatMoney.js";
 
 /** The website's own form, run on a page made of plain objects: main.js cannot be loaded without a browser. */
 const source = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
@@ -39,7 +40,7 @@ function page(year, zakatCurrency = "USD") {
     return { ratePerGram24k: pure, ratePerGram: metal === "gold" ? metals.rateForKarat(pure, karat) : pure };
   };
   const given = {
-    ...calc, ...countries, ...homes, ...metals, ...zakat,
+    ...calc, ...countries, ...homes, ...metals, ...zakat, ZAKAT_BY_SAVINGS,
     state: { homes: ["US", "IN"], years: { 2026: year }, customCategories: { zakat: [] } },
     document: { createElement: () => host, body: { appendChild() {} }, querySelector: () => null }, zakatCurrency,
     viewer: () => false, closeTxnModals() {}, closeZakatDeleteModal() {}, activeYear: () => year, homeWith: (c) => (c === "INR" ? "IN" : "US"),

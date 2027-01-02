@@ -113,6 +113,7 @@ export function gateAssistantVoice({
  *   ledger: Record<string, unknown>,
  *   members?: Array<Record<string, unknown>>,
  *   member?: { id?: string, role?: string },
+ *   aloud?: boolean, the voice says the short answer with its amounts; without it, only that the answer is on the screen
  *   pendingWrite?: string,
  *   before?: string,
  *   recent?: unknown, what they asked lately, never offered again
@@ -176,14 +177,13 @@ export async function runVoiceTurn(options) {
     llmQuotaAvailable: options.llmQuotaAvailable !== false,
   });
 
-  // Keep structured markdown/mermaid for captions + chat; flatten only for TTS.
+  // The screen keeps the whole answer with its charts; only the spoken words are made shorter.
   const answer = String(said.answer || "").trim(), guide = said.kind === "guide";
-  // A guide is the same for every household. Of anything else the voice service gets no amount, name or change.
+  // The voice service says the short answer, amounts included, in one voice. Nobody's name goes, nor the full answer.
+  const short = options.aloud && !guide ? readAloud(said.speak || answer, localeId, [...(options.members || []), options.member]) : null;
+  // A guide is the same for every household. For an app from before that, anything else stays on the screen.
   const onScreen = said.local || (!guide && (said.draft || tellsPrivate(answer, options.members)));
-  const spokenAnswer = onScreen ? onScreenVoiceLine(localeId) : makeVoiceFriendlyAnswer(answer, localeId);
-
-  // An app that can read by itself does: then no amount or name goes to a voice service.
-  const own = options.aloud && !guide ? readAloud(said.speak || answer, localeId) : null;
+  const spokenAnswer = short ? short.say : onScreen ? onScreenVoiceLine(localeId) : makeVoiceFriendlyAnswer(answer, localeId);
 
   let audioBase64;
   let audioMimeType;
@@ -191,14 +191,13 @@ export async function runVoiceTurn(options) {
   let ttsLatencyMs;
 
   if (
-    !own &&
     options.enableCloudTts !== false &&
     isVoiceTtsConfigured(options.tts?.apiKey ?? grokKey)
   ) {
     const tts = await synthesizeSpeechWithGrok(spokenAnswer, {
       ...options.tts,
       apiKey: options.tts?.apiKey ?? grokKey,
-      language: options.tts?.language ?? localeProfile.ttsLanguage,
+      language: options.tts?.language ?? (short ? getVoiceLocale(short.sayLocale) : localeProfile).ttsLanguage,
     });
     ttsLatencyMs = tts.latencyMs;
     if (tts.ok && tts.audioBase64) {
@@ -213,7 +212,6 @@ export async function runVoiceTurn(options) {
     transcript,
     answer,
     spokenAnswer,
-    ...(own || {}),
     usedLlm: said.usedLlm,
     ...(said.draft ? { draft: said.draft } : {}),
     ...(said.pending ? { pendingWrite: said.pending } : {}),

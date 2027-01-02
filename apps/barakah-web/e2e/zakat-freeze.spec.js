@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { signInToConsole } from "./appOwner.js";
@@ -18,7 +19,7 @@ const LEDGER = {
 
 test("a year's Zakat is frozen, stays as it is, and is unfrozen by the owner", async ({ page, browser }, info) => {
   test.slow();
-  const tag = `${info.project.name}-${Date.now().toString(36)}`, email = `amina-${tag}@example.test`;
+  const tag = `${info.project.name}-${randomUUID().slice(0, 8)}`, email = `amina-${tag}@example.test`;
   await signInToConsole(page);
   await page.locator(".c-nav").getByRole("button", { name: "Start links" }).click();
   await page.getByLabel("Their email").fill(email);

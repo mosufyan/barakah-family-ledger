@@ -16,6 +16,12 @@ struct ZakatView: View {
     @State private var unfreezing = false
     @State private var comparing = false
     @State private var copying = false
+    /// From 2027: one's own accounts behind the lines, the page on show, and what is being added.
+    @StateObject private var mine = ZakatMineModel()
+    @State private var path: [ZakatPage] = []
+    @State private var another = false
+    @State private var onlyDebts = false
+    @State private var sharing = false
     @StateObject private var run = Runner()
 
     /// Kept between redraws, as on the Family dashboard.
@@ -44,7 +50,7 @@ struct ZakatView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollAway(color: top) {
                 YearStepper().padding(.horizontal, 16).padding(.bottom, 8)
             } content: {
@@ -53,10 +59,15 @@ struct ZakatView: View {
                         moon(data).hero(top)
                         VStack(spacing: 16) {
                             frozen(data)
-                            owned(data)
-                            owing(data)
-                            rules(data)
-                            if !data.years.isEmpty { years(data) }
+                            if let detail = mine.detail, detail.can, !detail.share, data.frozen == nil { ZakatJoinPanel(year: store.year) { sharing = true } }
+                            if let said = data.savings {
+                                ZakatSavingsPanels(data: data, said: said, mine: mine, act: actions(data))
+                            } else {
+                                owned(data)
+                                owing(data)
+                                rules(data)
+                                if !data.years.isEmpty { years(data) }
+                            }
                             RateWords(data.rateNote ?? "")
                         }
                         .padding(.horizontal, 16).frame(maxWidth: 720)
@@ -66,7 +77,9 @@ struct ZakatView: View {
                     .task(id: "\(store.year) \(data.rules.nisab) \(data.nisab.isEmpty)") { askPrice(data) }
                 }
             }
-            .refreshable { await store.refresh() }
+            .refreshable { await store.refresh(); await readMine() }
+            .task(id: "\(store.member?.id ?? "") \(store.member?.feeds == true) \(store.year) \(store.revision) \(data?.currency ?? currency)") { await readMine() }
+            .navigationDestination(for: ZakatPage.self) { page($0) }
             .background(Color.page)
             .offersGuide("zakat")
             .navigationTitle("Zakat")
@@ -78,10 +91,21 @@ struct ZakatView: View {
             }
         }
         .sensoryFeedback(.success, trigger: store.saves)
-        .sheet(item: $editing) { AssetForm(asset: $0, karats: data?.karats ?? []) { removing = $0 } }
-        .sheet(isPresented: $choosing, onDismiss: { editing = picked; picked = nil }) {
-            if let data { AssetPicker(assets: data.assets.filter { !$0.manual && $0.amount == 0 }, groups: data.groups) { picked = $0; choosing = false } }
+        .sheet(item: $editing, onDismiss: { another = false }) { asset in
+            // Gold saved without a weight keeps the form that takes a plain value.
+            if let data, data.savings != nil, asset.metal, asset.grams > 0 || asset.amount == 0 {
+                MetalForm(asset: asset, data: data, another: another) { removing = $0 }
+            } else {
+                AssetForm(asset: asset, karats: data?.karats ?? [], another: another) { removing = $0 }
+            }
         }
+        .sheet(isPresented: $choosing, onDismiss: { if let picked { add(picked.category, or: picked) }; picked = nil; onlyDebts = false }) {
+            if let data { AssetPicker(assets: offered(data), groups: data.groups) { picked = $0; choosing = false } }
+        }
+        .sheet(isPresented: $sharing) { ZakatShareSheet(year: store.year, note: data?.savings?.about.private ?? data?.privateNote ?? "", mine: mine) }
+        .onChange(of: store.year) { path = [] }
+        .onChange(of: mine.notice) { if let words = mine.notice { run.notice = words; mine.notice = nil } }
+        .sensoryFeedback(.success, trigger: mine.saves)
         .alert(
             "Delete your \(removing?.label.lowercased() ?? "") value?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -102,9 +126,83 @@ struct ZakatView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("The frozen figures go, and Zakat is worked out again from your records today.") }
         .reports(run)
+        // A sheet says it itself, over its own page.
+        .alert("Not saved", isPresented: Binding(get: { mine.problem != nil && !sharing }, set: { if !$0 { mine.problem = nil } })) { Button("OK") {} } message: { Text(mine.problem ?? "") }
         .alert("Not saved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: { Text(problem ?? "") }
+    }
+
+    // MARK: From 2027 on
+
+    private func readMine() async {
+        let shown = data?.currency ?? store.homes.currency(currency)
+        guard let member = store.member, member.feeds, let year = Int(store.year) else { return await mine.open(nil, 0, shown) }
+        await mine.open(member.id, year, shown)
+    }
+
+    @ViewBuilder private func page(_ page: ZakatPage) -> some View {
+        if let data, let said = data.savings {
+            let act = actions(data)
+            switch page {
+            case .cash: ZakatCashPage(data: data, said: said, mine: mine, act: act)
+            case .invest: ZakatInvestPage(data: data, said: said, mine: mine, act: act)
+            case .fresh: ZakatFreshPage(data: data, said: said, mine: mine, act: act)
+            case .metals: ZakatMetalsPage(data: data, said: said, act: act)
+            case .debts: ZakatDebtsPage(data: data, said: said, mine: mine, act: act)
+            case .notCounted: ZakatNotCountedPage(data: data, said: said, mine: mine)
+            case .others: ZakatOthersPage(data: data, said: said, act: act)
+            case .rules:
+                ScrollView {
+                    VStack(spacing: 16) {
+                        NewMoneyWays(data: data, said: said, act: act)
+                        rules(data)
+                    }
+                    .padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
+                }
+                .background(Color.page).navigationTitle("Your rules").bar(top)
+            }
+        } else {
+            EmptyState("Nothing to show", systemImage: "moon.stars.fill").frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.page).bar(top)
+        }
+    }
+
+    private func actions(_ data: LedgerCore.Zakat) -> ZakatActions {
+        ZakatActions(
+            canEdit: canEdit, edit: { another = false; editing = $0 }, add: { add($0) },
+            choose: { onlyDebts = false; choosing = true }, chooseDebt: { onlyDebts = true; choosing = true },
+            price: priceMetals, pricing: pricing, set: { set($0) }, share: { sharing = true })
+    }
+
+    /// What can be added. From 2027 a second of any kind can, so each kind is offered once, empty.
+    private func offered(_ data: LedgerCore.Zakat) -> [LedgerCore.Asset] {
+        guard data.savings != nil else { return data.assets.filter { !$0.manual && $0.amount == 0 } }
+        var seen: Set<String> = []
+        return data.assets.filter { !$0.category.hasPrefix("included-") && (!onlyDebts || $0.owed) && seen.insert($0.category).inserted }.map(\.blank)
+    }
+
+    private func add(_ category: String, or given: LedgerCore.Asset? = nil) {
+        guard let data, data.savings != nil else { another = false; return editing = given }
+        another = data.assets.contains { $0.category == category && $0.isThere }
+        editing = given ?? data.assets.first { $0.category == category }?.blank
+    }
+
+    /// Every weight that follows the live price, at today's. One's own prices stay.
+    private func priceMetals() {
+        guard canEdit, let data, !pricing else { return }
+        pricing = true
+        let year = store.year, metals = Set(data.assets.filter { $0.metal && $0.grams > 0 && $0.ownPrice != true }.map(\.pureMetal))
+        Task {
+            defer { pricing = false }
+            var prices: [String: Double] = [:]
+            do { for metal in metals { prices[metal] = try await MetalPrice.perGram(metal, currency: "USD") } } catch {
+                return problem = "Could not look up today’s price. Check your connection and try again."
+            }
+            do {
+                try await store.save(.ledger("zakat_prices", ["prices": prices]), year: year)
+                run.notice = "Gold and silver are at today’s price"
+            } catch { problem = error.localizedDescription }
+        }
     }
 
     // MARK: Freezing
@@ -319,7 +417,7 @@ struct ZakatView: View {
             choice("Shares kept for years", "Only the part the companies hold in cash and stock counts. About a quarter is a common estimate.", Binding(get: { rules.longTerm }, set: { var new = rules; new.longTerm = $0; set(new) })) {
                 ForEach(Array(Set([100, 50, 30, 25, rules.longTerm])).sorted(by: >), id: \.self) { Text($0 == 100 ? "All of it" : "\($0.formatted())%").tag($0) }
             }
-            if let by = data.investBy {
+            if let by = data.investBy, data.savings == nil {
                 Divider()
                 choice("Investments count as", "Many scholars use today’s market value, and some count all savings held on the day. Ask a scholar you trust.", Binding(get: { by }, set: { var new = rules; new.investBy = $0; set(new) })) {
                     Text("What you invested").tag("invested"); Text("Today’s worth").tag("worth")
@@ -816,7 +914,7 @@ private struct AssetPicker: View {
     }
 }
 
-private struct AssetRow: View {
+struct AssetRow: View {
     let asset: LedgerCore.Asset
 
     private var source: String {
@@ -932,6 +1030,8 @@ enum MetalPrice {
 struct AssetForm: View {
     let asset: LedgerCore.Asset
     let karats: [LedgerCore.Zakat.Karat]
+    /// There is one of this kind already, and this is a second.
+    let another: Bool
     let remove: (LedgerCore.Asset) -> Void
     @EnvironmentObject private var store: LedgerStore
     @Environment(\.dismiss) private var dismiss
@@ -953,8 +1053,9 @@ struct AssetForm: View {
     @State private var problem: String?
     @FocusState private var focused: Bool
 
-    init(asset: LedgerCore.Asset, karats: [LedgerCore.Zakat.Karat], remove: @escaping (LedgerCore.Asset) -> Void) {
+    init(asset: LedgerCore.Asset, karats: [LedgerCore.Zakat.Karat], another: Bool = false, remove: @escaping (LedgerCore.Asset) -> Void) {
         self.asset = asset
+        self.another = another
         self.karats = karats
         self.remove = remove
         func text(_ number: Double) -> String {
@@ -1052,7 +1153,7 @@ struct AssetForm: View {
                     } }
                     .listRowBackground(Color.card)
                 }
-                if asset.manual {
+                if asset.isThere {
                     // Asks on the page below, once this sheet is out of the way.
                     Section { Button("Delete", role: .destructive) { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { remove(asset) } } }.listRowBackground(Color.card)
                 }
@@ -1144,7 +1245,7 @@ struct AssetForm: View {
             payload["taxPct"] = EntryForm.amount(tax).map { $0 as Any } ?? NSNull()
             payload["penaltyPct"] = EntryForm.amount(penalty).map { $0 as Any } ?? NSNull()
         }
-        if asset.manual { payload["id"] = asset.saved }
+        if asset.isThere { payload["id"] = asset.saved } else if another { payload["another"] = true }
         if let metal {
             payload["grams"] = EntryForm.amount(grams) ?? 0
             payload["liveRatePerGram"] = metal.rate
@@ -1155,7 +1256,7 @@ struct AssetForm: View {
         problem = nil
         Task {
             do {
-                try await store.save(.ledger(asset.manual ? "zakat_asset_edit" : "zakat_asset_add", payload))
+                try await store.save(.ledger(asset.isThere ? "zakat_asset_edit" : "zakat_asset_add", payload))
                 dismiss()
             } catch { problem = error.localizedDescription }
         }
