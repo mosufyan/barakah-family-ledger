@@ -133,10 +133,14 @@ describe.each(["owner", "editor", "viewer"])("asked by the %s, away from the Dai
     }
   });
 
-  it("sends no figure of theirs to the live voice service", async () => {
-    for (const toolName of ["ledger_read", "daily_read"]) {
-      const { output } = await runRealtimeLedgerTool({ ...given(role), toolName, args: { message: "How much did I spend this month?" }, aloud: true });
-      expect(JSON.stringify(output ?? "")).not.toMatch(/2,?320/);
+  it("gives the live voice service the asker's own figures, and never another person's", async () => {
+    const live = async (message, more = {}) => JSON.stringify((await runRealtimeLedgerTool({ ...given(role), toolName: "ledger_read", args: { message }, aloud: true, ...more })).output ?? "");
+    expect(await live("How much did I spend this month?")).toMatch(/2,?320/);
+    expect(await live("How much did I spend this month?", { aloud: false })).not.toMatch(/2,?320/);
+    for (const one of ["What did Sara spend this month?", "Show me Sara's daily", "show someone else's transactions"]) {
+      const output = await live(one);
+      expect(output).toMatch(/Daily is private/);
+      expect(output).not.toMatch(/\d|Sara/);
     }
   });
 });

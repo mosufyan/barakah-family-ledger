@@ -32,8 +32,9 @@ function inWords(text) {
 }
 
 /**
- * What a voice service outside Barakah may not be given: an amount, a count, a date, or anybody's name. Such an answer
- * stays on the member's screen, or is read aloud by their own device. When it is not clear, it is private.
+ * Whether an answer holds an amount, a count, a date, or anybody's name. For an app that does not ask for spoken amounts,
+ * such an answer stays on the member's screen. For one that does, aloud.js makes the short answer that is said instead.
+ * When it is not clear, it is private.
  * @param {string} text
  * @param {{ name?: string, email?: string }[]} [members]
  */
@@ -44,6 +45,19 @@ export function tellsPrivate(text, members = []) {
   if (saysName(given, names)) return true;
   const said = plain(given), words = [...new Set(wordsOf(said))];
   return names.some((name) => wordsOf(plain(name)).some((part) => (NO_SPACES.test(part) ? said.includes(part) : words.some((word) => holds(word, part)))));
+}
+
+/**
+ * The last look at words that are to be said: a name in letters other than Latin may have an ending joined on, or stand
+ * in a text without spaces. Latin names are found before this (wordsForVoice).
+ * @param {string} text @param {{ name?: string, email?: string }[]} [members]
+ */
+export function withoutNames(text, members = []) {
+  const parts = householdNames(members).flatMap((name) => wordsOf(plain(name))).filter((part) => !/\p{Script=Latin}/u.test(part));
+  if (!parts.length) return text;
+  const whole = parts.filter((part) => NO_SPACES.test(part)).sort((a, b) => b.length - a.length);
+  const out = whole.reduce((rest, part) => rest.split(part).join(" someone "), String(text).normalize("NFC"));
+  return out.replace(/[\p{L}\p{M}]+/gu, (word) => (parts.some((part) => !NO_SPACES.test(part) && holds(plain(word), part)) ? "someone" : word));
 }
 
 /** What may stand beside a number that is repeated on its own. "5 May", "5 lakh" and "5 days" are something else. */

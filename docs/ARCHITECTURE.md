@@ -90,7 +90,7 @@ flowchart TB
 | Ask / voice | `lib/assistant/ask.js`, `voiceTurn.js`, realtime helpers | Grounded answers, STT→answer→TTS, S2S tools |
 | Privacy | `lib/assistant/llmPrivacy.js` | Redact personal details and cloak amounts before Grok or Claude |
 | Policy | `lib/assistant/policy.js` | What each role may do, limits, `siteLockdownBanner` |
-| Daily | `lib/assistant/daily.js` | Answers about a person's own Daily on the server; its contents go to no AI service |
+| Daily | `lib/assistant/daily.js` | Answers about a person's own Daily on the server; typed, its contents go to no AI service. Asked aloud, the short spoken answer goes to the voice service (see Spoken answers) |
 | Live agent | `lib/assistant/liveSessions.js` | Escalate (everyone but the owner), owner reply |
 | Wording | `lib/assistant/plainQuestion.js`, `sameQuestion.js` | One question can be put in many ways; these read greetings, typing slips, months and everyday wording the same everywhere |
 | Planning | `lib/assistant/planAhead.js`, `goals.js`, `insights.js` | Forecasts, budgets, saving goals, emergency money, debts, investing and where to cut, worked out on the server from the last whole months, with one-time purchases left out |
@@ -99,7 +99,8 @@ flowchart TB
 | A person's own yes | `lib/smartAnswers.js`, `/api/smart-answers` | Holds the notice, its version, and each person's yes to it (`member.smartAnswers`). Only that person can change it. A changed notice or a new service asks again |
 | More about Daily | `lib/assistant/dailyMore.js` | Top categories, what repeats, what grew, one thing against another, and what a price rise does to a usual month |
 | Right kind of answer | `lib/assistant/unplaced.js` | Says so when a word was not understood, instead of giving a total for everything, and stops a total being given to "how do I" or "add this" |
-| Voice privacy | `lib/assistant/voicePrivate.js` | Keeps an answer with an amount, a date or a member's name away from the voice service |
+| Spoken answers | `lib/assistant/aloud.js`, `wordsForVoice` in `llmPrivacy.js` | Makes the short answer that Grok's voice says, with its amounts and dates, for push to talk and live calls. Members' names, emails, phone and account numbers are taken out. The full answer, its rows and its charts are not sent |
+| Voice privacy | `lib/assistant/voicePrivate.js` | For an app that does not ask for spoken amounts: keeps an answer with an amount, a date or a member's name away from the voice service. Also takes out names in letters other than Latin for the others |
 | Staying on topic | `lib/assistant/offTopic.js` | Turns away what is not about Barakah, and other households, before any AI service could see it |
 
 ### Modes

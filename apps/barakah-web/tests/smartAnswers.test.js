@@ -44,7 +44,7 @@ describe("the notice", () => {
   it("has a new number when its words change, so everyone is asked again", () => {
     const words = createHash("sha256").update(JSON.stringify([NOTICE.title, NOTICE.about, NOTICE.parts.map((x) => [x.id, x.title, x.words])])).digest("hex").slice(0, 16);
     // Changed the words? Raise NOTICE_NUMBER in lib/smartAnswers.js, then write the new pair here.
-    expect({ [NOTICE_VERSION]: words }).toEqual({ "1-grok-claude": "f324feb9aeaa2594" });
+    expect({ [NOTICE_VERSION]: words }).toEqual({ "2-grok-claude": "2d615d4fcb48b51b" });
   });
 
   it("names every service a question may go to", () => {

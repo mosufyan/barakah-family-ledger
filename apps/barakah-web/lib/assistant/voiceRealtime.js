@@ -5,7 +5,7 @@ import { memberCanProposeLedgerWrites } from "./permissions.js";
 import { sanitizeAssistantPolicy } from "./policy.js";
 import { resolveGrokApiKey } from "./voiceStt.js";
 import { dayGiven, handleDailyRequest } from "./daily.js";
-import { READ_ALOUD, readAloud } from "./aloud.js";
+import { readAloud, sayThis } from "./aloud.js";
 import { readFollowUp } from "./followUp.js";
 import { askedLately } from "./nextQuestions.js";
 import { answerMember } from "./oneAnswer.js";
@@ -35,10 +35,11 @@ const DAILY_LINES = [
   "Daily is where every transaction is kept, and Family is filled from it. To add, change, move or delete a transaction, call daily_change with their exact words, unless they say it is in Family. The same goes for creating, changing or clearing their budget. Every member may do this, viewers too. It shows a card that they must confirm on the screen; a spoken yes does not save it.",
 ];
 
-/** For apps that read money answers aloud themselves, so the voice service never needs the amounts. */
+/** For apps whose answers are all said by this one voice, amounts included. */
 const ALOUD_LINES = [
-  "This is a spoken conversation. The app itself reads money answers aloud, in its own voice, straight after ledger_read or daily_change. You are never told the amounts. Do not repeat, guess or introduce an answer, and never say it is on the screen.",
+  "This is a spoken conversation. After ledger_read or daily_change you are given the exact words to say. Say them once, with every amount and date as given, and never say the answer is on the screen.",
   "Before calling ledger_read, say nothing, or at most \"One moment.\"",
+  "If they speak while you are talking, stop and listen. Do not finish or repeat what you were saying unless they ask.",
 ];
 
 /**
@@ -410,21 +411,20 @@ function addsToTheWords(args, message) {
  *   llmQuotaAvailable?: boolean,
  *   grokApiKey?: string,
  *   app?: "web" | "ios" | "",
- *   aloud?: boolean, the app can read an answer aloud by itself
+ *   aloud?: boolean, the voice says the short answer with its amounts; an app from before that only hears that it is on the screen
  * }} params
  * @returns {Promise<{ ok: boolean, output?: string, caption?: string, error?: string, draft?: object, guide?: boolean, usedLlm?: boolean,
- *   say?: string, sayLocale?: string, suggestions?: string[], pending?: string, about?: string }>}
- *   Only `output` goes to the voice service. The rest is for the member's own device.
+ *   spoken?: boolean, suggestions?: string[], pending?: string, about?: string }>}
+ *   Only `output` goes to the voice service, with no name of anyone in the household; `spoken` says that it holds the short answer. The rest is for the member's own device.
  */
 export async function runRealtimeLedgerTool(options = {}) {
   const args = Object.fromEntries(Object.entries(options.args || {}).map(([key, value]) => [key, typeof value === "string" ? heard(value) : value]));
   const result = await lookUp({ ...options, args });
-  // Only for this device to read; an app that cannot does not need it.
   const { speak, ...rest } = result;
   // A card still needs a look and a tap, and the Guide's steps are the voice's own to say.
   if (!options.aloud || !result.ok || !result.caption || result.draft || result.guide) return rest;
-  const aloud = readAloud(speak || result.caption, resolveAssistantVoiceLocale(options.locale, options.policy));
-  return aloud ? { ...rest, ...aloud, output: READ_ALOUD } : rest;
+  const aloud = readAloud(speak || result.caption, resolveAssistantVoiceLocale(options.locale, options.policy), [...(options.members || []), options.member]);
+  return aloud ? { ...rest, output: sayThis(aloud.say), spoken: true } : rest;
 }
 
 async function lookUp({

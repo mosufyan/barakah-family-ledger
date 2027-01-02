@@ -211,7 +211,7 @@ function replaceNames(text, names, put) {
   for (const { name, re, short } of nameVariants(names)) {
     out = out.replace(re, (m, ...rest) => {
       const [at, all] = rest.slice(-2);
-      return short && SHORT_WORDS.has(m.toLowerCase()) && /(?:^|[.!?\n])\s*$/.test(all.slice(Math.max(0, at - 6), at)) ? m : put(name);
+      return short && SHORT_WORDS.has(m.toLowerCase()) && /(?:^|[.!?\n])\s*$/.test(all.slice(Math.max(0, at - 6), at)) ? m : put(name, m, at, all);
     });
   }
   return out;
@@ -222,6 +222,32 @@ export function saysName(text, names) {
   let found = false;
   replaceNames(text, names, () => { found = true; return " "; });
   return found;
+}
+
+/** Nine digits or more in any script, with the marks people put in a phone number. Not an amount with its sign or commas. */
+const VOICE_PHONE_RE = /(?<!\p{Nd}|\p{Nd}[.,]|\p{Sc}\s?)\+?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
+const ISO_DAY_RE = /((?<!\p{Nd})(?:19|20)\d\d-\d\d-\d\d(?!\p{Nd}))/u;
+const MONTH_RE = /^(?:april|may|june|july|august)$/i;
+
+/**
+ * One line of a short spoken answer, on its way to the voice service, which says it aloud. Its amounts and dates go, as
+ * the member is there to hear them. Names of people in the household, emails, phone and account numbers do not.
+ * Given before "₹500" becomes "500 rupees": the sign is what tells an amount from a phone number.
+ * @param {string} text @param {string[]} names @param {Map<string, string>} [met] who was met in the lines before
+ */
+export function wordsForVoice(text, names, met = new Map()) {
+  // "Zubaida" and "Zubaida Trial" are the same person.
+  const someone = (name, found, at, all) => {
+    if (MONTH_RE.test(found) && (/^,?\s+\d/.test(all.slice(at + found.length)) || /\d\s+$/.test(all.slice(Math.max(0, at - 4), at)))) return found;
+    const who = (names.find((one) => String(one).toLowerCase().includes(name.toLowerCase())) || name).toLowerCase();
+    if (!met.has(who)) met.set(who, met.size ? "another person" : "one person");
+    return met.get(who);
+  };
+  const shown = String(text || "").replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "").replace(/[\uff01-\uff5e]/g, (one) => one.normalize("NFKC"));
+  return replaceNames(wholeIn(shown), names, someone).replace(SECRETISH_RE, "a code").replace(URL_RE, "a link")
+    // A date beside a count is not a phone number.
+    .split(ISO_DAY_RE).map((part, i) => (i % 2 ? part : part.replace(VOICE_PHONE_RE, (m) => (m.replace(/\P{Nd}/gu, "").length >= PHONE_MIN_DIGITS ? "a private number" : m)))).join("")
+    .replace(/\[redacted-(?:email|mailto)\]/g, "an email address").replace(/\[redacted-account\]/g, "an account number");
 }
 
 /**

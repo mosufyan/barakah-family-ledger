@@ -37,7 +37,7 @@ let yes = off.asking(true)
 check(yes["on"] as? Bool == true && yes["notice"] as? String == off.notice.version && yes.count == 2, "a yes says which notice it is for")
 check(web.contains(off.state) && web.contains(changed { $0["on"] = true }!.state), "the switch's words are the website's")
 for words in ["Your household does not have this", "The Barakah admin decides that. ", "You turned it on before, so it works again if they bring it back.", "The assistant works without it.", "Turn it off"] { check(web.contains(words) && view.contains(words), "both say “\(words)”") }
-for words in ["An AI service can help with how you ask. Read what is sent, then decide.", "Turn on", "Not now"] { check(offer.contains(words) && view.contains(words), "both offers say “\(words)”") }
+for words in ["Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now.", "Turn on", "Not now"] { check(offer.contains(words) && view.contains(words), "both offers say “\(words)”") }
 print("\(passed) right, \(failed) wrong"); exit(failed == 0 ? 0 : 1)
 S
 swiftc -o "$work/check" "$work/main.swift" Barakah/SmartAnswerWords.swift

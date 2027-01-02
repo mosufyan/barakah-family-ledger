@@ -20,7 +20,7 @@ export function aiAnswer(on) {
     `- **${on ? "What is sent" : "What would be sent if it were on"}:** most of what you type or say to me, and today's date. It goes to Grok, made by xAI, or Claude, made by Anthropic. It helps me understand the question; I work out the answer myself.`,
     "- **Hidden first:** amounts, the names of people in your household, email addresses and phone numbers. Other words go as you typed them, such as a shop or a friend's name.",
     "- **Never sent for this:** your transactions, balances, totals and my answers.",
-    "- **Speaking aloud is separate:** Ask aloud and live calls send the recording to Grok's voice service, whether this is on or off.", "",
+    "- **Speaking aloud is separate:** Ask aloud and live calls send the recording of what you say to Grok's voice service, made by xAI, whether this is on or off. My short spoken answer goes there too, with its amounts, so that it can be said. The names of people in your household are left out of it.", "",
     `You can turn it ${on ? "off" : "on"} at any time in **Settings › Understand me better** (on an iPhone, behind your profile button at the top). Nobody can turn it on for you.`,
   ].join("\n");
 }

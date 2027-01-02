@@ -213,7 +213,7 @@ const ON_SCREEN = {
   "ar-SA": "الإجابة على شاشتك.",
 };
 
-/** Said instead of an answer that names entries or people, which the voice service must not get. */
+/** Said instead of an answer with amounts, entries or people, for an app that does not ask for spoken amounts. */
 export function onScreenVoiceLine(id) {
   return ON_SCREEN[getVoiceLocale(id).id] || ON_SCREEN["en-US"];
 }
