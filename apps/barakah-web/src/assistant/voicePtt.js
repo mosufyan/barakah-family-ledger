@@ -5,8 +5,7 @@
 
 import { assistantIcons } from "./icons.js";
 import { plural } from "../words.js";
-import { canReadAloud, ownVoice } from "./voiceS2s.js";
-import { paintVoiceWaveform } from "./voiceStage.js";
+import { paintVoiceWaveform, setVoiceState } from "./voiceStage.js";
 
 /**
  * @param {{ remainingVoice?: number | null }} [params]
@@ -36,34 +35,15 @@ function pickRecorderMime() {
   return "";
 }
 
-/** Reads on this device alone, until it ends or is cut off. Without a voice of its own it stays silent. */
-function speakOnDevice(text, locale) {
-  const voice = ownVoice(locale);
-  if (!voice || typeof window === "undefined") return Promise.resolve();
-  const words = String(text || "").slice(0, 600);
-  return new Promise((done) => {
-    const utter = new SpeechSynthesisUtterance(words);
-    utter.voice = voice;
-    utter.lang = voice.lang;
-    utter.onend = done;
-    utter.onerror = done;
-    // Some browsers never say that they finished.
-    setTimeout(done, 4000 + words.length * 120);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter);
-  });
-}
-
 /**
  * @param {string} base64
  * @param {string} [mimeType]
- * @param {{ onReady?: (audio: HTMLAudioElement) => void }} [hooks]
+ * @param {{ onReady?: (audio: HTMLAudioElement, finish: () => void) => void }} [hooks]
  */
 function playBase64Audio(base64, mimeType, hooks = {}) {
   if (!base64 || typeof Audio === "undefined") return Promise.resolve();
   const src = `data:${mimeType || "audio/mpeg"};base64,${base64}`;
   const audio = new Audio(src);
-  hooks.onReady?.(audio);
   return new Promise((resolve) => {
     const finish = () => {
       audio.removeEventListener("ended", finish);
@@ -75,12 +55,18 @@ function playBase64Audio(base64, mimeType, hooks = {}) {
       // Interrupted via pause()/src clear — treat as done so the turn can exit.
       if (audio.paused) finish();
     };
+    // Cut off, the player may never say that it stopped.
+    hooks.onReady?.(audio, finish);
     audio.addEventListener("ended", finish);
     audio.addEventListener("error", finish);
     audio.addEventListener("pause", onPause);
     void audio.play().catch(() => finish());
   });
 }
+
+const READY = "Hold the button and ask, or tap it to start and again to send";
+/** A press shorter than this is a tap. */
+const TAP_MS = 400;
 
 /**
  * @param {{
@@ -123,8 +109,25 @@ export function wireVoicePtt(opts) {
   let speakPulse = null;
   /** @type {HTMLAudioElement | null} */
   let playbackAudio = null;
+  /** @type {(() => void) | null} */
+  let playbackDone = null;
   /** @type {AbortController | null} */
   let turnAbort = null;
+  /** When the button went down. A short press leaves it listening until the next one. */
+  let pressedAt = 0;
+  let starting = false;
+  let gone = false;
+  const stopBtn = stageRoot.querySelector("[data-assistant-stop]");
+  const isMine = () => stageRoot.getAttribute("data-voice-path") !== "live";
+
+  /** What it is doing now, on the orb and in a word. */
+  function showState() {
+    if (!isMine()) return;
+    const state = recording ? "listening" : speaking ? "speaking" : busy ? "thinking" : muted ? "muted" : "idle";
+    // Someone on a keyboard goes on to the microphone, not to the top of the page.
+    if (!speaking && stopBtn && document.activeElement === stopBtn) micBtn?.focus();
+    setVoiceState(stageRoot, state);
+  }
 
   function setWave(level, active) {
     paintVoiceWaveform(stageRoot, level, active);
@@ -136,7 +139,7 @@ export function wireVoicePtt(opts) {
       if (show && msg) statusEl.removeAttribute("hidden");
       else statusEl.setAttribute("hidden", "hidden");
     }
-    opts.onStatus?.(msg || "");
+    if (isMine()) opts.onStatus?.(msg || "");
   }
 
   function setInterruptVisible(on) {
@@ -151,6 +154,7 @@ export function wireVoicePtt(opts) {
   }
 
   function setMicState() {
+    showState();
     if (!(micBtn instanceof HTMLElement)) return;
     micBtn.classList.toggle("is-recording", recording);
     micBtn.classList.toggle("is-speaking", speaking && !recording);
@@ -163,10 +167,10 @@ export function wireVoicePtt(opts) {
     micBtn.setAttribute(
       "aria-label",
       recording
-        ? "Release to send voice question"
+        ? "Send what I said"
         : speaking || busy
-          ? "Hold to interrupt and ask another question"
-          : "Hold to talk"
+          ? "Stop, and ask something else"
+          : "Ask aloud"
     );
   }
 
@@ -225,6 +229,8 @@ export function wireVoicePtt(opts) {
         /* ignore */
       }
       playbackAudio = null;
+      playbackDone?.();
+      playbackDone = null;
     }
   }
 
@@ -246,11 +252,10 @@ export function wireVoicePtt(opts) {
       }
       turnAbort = null;
     }
-    if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
     setWave(0, false);
     setInterruptVisible(false);
     setMicState();
-    setStatus("Hold the mic, ask a question, then release", true);
+    setStatus(READY, true);
   }
 
   async function stopRecordingAndSend() {
@@ -273,20 +278,20 @@ export function wireVoicePtt(opts) {
     chunks = [];
     setMicState();
     if (!blob.size) {
-      setStatus("No audio captured.", true);
+      setStatus("Nothing was heard. Try again.", true);
       return;
     }
     busy = true;
     setInterruptVisible(true);
     setMicState();
-    setStatus("Thinking… hold mic to cancel", true);
+    setStatus("Looking it up", true);
     const abort = new AbortController();
     turnAbort = abort;
     try {
       const res = await opts.submitTurn({
         audio: blob,
         locale: opts.getLocale(),
-        aloud: canReadAloud(opts.getLocale()),
+        aloud: true,
         signal: abort.signal,
       });
       if (myGen !== turnGen || abort.signal.aborted) return;
@@ -294,27 +299,25 @@ export function wireVoicePtt(opts) {
       if (res?.answer && opts.onAssistantAnswer) opts.onAssistantAnswer(String(res.answer), res);
       if (res?.remaining && opts.onRemaining) opts.onRemaining(res.remaining);
       const isMuted = muted || opts.muted?.();
-      if (!isMuted) {
+      if (!isMuted && res?.audioBase64) {
         speaking = true;
         setMicState();
-        setStatus("Speaking… hold mic to interrupt", true);
+        setStatus("Tap to stop, or ask something else", true);
         startSpeakPulse();
-        if (res?.audioBase64) {
-          await playBase64Audio(res.audioBase64, res.audioMimeType, {
-            onReady: (audio) => {
-              playbackAudio = audio;
-            },
-          });
-        } else if (res?.say) {
-          await speakOnDevice(res.say, res.sayLocale);
-        }
+        await playBase64Audio(res.audioBase64, res.audioMimeType, {
+          onReady: (audio, finish) => {
+            playbackAudio = audio;
+            playbackDone = finish;
+          },
+        });
       }
       if (myGen !== turnGen) return;
       speaking = false;
       stopSpeakPulse();
       playbackAudio = null;
+      playbackDone = null;
       setWave(0, false);
-      setStatus("Hold the mic, ask a question, then release", true);
+      setStatus(READY, true);
     } catch (err) {
       if (myGen !== turnGen || abort.signal.aborted) return;
       const aborted =
@@ -335,15 +338,20 @@ export function wireVoicePtt(opts) {
   }
 
   async function startRecording() {
-    if (recording || typeof navigator === "undefined" || !navigator.mediaDevices) return;
+    if (recording || starting || typeof navigator === "undefined" || !navigator.mediaDevices) return;
     // Counter-question: cut off thinking/speaking immediately, then record the new ask.
     if (busy || speaking) interruptReply();
     if (typeof MediaRecorder === "undefined") {
       setStatus("Voice recording is not supported in this browser.", true);
       return;
     }
+    starting = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gone) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       chunks = [];
       const mime = pickRecorderMime();
       recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
@@ -354,20 +362,41 @@ export function wireVoicePtt(opts) {
       recording = true;
       setMicState();
       startMeter(stream);
-      setStatus("Listening… release to send", true);
+      setStatus("Let go, or tap again, to send", true);
     } catch {
-      setStatus("Microphone permission denied.", true);
+      setStatus("The microphone is not allowed. Allow it in your browser, then try again.", true);
+    } finally {
+      starting = false;
     }
   }
 
   function onMicDown(ev) {
     ev.preventDefault();
+    if (recording) {
+      pressedAt = 0;
+      return;
+    }
+    pressedAt = Date.now();
+    // Sliding off the button while holding it still ends there.
+    try { micBtn.setPointerCapture(ev.pointerId); } catch { /* a press with no pointer of its own */ }
     void startRecording();
   }
 
   function onMicUp(ev) {
     ev.preventDefault();
+    // A tap, or a press while the browser was still asking for the microphone: it listens until the next tap.
+    if (recording && Date.now() - pressedAt > TAP_MS) void stopRecordingAndSend();
+  }
+
+  /** A key, or anything else that is not a finger or a mouse: those are handled above. */
+  function onMicClick(ev) {
+    if (ev.detail) return;
     if (recording) void stopRecordingAndSend();
+    else void startRecording();
+  }
+
+  function onStop() {
+    if (speaking) interruptReply();
   }
 
   function onInterruptClick(ev) {
@@ -395,17 +424,15 @@ export function wireVoicePtt(opts) {
     opts.onMutedChange?.(muted);
     if (muted) {
       stopPlaybackAudio();
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
       speaking = false;
       stopSpeakPulse();
       setWave(0, false);
       setInterruptVisible(false);
       setMicState();
-      setStatus("Replies muted — tap speaker to unmute", true);
+      setStatus("Answers are shown, not spoken", true);
     } else {
-      setStatus("Hold the mic, ask a question, then release", true);
+      setMicState();
+      setStatus(READY, true);
     }
     paintMuteButton();
   }
@@ -428,6 +455,8 @@ export function wireVoicePtt(opts) {
     micBtn.addEventListener("pointerup", onMicUp);
     micBtn.addEventListener("pointercancel", onMicUp);
   }
+  micBtn?.addEventListener("click", onMicClick);
+  stopBtn?.addEventListener("click", onStop);
   interruptBtn?.addEventListener("click", onInterruptClick);
   // Delegate from the PTT root so taps on the SVG icon still toggle mute.
   root.addEventListener("click", onRootClick);
@@ -435,16 +464,19 @@ export function wireVoicePtt(opts) {
   setWave(0, false);
   setMicState();
   setStatus(
-    muted ? "Replies muted — tap speaker to unmute" : "Hold the mic, ask a question, then release",
+    muted ? "Answers are shown, not spoken" : READY,
     true
   );
 
   return () => {
+    gone = true;
     if (micBtn instanceof HTMLElement) {
       micBtn.removeEventListener("pointerdown", onMicDown);
       micBtn.removeEventListener("pointerup", onMicUp);
       micBtn.removeEventListener("pointercancel", onMicUp);
     }
+    micBtn?.removeEventListener("click", onMicClick);
+    stopBtn?.removeEventListener("click", onStop);
     interruptBtn?.removeEventListener("click", onInterruptClick);
     root.removeEventListener("click", onRootClick);
     interruptReply();

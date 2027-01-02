@@ -67,7 +67,7 @@ export async function keepBarakahCurrent({ member, book, today, opened = false, 
     if (mixed && !live) { stuck(); return false; }
     const day = dayGiven(today);
     // What they keep private is read now, as it is saved, and never counts in a worth the others see.
-    const hidden = new Set(book.settings?.invest?.some((x) => x.show === "worth") ? (await readDailyBook(member.id)).share.private : []);
+    const hidden = new Set(book.settings?.zakat?.share || book.settings?.invest?.some((x) => x.show === "worth") ? (await readDailyBook(member.id)).share.private : []);
     for (let turn = 0; turn < TURNS; turn += 1) {
       // Several people saving at once each take a turn, a moment apart.
       if (turn) await new Promise((done) => { setTimeout(done, Math.random() * 60 * Math.min(turn, 8)); });
@@ -105,15 +105,15 @@ export async function planWith(book, day) {
   return { state, rates: { ...live, months, years: fixedRates(state, Number(day.slice(0, 4))) }, room: countriesFor(state, book).room };
 }
 
-/** Takes what someone shows of their investments' worth out of Family, before they leave the household. */
+/** Takes what someone shows of their investments' worth, and what they add to Zakat, out of Family, before they leave the household. */
 export async function dropWorth(memberId, by) {
   for (let turn = 0; turn < TURNS; turn += 1) {
     if (turn) await new Promise((done) => { setTimeout(done, Math.random() * 60 * Math.min(turn, 8)); });
     const row = await readLedgerRow();
-    const shown = row.payload?.investWorth;
-    if (!row.updated_at || !shown || !Object.values(shown).some((people) => Object.hasOwn(people, memberId))) return;
-    const investWorth = Object.fromEntries(Object.entries(shown).map(([code, { [memberId]: _gone, ...others }]) => [code, others]));
-    const ledger = prepareLedgerForCloud({ ...row.payload, investWorth });
+    const has = (shown) => Object.values(shown ?? {}).some((people) => people && Object.hasOwn(people, memberId));
+    if (!row.updated_at || !(has(row.payload?.investWorth) || has(row.payload?.zakatMoney))) return;
+    const without = (shown) => Object.fromEntries(Object.entries(shown ?? {}).map(([key, { [memberId]: _gone, ...others }]) => [key, others]));
+    const ledger = prepareLedgerForCloud({ ...row.payload, investWorth: without(row.payload.investWorth), zakatMoney: without(row.payload.zakatMoney) });
     if (await writeLedger({ ledger, memberId: by, baseUpdatedAt: row.updated_at })) return;
   }
   throw new Error("family_busy");

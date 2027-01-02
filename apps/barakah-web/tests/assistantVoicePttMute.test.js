@@ -15,7 +15,8 @@ describe("PTT speaker mute", () => {
     expect(pttSrc).toMatch(/setMuted\(!muted\)/);
     expect(pttSrc).toMatch(/data-assistant-ptt-mute/);
     expect(pttSrc).toMatch(/stopPlaybackAudio/);
-    expect(pttSrc).toMatch(/speechSynthesis\.cancel/);
+    // One voice: the browser's own never speaks.
+    expect(pttSrc).not.toMatch(/speechSynthesis|SpeechSynthesis/);
   });
 
   it("widget keeps voiceMuted and paints header mute in PTT mode", () => {

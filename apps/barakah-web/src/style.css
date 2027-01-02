@@ -7564,27 +7564,6 @@ html[data-theme="dark"] .assistant-locale-chip {
   gap: 0.45rem;
 }
 
-.assistant-thinking-dots {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.assistant-thinking-dots i {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--brand-text);
-  animation: assistantThinking 1.2s ease-in-out infinite;
-}
-
-.assistant-thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
-.assistant-thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes assistantThinking {
-  0%, 60%, 100% { opacity: 0.3; transform: none; }
-  30% { opacity: 1; transform: translateY(-3px); }
-}
-
 .assistant-widget-send:disabled {
   opacity: 0.55;
   cursor: wait;
@@ -7649,8 +7628,7 @@ html[data-theme="dark"] .assistant-locale-chip {
 /* Reduced motion: fade instead of spin, so it still reads as working. */
 @media (prefers-reduced-motion: reduce) {
   .fl-loading--overlay { animation: none; }
-  .fl-loading-ring,
-  .assistant-thinking-dots i { animation: flLoadingPulse 1.6s ease-in-out infinite; }
+  .fl-loading-ring { animation: flLoadingPulse 1.6s ease-in-out infinite; }
 }
 
 /* —— Headings, dropdowns, tables: shared polish —— */
@@ -8413,3 +8391,132 @@ span.zakat-small { display: block; }
 .zakat-copy .d-badge { flex: none; margin-right: 0.6rem; }
 .zakat-copy > span:not(.d-badge) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .d-form-body > .d-pair { align-items: center; }
+
+/* Zakat from 2027 on: the main page, the page behind each line, and its pictures. */
+.zk :is(h2, h3, p, ul, ol, figure), .daily-sheet :is(.zk-rows, .zk-small, .zk-private) { margin: 0; }
+.zk :is(ul, ol) { padding: 0; list-style: none; }
+.zk-two { display: grid; gap: 1rem; align-items: start; }
+.zk-two > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+@media (min-width: 1000px) { .zk-two { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.zk-total { font: 600 1.15rem var(--font); font-variant-numeric: tabular-nums; flex: none; }
+.zk .d-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zk .d-row > .d-icon, .zk-turn .d-icon { width: 1.05rem; height: 1.05rem; color: var(--brand-text); flex: none; }
+.zk .d-row:focus-visible, .zk summary:focus-visible, .zk-choice:focus-visible, .zk-link:focus-visible, .zk-pill:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.zk-sums { display: grid; gap: 0.7rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.zk-sums .is-strong > span:first-child, .daily-sheet .d-pair.is-strong > span:first-child { color: var(--ink); }
+.zk-sums .zk-due strong { font-size: 1.15rem; }
+.zk-small { margin: 0; font-size: 0.88rem; color: var(--muted); overflow-wrap: anywhere; }
+.zk-small.is-bad { color: var(--coral); }
+.zk-head { margin: 0.25rem 0 0; }
+.b-page .zk-head, .daily-sheet .zk-head { font: 600 1rem var(--font); color: var(--muted); }
+.zk-flag { width: 2.1rem; flex: none; text-align: center; font-size: 1.35rem; line-height: 1; }
+.zk-flags { font-size: 1.1rem; }
+.zk-land > summary { list-style: none; cursor: pointer; }
+.zk-land > summary::-webkit-details-marker, .zk-about > summary::-webkit-details-marker { display: none; }
+.zk-land + .zk-land { margin-top: 0.35rem; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); padding-top: 0.35rem; }
+.zk-turn { display: inline-grid; transition: transform 0.2s ease; }
+details[open] > summary > .zk-turn { transform: rotate(90deg); }
+.zk-land > :is(ul, p, h3, .zk-link) { margin-left: 2.85rem; }
+.zk-rows > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+.zk-rows > .d-row { flex-wrap: wrap; row-gap: 0.25rem; }
+.zk-rows > .d-row > .d-row-words { flex: 1 1 5rem; }
+.zk-rows > .d-row > .d-row-end { margin-left: auto; }
+.zk-link { display: inline-flex; align-items: center; gap: 0.55rem; text-align: left; }
+.zk-link .d-icon { width: 1.15rem; height: 1.15rem; flex: none; }
+.zk .zk-pill { min-height: 2.75rem; padding: 0 0.9rem; border: 0; border-radius: 999px; background: var(--surface); color: var(--brand-text); font-weight: 600; font-size: 0.9rem; box-shadow: none; }
+.zk .zk-pill.is-danger { color: var(--coral); }
+[data-theme="dark"] .zk .zk-pill.is-danger { color: #ff9d8a; }
+.zk .zk-pill.is-asking { background: var(--brand); color: var(--on-brand); }
+.zk-tools { display: flex; gap: 0.4rem; flex: 1 0 100%; justify-content: flex-end; }
+.zk .zk-toggle { padding: 0.5rem 0; min-height: 3.5rem; gap: 0.65rem; background: transparent; }
+.zk-toggle > .d-row-words { flex: 1 1 0; }
+.zk-toggle > .d-badge { margin: 0; }
+.zk-toggle > .d-amount { margin-left: auto; }
+.zk-toggle input:disabled { opacity: 0.55; cursor: progress; }
+.zk-toggle input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.zk-choices { display: grid; gap: 0.5rem; }
+.zk .zk-choice { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3.75rem; padding: 0.55rem 0.8rem; text-align: left; color: inherit; background: transparent; border: 2px solid var(--line); border-radius: 1.1rem; box-shadow: none; }
+.zk .zk-choice[aria-pressed="true"] { border-color: var(--brand-text); background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
+.zk .zk-choice:disabled { opacity: 1; cursor: default; }
+.zk-choice > i { width: 1.6rem; height: 1.6rem; flex: none; display: grid; place-items: center; border: 2px solid var(--brand-text); border-radius: 50%; }
+.zk-choice[aria-pressed="true"] > i { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.zk-choice > i .d-icon { width: 1rem; height: 1rem; }
+.zk-choice .d-row-words { font-weight: 600; }
+.zk-choice small { font-weight: 400; }
+.zk-new-money { display: grid; gap: 0.6rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.zk-adds { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+.zk .zk-adds button { display: grid; justify-items: center; gap: 0.45rem; padding: 0.9rem 0.5rem; border: 0; border-radius: 1.1rem; background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: none; }
+.zk .zk-adds button:not(:disabled):hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
+.zk-about > summary { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; cursor: pointer; list-style: none; }
+.zk-about > summary h2 { flex: 1; min-width: 0; }
+.zk .zk-about { display: block; }
+.zk .zk-about > ul { margin-top: 0.85rem; }
+.zk .zk-about > .zk-private { margin-top: 1rem; }
+.zk-about > ul { display: grid; gap: 0.7rem; counter-reset: zk; }
+.zk-about li { display: grid; grid-template-columns: 1.7rem minmax(0, 1fr); gap: 0.65rem; counter-increment: zk; line-height: 1.5; }
+.zk-about li::before { content: counter(zk); display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #2F7FBF; color: #fff; font-weight: 700; font-size: 0.86rem; }
+.zk-about li:nth-child(4n + 2)::before { background: #2A8570; }
+.zk-about li:nth-child(4n + 3)::before { background: #B3541F; }
+.zk-about li:nth-child(4n + 4)::before { background: #7A5FC8; }
+.zk-private { display: flex; align-items: start; gap: 0.6rem; padding: 0.75rem 0.9rem; border-radius: 1rem; background: color-mix(in srgb, #3D8A5F 15%, var(--card)); font-size: 0.94rem; }
+.zk-private .d-icon { flex: none; width: 1.15rem; height: 1.15rem; color: var(--ok); }
+.zk-back { justify-self: start; background: rgba(255, 255, 255, 0.16) !important; }
+.zk-top h1:focus { outline: none; }
+@media (max-width: 359px) { .b-hero.zk-top .b-top h1 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; } }
+.zk-figure figcaption { display: grid; gap: 0.2rem; }
+.zk-bars, .zk-key { display: grid; gap: 0.8rem; }
+.zk-bars li { display: grid; gap: 0.3rem; }
+.zk-bar-words, .zk-key li { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.zk-bar-words strong, .zk-key strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zk-bar { display: block; height: 1rem; border-radius: 999px; background: var(--paper-deep); overflow: hidden; }
+.zk-bar i { display: block; height: 100%; min-width: 0.25rem; margin-left: min(var(--from), calc(100% - 0.25rem)); width: var(--size); border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 72%, #fff), var(--tint)); }
+.zk-bars .is-less i { background: repeating-linear-gradient(-45deg, var(--tint) 0 0.4rem, color-mix(in srgb, var(--tint) 55%, #fff) 0.4rem 0.7rem); }
+.zk-bars .is-total { padding-top: 0.8rem; border-top: 1px solid var(--line); font-weight: 700; }
+.zk-bars .is-total i { background: linear-gradient(90deg, #2FB79A, #F2C14E); }
+.zk-flow { display: grid; gap: 1rem; }
+.zk-flow svg { display: block; width: 100%; height: 11rem; }
+@media (min-width: 600px) { .zk-flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; } }
+.zk-key li { padding-left: 1.4rem; position: relative; }
+.zk-key li::before { content: ""; position: absolute; left: 0; top: 0.3rem; width: 0.85rem; height: 0.85rem; border-radius: 0.3rem; background: var(--tint); }
+.zk-year { display: grid; gap: 0; }
+.zk-year li { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: 0.85rem; align-items: center; position: relative; padding: 0.55rem 0; }
+.zk-year li + li::before { content: ""; position: absolute; left: 1.5rem; top: -0.45rem; height: 0.95rem; width: 0.25rem; border-radius: 1rem; background: var(--tint); }
+.zk-year svg { width: 3.25rem; height: 3.25rem; }
+.zk-year p { color: var(--muted); font-size: 0.94rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .zk-bar i { animation: zk-grow 0.7s ease-out both; transform-origin: left; }
+  @keyframes zk-grow { from { transform: scaleX(0); } }
+}
+@media (prefers-reduced-motion: reduce) { .zk-turn { transition: none; } }
+@media (forced-colors: active) { .zk-bar i, .zk-key li::before, .zk-year svg, .zk-flow svg { forced-color-adjust: none; } }
+/* The window for one weight of gold or silver, and one debt. */
+.zk-metal { display: grid; gap: 0.25rem; }
+.zk-metal > :is(ul, .zk-link) { margin-left: 2.85rem; }
+.zk-metal-sum { padding: 0.25rem 0 0.5rem; }
+.zk-unit { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.zk-unit input { flex: 1; }
+.zk-unit > span { color: var(--muted); flex: none; }
+.daily-sheet .d-field:focus-within { outline: 3px solid var(--accent); outline-offset: -2px; }
+.zk-shares { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.zk-shares legend { padding: 0 0 0.5rem; }
+.zk-shares label { display: flex; align-items: center; gap: 0.65rem; min-height: 3.25rem; padding: 0.4rem 0.9rem; border-radius: 1rem; background: var(--card); cursor: pointer; }
+.zk-shares label > span { flex: 1; min-width: 0; }
+.zk-shares small { display: block; }
+.zk-shares strong { font-variant-numeric: tabular-nums; }
+.zk-shares input { width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0; flex: none; accent-color: var(--brand-text); }
+.zk-shares label:has(:checked) { box-shadow: inset 0 0 0 2px var(--brand-text); }
+.zk-shares label:last-of-type { grid-column: 1 / -1; }
+.zk-shared { display: grid; gap: 0.5rem; }
+.zk-shared .d-pair { background: var(--card); border-radius: 1rem; padding: 0.6rem 0.9rem; align-items: center; }
+@media (max-width: 480px) {
+  .zk-land > :is(ul, p, h3, .zk-link), .zk-metal > :is(ul, .zk-link) { margin-left: 0.35rem; }
+  .zk .zk-debt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .zk .zk-debt .zk-pill { grid-column: 2 / -1; justify-self: end; }
+}
+@media (max-width: 400px) {
+  .zk .zk-lines .d-row, .zk .zk-toggle { gap: 0.5rem; }
+  .zk .zk-lines .d-badge { width: 2.1rem; height: 2.1rem; }
+  .zk .zk-lines .d-row-words { font-size: 0.96rem; }
+}
+/* A longer button, such as Count my money, stays on one line on a phone. */
+.daily-sheet .d-form > header > button { white-space: nowrap; }

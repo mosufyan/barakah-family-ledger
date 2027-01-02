@@ -262,8 +262,6 @@ async function postHandler(request) {
         ...(turn.pendingWrite ? { pendingWrite: turn.pendingWrite } : {}),
         ...(turn.about ? { about: turn.about } : {}),
         ...(turn.suggestions ? { suggestions: turn.suggestions } : {}),
-        // For the member's own device to read aloud.
-        ...(turn.say ? { say: turn.say, sayLocale: turn.sayLocale } : {}),
         ttsProvider: turn.ttsProvider || "none",
         audioBase64: turn.audioBase64,
         audioMimeType: turn.audioMimeType,

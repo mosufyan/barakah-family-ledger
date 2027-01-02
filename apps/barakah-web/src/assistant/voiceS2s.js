@@ -5,7 +5,7 @@
 
 import { assistantIcons } from "./icons.js";
 import { plural } from "../words.js";
-import { paintVoiceWaveform } from "./voiceStage.js";
+import { paintVoiceWaveform, setVoiceState } from "./voiceStage.js";
 
 /**
  * @param {{ remainingS2sMinutes?: number | null, remainingS2sSessions?: number | null }} [params]
@@ -32,16 +32,6 @@ export function renderVoiceS2sBar({ remainingS2sMinutes = null, remainingS2sSess
   <p class="assistant-s2s-status muted" data-assistant-s2s-status="1" hidden></p>
 </div>`;
 }
-
-/** A voice that works on this device alone. Others send the words away to be spoken. */
-export function ownVoice(locale) {
-  const voices = globalThis.speechSynthesis?.getVoices?.().filter((v) => v.localService) || [];
-  const language = String(locale || "en-US").toLowerCase().replace("_", "-");
-  const of = (v) => v.lang.toLowerCase().replace("_", "-");
-  return voices.find((v) => of(v) === language) || voices.find((v) => of(v).split("-")[0] === language.split("-")[0]) || null;
-}
-/** Fixed answers are in English in every language's call, so both voices are needed. */
-export const canReadAloud = (locale) => Boolean(ownVoice(locale) && ownVoice("en-US"));
 
 function floatTo16BitPCM(input) {
   const buffer = new ArrayBuffer(input.length * 2);
@@ -83,16 +73,21 @@ export const S2S_LOCAL_BARGE_RMS = 0.045;
 /** Consecutive ScriptProcessor frames needed before local barge-in fires. */
 export const S2S_LOCAL_BARGE_FRAMES = 2;
 
+/** Closes a question whose answer was cut off. Left open, the voice would go on waiting for it. */
+const CUT_OFF = "The member cut this off before it was said. Do not say it or mention it. Listen to what they say next.";
+
 export class GrokRealtimeVoiceSession {
   /**
    * @param {Record<string, unknown>} bootstrap
    * @param {{
    *   onStatus?: (status: string) => void,
+   *   onState?: (state: "listening" | "thinking" | "speaking") => void,
+   *   onEnded?: () => void, the line was closed from the other side
    *   onTranscript?: (role: 'member' | 'assistant', text: string) => void,
    *   onError?: (message: string) => void,
    *   onAudioLevel?: (level: number, source: 'mic' | 'playback') => void,
-   *   onLedgerReadTool?: (question: string) => Promise<string>,
-   *   onLedgerWriteTool?: (args: Record<string, unknown>) => Promise<string>,
+   *   onLedgerReadTool?: (question: string) => Promise<string | { output: string, spoken?: boolean }>,
+   *   onLedgerWriteTool?: (args: Record<string, unknown>, name: string) => Promise<string | { output: string, spoken?: boolean }>,
    * }} handlers
    */
   constructor(bootstrap, handlers = {}) {
@@ -118,40 +113,30 @@ export class GrokRealtimeVoiceSession {
     this.localBargeFrames = 0;
     this.responseAudioStartedAt = 0;
     this.responseAudioPlayedMs = 0;
-    /** Reading amounts aloud on this device: until it ends, the microphone sends only silence. */
-    this.reading = false;
+    /** How long the sound received for this reply is, heard or not. */
+    this.responseAudioMs = 0;
+    /** Questions to the app that are not answered yet, by call id. */
+    this.openCalls = new Set();
+    /** A reply has been asked for and has not begun: whether its words are on the screen already, or null. */
+    this.owed = null;
+    /** That reply was cut off before it began: it is dropped when it comes. */
+    this.dropNext = false;
+    /** The reply whose words the screen already shows in full. */
+    this.shownResponseId = null;
   }
 
-  /** Reads an answer aloud here, once what the assistant is saying has ended. */
-  async readAloud(text, locale) {
-    const voice = ownVoice(locale);
-    if (!voice || this.closed) return;
-    const generation = this.turnGeneration;
-    this.reading = true;
-    const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
-    try {
-      while (this.playingSources.size && !this.closed) await wait(100);
-      if (this.closed || this.turnGeneration !== generation) return;
-      this.handlers.onStatus?.("Assistant speaking…");
-      await new Promise((done) => {
-        const words = new SpeechSynthesisUtterance(text);
-        words.voice = voice;
-        words.lang = voice.lang;
-        words.onend = done;
-        words.onerror = done;
-        // Some browsers never say that they finished.
-        setTimeout(done, 4000 + text.length * 120);
-        this.stopReading = () => { speechSynthesis.cancel(); done(undefined); };
-        speechSynthesis.cancel();
-        speechSynthesis.speak(words);
-      });
-      // Its echo in the room dies away before the microphone counts again.
-      await wait(350);
-    } finally {
-      this.stopReading = null;
-      this.reading = false;
-      if (!this.closed) this.handlers.onStatus?.("Listening — speak naturally");
-    }
+  /** What the call is doing, in a word and in a line. @param {"listening" | "thinking" | "speaking"} state */
+  say(state) {
+    this.handlers.onState?.(state);
+    this.handlers.onStatus?.({ listening: "Just start talking", thinking: "Looking it up", speaking: "Talk over it, or tap to stop" }[state]);
+  }
+
+  /** The reply is over: all of it was sent, and all of it was heard. */
+  replyEnded() {
+    this.assistantSpeaking = false;
+    this.localBargeFrames = 0;
+    this.activeOutputItemId = null;
+    this.say(this.openCalls.size || this.owed ? "thinking" : "listening");
   }
 
   /**
@@ -171,14 +156,13 @@ export class GrokRealtimeVoiceSession {
   async start() {
     if (this.ws) return;
     this.closed = false;
-    this.handlers.onStatus?.("Connecting…");
+    this.handlers.onStatus?.("Starting the call");
 
     const token = String(this.bootstrap.token || "");
     const wsUrl = String(this.bootstrap.wsUrl || "");
     const protocols = [`xai-client-secret.${token}`];
     this.ws = new WebSocket(wsUrl, protocols);
     this.ws.addEventListener("open", () => {
-      this.handlers.onStatus?.("Connected — configuring…");
       this.applySessionConfig();
     });
     this.ws.addEventListener("message", (event) => {
@@ -188,8 +172,9 @@ export class GrokRealtimeVoiceSession {
       this.handlers.onError?.("Live voice connection failed.");
     });
     this.ws.addEventListener("close", () => {
-      this.handlers.onStatus?.("Disconnected");
+      const dropped = !this.closed;
       void this.stop();
+      if (dropped) this.handlers.onEnded?.();
     });
 
     await this.startMic();
@@ -226,7 +211,6 @@ export class GrokRealtimeVoiceSession {
 
   async stop() {
     this.closed = true;
-    this.stopReading?.();
     this.clearPlayback();
     try {
       this.processor?.disconnect();
@@ -257,6 +241,10 @@ export class GrokRealtimeVoiceSession {
     this.localBargeFrames = 0;
     this.responseAudioStartedAt = 0;
     this.responseAudioPlayedMs = 0;
+    this.openCalls.clear();
+    this.owed = null;
+    this.dropNext = false;
+    this.shownResponseId = null;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.close();
     this.ws = null;
   }
@@ -266,19 +254,34 @@ export class GrokRealtimeVoiceSession {
    * Safe to call repeatedly (server VAD + local mic barge-in).
    */
   interruptAssistant() {
-    const hadActive = Boolean(this.activeResponseId) || this.assistantSpeaking || this.playingSources.size > 0;
+    const unfinished = Boolean(this.activeResponseId || this.owed || this.assistantSpeaking);
+    const hadActive = unfinished || this.playingSources.size > 0 || this.openCalls.size > 0;
     if (this.activeResponseId) this.cancelledResponseIds.add(this.activeResponseId);
     this.turnGeneration += 1;
     this.suppressPlayback = true;
     this.assistantSpeaking = false;
     this.localBargeFrames = 0;
     this.clearPlayback();
+    if (this.owed) this.dropNext = true;
+    this.owed = null;
+    this.shownResponseId = null;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: "response.cancel" }));
+      if (unfinished) this.ws.send(JSON.stringify({ type: "response.cancel" }));
       this.sendTruncateForInterruptedItem();
     }
+    for (const callId of this.openCalls) this.answerCall(callId, CUT_OFF);
     this.activeResponseId = null;
-    if (hadActive) this.handlers.onStatus?.("Listening — speak naturally");
+    if (hadActive) this.say("listening");
+  }
+
+  /** Each question to the app is answered once, with its answer or with word that it was cut off. */
+  answerCall(callId, output) {
+    this.openCalls.delete(callId);
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify({
+      type: "conversation.item.create",
+      item: { type: "function_call_output", call_id: callId, output: String(output).slice(0, 4000) },
+    }));
   }
 
   sendTruncateForInterruptedItem() {
@@ -305,7 +308,7 @@ export class GrokRealtimeVoiceSession {
   clearPlayback() {
     if (this.playbackContext && this.responseAudioStartedAt > 0) {
       const heardSec = Math.max(0, this.playbackContext.currentTime - this.responseAudioStartedAt);
-      this.responseAudioPlayedMs = Math.max(this.responseAudioPlayedMs, heardSec * 1000);
+      this.responseAudioPlayedMs = Math.min(this.responseAudioMs, heardSec * 1000);
     }
     for (const source of this.playingSources) {
       try {
@@ -345,12 +348,18 @@ export class GrokRealtimeVoiceSession {
     this.mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
     });
+    // The call was ended while the browser was asking for the microphone.
+    if (this.closed) {
+      this.mediaStream?.getTracks().forEach((t) => t.stop());
+      this.mediaStream = null;
+      return;
+    }
     this.audioContext = new AudioContext({ sampleRate: 24000 });
     const source = this.audioContext.createMediaStreamSource(this.mediaStream);
     this.processor = this.audioContext.createScriptProcessor(4096, 1, 1);
     this.processor.onaudioprocess = (ev) => {
       if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      const input = this.reading ? new Float32Array(ev.inputBuffer.length) : ev.inputBuffer.getChannelData(0);
+      const input = ev.inputBuffer.getChannelData(0);
       const micRms = rmsLevel(input);
       this.emitLevel(micRms * 2.2, "mic");
       this.noteMicLevelForBargeIn(micRms);
@@ -367,7 +376,7 @@ export class GrokRealtimeVoiceSession {
     silent.gain.value = 0;
     this.processor.connect(silent);
     silent.connect(this.audioContext.destination);
-    this.handlers.onStatus?.("Listening — speak naturally");
+    this.say("listening");
   }
 
   async handleMessage(raw) {
@@ -378,21 +387,15 @@ export class GrokRealtimeVoiceSession {
       return;
     }
     const type = String(event.type || "");
-    const responseId =
-      typeof event.response_id === "string"
-        ? event.response_id
-        : typeof event.responseId === "string"
-          ? event.responseId
-          : null;
-
-    if (type === "session.updated" || type === "session.created") {
-      this.handlers.onStatus?.("Live conversation ready");
-    }
+    const responseId = String(event.response_id || event.responseId || event.response?.id || "") || null;
 
     if (type === "input_audio_buffer.speech_started") {
       this.interruptAssistant();
       return;
     }
+
+    // Whatever begins after they have spoken answers them, so nothing is left to drop.
+    if (type === "input_audio_buffer.speech_stopped" || type === "input_audio_buffer.committed") this.dropNext = false;
 
     if (type === "response.output_item.added") {
       const item =
@@ -406,42 +409,41 @@ export class GrokRealtimeVoiceSession {
     }
 
     if (type === "response.created") {
-      const id =
-        responseId ||
-        (typeof event.response === "object" && event.response && "id" in event.response
-          ? String(event.response.id || "")
-          : "");
-      if (id) {
-        this.activeResponseId = id;
-        this.cancelledResponseIds.delete(id);
+      if (this.dropNext) {
+        this.dropNext = false;
+        if (responseId) this.cancelledResponseIds.add(responseId);
+        this.ws?.send(JSON.stringify({ type: "response.cancel" }));
+        return;
       }
+      if (responseId) {
+        this.activeResponseId = responseId;
+        this.cancelledResponseIds.delete(responseId);
+      }
+      this.shownResponseId = this.owed?.shown ? responseId : null;
+      this.owed = null;
       // A fresh response may speak again after the user finishes their interrupt turn.
       this.suppressPlayback = false;
       this.assistantSpeaking = true;
       this.localBargeFrames = 0;
+      this.responseAudioMs = 0;
       this.responseAudioPlayedMs = 0;
       this.responseAudioStartedAt = 0;
-      this.handlers.onStatus?.("Assistant speaking…");
+      this.say("thinking");
     }
 
     if (type === "response.done" || type === "response.cancelled") {
-      if (type === "response.cancelled" && responseId) this.cancelledResponseIds.add(responseId);
-      const touchesCurrent =
-        !responseId ||
-        responseId === this.activeResponseId ||
-        (!this.activeResponseId && type === "response.cancelled");
-      // Ignore stale cancel/done for an older turn after a newer response.created.
-      if (this.activeResponseId && responseId && responseId !== this.activeResponseId) {
-        return;
+      const cancelled = type === "response.cancelled" || event.response?.status === "cancelled";
+      // Ignore stale cancel/done for an older turn after a newer response.created, or of one cut off here.
+      const stale = responseId && (this.cancelledResponseIds.has(responseId) || (this.activeResponseId && responseId !== this.activeResponseId));
+      if (cancelled && responseId) this.cancelledResponseIds.add(responseId);
+      if (stale) return;
+      this.activeResponseId = null;
+      if (cancelled) {
+        this.suppressPlayback = true;
+        this.clearPlayback();
       }
-      if (touchesCurrent) {
-        if (responseId && responseId === this.activeResponseId) this.activeResponseId = null;
-        else if (!responseId) this.activeResponseId = null;
-        this.assistantSpeaking = false;
-        this.localBargeFrames = 0;
-        if (type === "response.cancelled") this.suppressPlayback = true;
-        this.handlers.onStatus?.("Listening — speak naturally");
-      }
+      // The sound arrives faster than it is heard: until the last of it has played, they can still cut it off.
+      if (!this.playingSources.size) this.replyEnded();
     }
 
     if (
@@ -465,6 +467,8 @@ export class GrokRealtimeVoiceSession {
     ) {
       if (this.suppressPlayback) return;
       if (responseId && this.cancelledResponseIds.has(responseId)) return;
+      // The full answer is on the screen: its short spoken form is not shown as a second one.
+      if (this.shownResponseId && (responseId || this.activeResponseId) === this.shownResponseId) return;
       this.handlers.onTranscript?.("assistant", event.transcript.trim());
     }
 
@@ -477,11 +481,14 @@ export class GrokRealtimeVoiceSession {
     }
 
     if (type === "response.function_call_arguments.done") {
-      if (this.suppressPlayback) return;
-      if (responseId && this.cancelledResponseIds.has(responseId)) return;
-      const generation = this.turnGeneration;
       const name = String(event.name || "");
       const callId = String(event.call_id || event.callId || "");
+      if (this.suppressPlayback || (responseId && this.cancelledResponseIds.has(responseId))) {
+        this.answerCall(callId, CUT_OFF);
+        return;
+      }
+      this.openCalls.add(callId);
+      this.say("thinking");
       const argsRaw = String(event.arguments || "{}");
       let parsed = {};
       try {
@@ -490,7 +497,7 @@ export class GrokRealtimeVoiceSession {
         parsed = {};
       }
       let result = "";
-      let aloud = null;
+      let spoken = false;
       try {
         if (name === "ledger_read" && this.handlers.onLedgerReadTool) {
           result = await this.handlers.onLedgerReadTool(String(parsed.question || "").trim());
@@ -498,32 +505,18 @@ export class GrokRealtimeVoiceSession {
           result = await this.handlers.onLedgerWriteTool(parsed, name);
         }
         if (result && typeof result === "object") {
-          aloud = result.say ? result : null;
+          spoken = Boolean(result.spoken);
           result = result.output;
         }
       } catch (err) {
         // Answer anyway, or the call goes silent waiting for this result.
         result = `That did not work: ${err instanceof Error ? err.message : "the app could not be reached."}`;
       }
-      const interrupted =
-        this.closed ||
-        this.suppressPlayback ||
-        this.turnGeneration !== generation ||
-        (responseId && this.cancelledResponseIds.has(responseId));
-      if (result && !interrupted) {
-        this.ws?.send(
-          JSON.stringify({
-            type: "conversation.item.create",
-            item: {
-              type: "function_call_output",
-              call_id: callId,
-              output: String(result).slice(0, 4000),
-            },
-          })
-        );
-        if (aloud) await this.readAloud(aloud.say, aloud.sayLocale);
-        else this.ws?.send(JSON.stringify({ type: "response.create" }));
-      }
+      // Cut off while it was being looked up: the call has been told so, and the answer is not said.
+      if (this.closed || !this.openCalls.has(callId)) return;
+      this.answerCall(callId, result || "The app found nothing for that.");
+      this.owed = { shown: spoken };
+      this.ws?.send(JSON.stringify({ type: "response.create" }));
     }
 
     if (type === "error") {
@@ -531,7 +524,8 @@ export class GrokRealtimeVoiceSession {
         typeof event.error === "object" && event.error && "message" in event.error
           ? String(event.error.message || "Live voice error")
           : "Live voice error";
-      if (/cancel/i.test(msg)) return;
+      // Cutting off a reply that had just ended, or a question the service has already dropped, is no trouble.
+      if (/cancel|truncat|call_id/i.test(msg)) return;
       this.handlers.onError?.(msg);
     }
   }
@@ -552,22 +546,25 @@ export class GrokRealtimeVoiceSession {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(ctx.destination);
-    source.onended = () => this.playingSources.delete(source);
+    source.onended = () => {
+      this.playingSources.delete(source);
+      if (!this.playingSources.size && !this.activeResponseId && !this.suppressPlayback && !this.closed) this.replyEnded();
+    };
+    if (!this.playingSources.size) this.say("speaking");
     this.playingSources.add(source);
     const startAt = Math.max(ctx.currentTime, this.nextPlayTime);
     try {
       source.start(startAt);
       if (!this.responseAudioStartedAt) this.responseAudioStartedAt = startAt;
       this.nextPlayTime = startAt + buffer.duration;
-      this.responseAudioPlayedMs = Math.max(
-        this.responseAudioPlayedMs,
-        (this.nextPlayTime - this.responseAudioStartedAt) * 1000
-      );
+      this.responseAudioMs += buffer.duration * 1000;
     } catch {
       this.playingSources.delete(source);
     }
   }
 }
+
+const READY = "Ask by voice, and hear the answer";
 
 /**
  * @param {{
@@ -580,7 +577,7 @@ export class GrokRealtimeVoiceSession {
  *   getLocale: () => string,
  *   onUserTranscript?: (text: string) => void,
  *   onAssistantTranscript?: (text: string) => void,
- *   onDiagramCaption?: (text: string, how?: { say?: string, guide?: boolean }) => void,
+ *   onDiagramCaption?: (text: string, how?: { guide?: boolean }) => void,
  *   onDraft?: (draft: Record<string, unknown>) => void,
  *   onRemaining?: (remaining: { s2sSessions?: number, s2sMinutes?: number }) => void,
  *   onStatus?: (text: string) => void,
@@ -601,6 +598,15 @@ export function wireVoiceS2s(opts) {
   let liveSessionId = "";
   let active = false;
   let connecting = false;
+  const stopBtn = stageRoot.querySelector("[data-assistant-stop]");
+  const isMine = () => stageRoot.getAttribute("data-voice-path") !== "ptt";
+
+  function setState(state) {
+    if (!isMine()) return;
+    // Someone on a keyboard goes on to the call's own button, not to the top of the page.
+    if (state !== "speaking" && stopBtn && document.activeElement === stopBtn) toggleBtn?.focus();
+    setVoiceState(stageRoot, state);
+  }
 
   function setStatus(text) {
     const t = String(text || "").trim();
@@ -613,7 +619,7 @@ export function wireVoiceS2s(opts) {
         statusEl.textContent = t;
       }
     }
-    opts.onStatus?.(t);
+    if (isMine()) opts.onStatus?.(t);
   }
 
   function paintToggle() {
@@ -623,7 +629,7 @@ export function wireVoiceS2s(opts) {
     toggleBtn.classList.toggle("is-connecting", connecting);
     toggleBtn.setAttribute(
       "aria-label",
-      active ? "End live speech-to-speech call" : "Start live call"
+      active ? "End the call" : "Start a live call"
     );
     if (connecting) {
       toggleBtn.innerHTML = assistantIcons.loader({ size: 26, className: "assistant-icon" });
@@ -632,7 +638,7 @@ export function wireVoiceS2s(opts) {
     } else if (labelEl) {
       toggleBtn.innerHTML = `${assistantIcons.headphones({ size: 16, className: "assistant-icon" })}<span data-assistant-s2s-label="1">Start live call</span>`;
     } else {
-      toggleBtn.innerHTML = assistantIcons.headphones({ size: 26, className: "assistant-icon" });
+      toggleBtn.innerHTML = assistantIcons.waveform({ size: 26, className: "assistant-icon" });
     }
     if (toggleBtn instanceof HTMLButtonElement) toggleBtn.disabled = connecting;
   }
@@ -661,7 +667,8 @@ export function wireVoiceS2s(opts) {
     }
     paintVoiceWaveform(stageRoot, 0, false);
     paintToggle();
-    setStatus("Start a live speech-to-speech call");
+    setState("idle");
+    setStatus(READY);
     opts.onActiveChange?.(false);
   }
 
@@ -669,16 +676,19 @@ export function wireVoiceS2s(opts) {
     if (active || connecting || !(toggleBtn instanceof HTMLElement)) return;
     connecting = true;
     paintToggle();
-    setStatus("Starting…");
+    setState("connecting");
+    setStatus("Starting the call");
     try {
       const locale = opts.getLocale();
-      const boot = await opts.startSession({ locale, aloud: canReadAloud(locale) });
+      const boot = await opts.startSession({ locale, aloud: true });
       if (!boot?.token || !boot?.wsUrl) throw new Error("Unable to start live call.");
       if (boot.remaining) opts.onRemaining?.(boot.remaining);
       sessionMinutesGranted = Math.max(0, Math.floor(Number(boot.sessionMinutes) || 0));
       liveSessionId = String(boot.sessionId || "");
       session = new GrokRealtimeVoiceSession(boot, {
-        onStatus: (msg) => setStatus(msg || "Live call — speak naturally; interrupt anytime"),
+        onStatus: setStatus,
+        onState: setState,
+        onEnded: () => { void stopSession().then(() => setStatus("The call ended. Start another when you like.")); },
         onError: (msg) => setStatus(msg),
         onAudioLevel: (level) => paintVoiceWaveform(stageRoot, level, true),
         onTranscript: (role, text) => {
@@ -695,12 +705,12 @@ export function wireVoiceS2s(opts) {
             toolName: "ledger_read",
             args: { question },
             locale: liveLocale,
-            aloud: canReadAloud(liveLocale),
+            aloud: true,
           });
           const caption = String(res?.caption || res?.output || "").trim();
-          if (caption) opts.onDiagramCaption?.(caption, { say: res?.say, guide: res?.guide });
+          if (caption) opts.onDiagramCaption?.(caption, { guide: res?.guide });
           if (res?.draft) opts.onDraft?.(res.draft);
-          return { output: String(res?.output || ""), say: res?.say, sayLocale: res?.sayLocale };
+          return { output: String(res?.output || ""), spoken: Boolean(res?.spoken) };
         },
         onLedgerWriteTool: async (args, toolName) => {
           const liveLocale = opts.getLocale();
@@ -708,25 +718,29 @@ export function wireVoiceS2s(opts) {
             toolName,
             args,
             locale: liveLocale,
-            aloud: canReadAloud(liveLocale),
+            aloud: true,
           });
           // What the voice may not say, such as a question about their own Daily, is shown.
-          if (res?.caption && !res.draft) opts.onDiagramCaption?.(String(res.caption), { say: res?.say });
+          if (res?.caption && !res.draft) opts.onDiagramCaption?.(String(res.caption));
           if (res?.draft) opts.onDraft?.(res.draft);
-          return { output: String(res?.output || ""), say: res?.say, sayLocale: res?.sayLocale };
+          return { output: String(res?.output || ""), spoken: Boolean(res?.spoken) };
         },
       });
-      await session.start();
+      const mine = session;
+      await mine.start();
+      if (session !== mine) return;
       active = true;
       connecting = false;
       paintToggle();
       paintVoiceWaveform(stageRoot, 0.15, true);
-      setStatus("Live call — speak naturally; interrupt anytime");
+      setState("listening");
+      setStatus("Just start talking");
       opts.onActiveChange?.(true);
     } catch (err) {
       active = false;
       connecting = false;
       paintToggle();
+      setState("idle");
       setStatus(err instanceof Error ? err.message : "Could not start live call.");
       if (session) await session.stop();
       session = null;
@@ -742,17 +756,24 @@ export function wireVoiceS2s(opts) {
     else void startSessionFlow();
   }
 
+  function onStop() {
+    session?.interruptAssistant();
+  }
+
   root.addEventListener("click", onToggleClick);
+  stopBtn?.addEventListener("click", onStop);
   paintToggle();
-  setStatus("Start a live speech-to-speech call");
+  setState("idle");
+  setStatus(READY);
   const teardown = () => {
     root.removeEventListener("click", onToggleClick);
+    stopBtn?.removeEventListener("click", onStop);
     void stopSession();
   };
   teardown.updateLocale = async (nextLocale) => {
     if (!session || typeof opts.updateLocale !== "function") return;
     try {
-      const patch = await opts.updateLocale({ locale: nextLocale, aloud: canReadAloud(nextLocale) });
+      const patch = await opts.updateLocale({ locale: nextLocale, aloud: true });
       if (patch?.instructions) {
         session.applySessionConfig({
           instructions: patch.instructions,

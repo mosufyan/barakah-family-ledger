@@ -666,6 +666,8 @@ export const cloudSaveDaily = (book, expectedUpdatedAt, of) => api("./api/daily"
 export const cloudShareDaily = (change) => api("./api/daily", { method: "POST", body: change });
 /** How one's own investments count in Family: the list, what a choice would do, or saving it after a yes. */
 export const cloudInvest = (invest, expectedUpdatedAt) => api("./api/daily", { method: "POST", body: { invest, today: today(), ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) } });
+/** One's own money in the household's Zakat, `{ year }`, or saving one choice about it, `{ year, change }` (zakatChoice). */
+export const cloudZakatMine = (zakat) => api("./api/daily", { method: "POST", body: { zakat, today: today() } });
 /** Receipts on one's own Daily transactions. Files come back as data, never as a page. */
 export const cloudReceipts = (entry) => api(`./api/receipts?entry=${encodeURIComponent(entry)}`);
 export const cloudReceipt = (id) => api(`./api/receipts?id=${encodeURIComponent(id)}`);

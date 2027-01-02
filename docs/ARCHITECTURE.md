@@ -69,7 +69,7 @@ flowchart TB
 | Family | The yearly ledger for up to 12 countries: income, expenses and investments from Daily, year over year. One line under the totals says how the year's exchange rates stand and opens them |
 | Zakat | A place of its own beside Family in both apps, with its own page colours. Assets, metals, nisab (Hanafi or rounded), Islamic date, due, given and left; giving goal. Freeze a year; copy last year's rows; investments by what was invested or today's worth |
 | Frozen Zakat | A year's `zakatFrozen` is a complete copy (rows, rates, rules, earlier years, due, given, in every currency offered). `resolveZakatSheet` in `src/zakat.js` answers from it, so the page, iPhone core and assistant all do. `keepZakat` in `src/zakatYear.js` runs inside `writeLedger`, the one place Family is saved: a frozen year keeps its Zakat whoever saves, a save without the key keeps the copy, and `null` unfreezes. Only the household owner freezes and unfreezes; the server makes the copy again itself and writes the name and time, and skips it when the figures are not the ones the owner saw. Years that were not taken are in the answer as `zakatKept` |
-| Earlier years in Zakat | Nothing chosen: all of them up to 2026; from 2027 all but the year just before |
+| Earlier years in Zakat | Nothing chosen: all of them up to 2026; from 2027 all but the year just before. Not used in a year from 2027 on in which someone counts their own money (see [Zakat from 2027](#zakat-from-2027)) |
 | Admin console (website and iPhone) | Barakah admin: households, start links, requests, features and limits, the assistant's AI settings, health, log. No money, except Family, Zakat or one person's Daily while the household has opened it |
 | Currencies and rates | Each year's exchange rates, one row for each currency: today's rates, and freeze or unfreeze for the whole year, by the household's owner only. In Settings on the website, and after Years and countries on the iPhone. Both read `ratesPage` in `src/figures.js`. A household with only US dollars does not see it. At the end of Daily's overview, Budget, Family and Zakat, one line says the rate of the chosen year, and only that one (`ratesWords` in `src/daily/views.js`, `rateWords` in `src/figures.js`) |
 | Categories | In one place: Daily tools. Zakat's own are made in Zakat. Categories Family once had of its own stay saved there, so old lines keep their names, and each person who may change Family can bring them into their Daily with one tap (`src/daily/oldCategories.js`, `OldCategories.swift`). Nothing is added by itself, and a second tap adds nothing twice |
@@ -90,7 +90,7 @@ flowchart TB
 | Ask / voice | `lib/assistant/ask.js`, `voiceTurn.js`, realtime helpers | Grounded answers, STT→answer→TTS, S2S tools |
 | Privacy | `lib/assistant/llmPrivacy.js` | Redact personal details and cloak amounts before Grok or Claude |
 | Policy | `lib/assistant/policy.js` | What each role may do, limits, `siteLockdownBanner` |
-| Daily | `lib/assistant/daily.js` | Answers about a person's own Daily on the server; its contents go to no AI service |
+| Daily | `lib/assistant/daily.js` | Answers about a person's own Daily on the server; typed, its contents go to no AI service. Asked aloud, the short spoken answer goes to the voice service (see Spoken answers) |
 | Live agent | `lib/assistant/liveSessions.js` | Escalate (everyone but the owner), owner reply |
 | Wording | `lib/assistant/plainQuestion.js`, `sameQuestion.js` | One question can be put in many ways; these read greetings, typing slips, months and everyday wording the same everywhere |
 | Planning | `lib/assistant/planAhead.js`, `goals.js`, `insights.js` | Forecasts, budgets, saving goals, emergency money, debts, investing and where to cut, worked out on the server from the last whole months, with one-time purchases left out |
@@ -99,7 +99,8 @@ flowchart TB
 | A person's own yes | `lib/smartAnswers.js`, `/api/smart-answers` | Holds the notice, its version, and each person's yes to it (`member.smartAnswers`). Only that person can change it. A changed notice or a new service asks again |
 | More about Daily | `lib/assistant/dailyMore.js` | Top categories, what repeats, what grew, one thing against another, and what a price rise does to a usual month |
 | Right kind of answer | `lib/assistant/unplaced.js` | Says so when a word was not understood, instead of giving a total for everything, and stops a total being given to "how do I" or "add this" |
-| Voice privacy | `lib/assistant/voicePrivate.js` | Keeps an answer with an amount, a date or a member's name away from the voice service |
+| Spoken answers | `lib/assistant/aloud.js`, `wordsForVoice` in `llmPrivacy.js` | Makes the short answer that Grok's voice says, with its amounts and dates, for push to talk and live calls. Members' names, emails, phone and account numbers are taken out. The full answer, its rows and its charts are not sent |
+| Voice privacy | `lib/assistant/voicePrivate.js` | For an app that does not ask for spoken amounts: keeps an answer with an amount, a date or a member's name away from the voice service. Also takes out names in letters other than Latin for the others |
 | Staying on topic | `lib/assistant/offTopic.js` | Turns away what is not about Barakah, and other households, before any AI service could see it |
 
 ### Modes
@@ -333,6 +334,58 @@ flowchart LR
 ```
 
 The choices are kept in the person's own Daily (`settings.invest`) and nobody they share it with receives them. `src/daily/familyInvest.js` does the sums for the server, the before and after, and both apps. Family holds only `investWorth` and `investKinds`, which the server writes and a device cannot. Private wallets are never in a worth. It goes when its person takes it back, leaves, or becomes a Viewer, and when the country is turned off.
+
+### Zakat from 2027
+
+Years up to 2026 are worked out as they always were, and a frozen year never moves. From 2027, once someone says yes, a year counts what people have:
+
+```mermaid
+flowchart LR
+  C["🏦 Banks and cash<br/>every country"]:::teal --> H(("➕ What you<br/>have")):::blue
+  I["📈 Investments<br/>what you put in,<br/>or worth now"]:::purple --> H
+  G["🥇 Gold and silver<br/>carried over from<br/>last year"]:::amber --> H
+  M["✅ Accounts you include<br/>and things you add"]:::green --> H
+  H --> N{"This year's<br/>new money?"}:::amber
+  N -->|"leave it out<br/>(usual)"| L["➖ Came in, less spent,<br/>less what went to accounts<br/>that are not counted"]:::coral
+  N -->|"count it"| D
+  L --> D["➖ Debts<br/>cards in full, loans for<br/>the next 12 months"]:::coral
+  D --> T["⚖️ What counts<br/>at or above nisab"]:::blue --> Z["🌙 2.5%"]:::purple
+  classDef teal fill:#14746F,stroke:#0B4F4B,color:#fff
+  classDef blue fill:#2F6FB0,stroke:#1F4E80,color:#fff
+  classDef amber fill:#96610F,stroke:#6B4408,color:#fff
+  classDef coral fill:#B84A33,stroke:#85321F,color:#fff
+  classDef purple fill:#7656B5,stroke:#523A85,color:#fff
+  classDef green fill:#267A4B,stroke:#175232,color:#fff
+```
+
+- **The Zakat year** runs up to the day before the Zakat date. With 1 Ramadan, 2027 counts 18 February 2026 to 7 February 2027.
+- **New money** is the household's choice (`zakatRules.newMoney`: `out`, also when it is missing, or `count`). Some scholars leave it out until it has been yours for a year; many count all you have on the Zakat day. The page shows what Zakat would be either way. Gold bought since the last Zakat day (`newGrams`) follows the same choice. Only the household's owner and Editors can change it, and a save from an app that does not know the choice keeps it.
+- **Each person's countries are added up first**, so money sent from one to another is never new, and one person's new money never comes off what another has.
+- **Left out unless their person includes them:** retirement, children's accounts, insurance, gift cards and other accounts left out of net worth.
+
+```mermaid
+flowchart LR
+  B["📔 My Daily<br/>accounts, names,<br/>transactions"]:::teal --> Y{"Did I<br/>say yes?"}:::amber
+  Y -->|"no"| X["🔒 Nothing leaves"]:::coral
+  Y -->|"yes"| S["🧮 The server adds up<br/>my totals for each country"]:::blue
+  P["🙈 Private wallets"]:::coral -->|"never in the totals"| S
+  S --> F["👨‍👩‍👧 Household<br/>cash, kinds of investment,<br/>debts, new money"]:::green
+  S --> O["👤 Me alone<br/>the accounts behind it"]:::purple
+  F -.->|"not shown"| A["🛠️ Barakah admin"]:::coral
+  F -->|"owner freezes"| Z["❄️ A copy without<br/>people's names or ids"]:::blue
+  classDef teal fill:#14746F,stroke:#0B4F4B,color:#fff
+  classDef blue fill:#2F6FB0,stroke:#1F4E80,color:#fff
+  classDef amber fill:#96610F,stroke:#6B4408,color:#fff
+  classDef coral fill:#B84A33,stroke:#85321F,color:#fff
+  classDef purple fill:#7656B5,stroke:#523A85,color:#fff
+  classDef green fill:#267A4B,stroke:#175232,color:#fff
+```
+
+- **Choices** are in the person's own Daily (`settings.zakat`). People a Daily is shared with never get them and cannot change them. `POST /api/daily` with `zakat` reads and changes only the signed-in person's own; a Viewer is refused, and so is a change for a frozen year.
+- **Family** holds only `zakatMoney`: totals for each year, person and country. Everyone in the household gets them, so a total can be told apart by person, but never an account, a name or a transaction. The server alone writes them, and puts its own back whatever a device sends.
+- **They go** when their person says no, leaves or becomes a Viewer. A wallet made private leaves them at once, in earlier years too. A country or year removed from Family takes its totals with it.
+- **Freezing:** the server works the year out again and refuses figures that differ from those the owner saw. The copy keeps the totals, under `p1`, `p2` and so on, also after someone leaves.
+- **Code:** `src/daily/zakatMoney.js` (one person's totals), `src/zakat.js` (the sheet), `src/zakatYear.js` (years, gold, freezing), `src/zakatNotes.js` (the notes and diagrams both apps show), `lib/dailySync.js` (writing them to Family).
 
 ### A year's exchange rates
 

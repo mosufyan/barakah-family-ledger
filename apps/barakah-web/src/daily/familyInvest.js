@@ -11,6 +11,7 @@ import { homesOf, homeName, listFor, setListFor } from "../homes.js";
 import { investChosen, investKindOf } from "../yearInvest.js";
 import { pushAudit, totalsFollowLines } from "../model.js";
 import { barakahAsks, cashSplit, cents, coins, countryOf, dailySums, gainWord, INVESTING, investingGuess, moneyText } from "./book.js";
+import { ZAKAT_BY_SAVINGS, zakatMoneyOf } from "./zakatMoney.js";
 import { applyDailySend, fromDaily, short, staleAsks } from "./send.js";
 
 export const COUNTS = { all: "Everything I moved in", invested: "Only what’s invested", pick: "Pick transactions myself", none: "Don’t count" };
@@ -166,7 +167,8 @@ export function feedFamily(state, { book, sums, member, role, hidden = new Set()
   const edits = role === "owner" || role === "editor";
   const choices = choicesOf(state, book, edits);
   const asks = barakahAsks(book, sums, (country, year, w) => choices.count(country, year, knownKind(sums.investKind(w)), w.id)).filter((ask) => !room || room.has(ask.country));
-  const before = [state.investKinds, state.investWorth].map((x) => JSON.stringify(x ?? null));
+  const kept = () => [state.investKinds, state.investWorth, state.zakatMoney].map((x) => JSON.stringify(x ?? null));
+  const before = kept();
 
   // 1. What is picked by hand, for each year, so nobody else's Daily puts those lines aside.
   const settle = new Set(Object.keys(state.investKinds ?? {}));
@@ -209,7 +211,22 @@ export function feedFamily(state, { book, sums, member, role, hidden = new Set()
     const value = Object.keys(shown).length ? shown : undefined;
     if (!sameText(state.investWorth?.[country]?.[member], value)) put(state, "investWorth", country, member, value);
   }
-  return sent.ok || moved || !sameText(before, [state.investKinds, state.investWorth].map((x) => JSON.stringify(x ?? null)));
+
+  // 4. What counts for Zakat, only from someone who said yes. Saying no takes every year of theirs out again, and a year
+  // that is over keeps its last figures. A frozen year has its own copy, so nothing here can move it.
+  const yes = book.settings?.zakat?.share === true;
+  if (!yes) for (const key of Object.keys(state.zakatMoney ?? {})) put(state, "zakatMoney", key, member, undefined);
+  else {
+    // When what is private has changed, the years before are worked out again too, or a private wallet would stay in them.
+    const earlier = forget ? Object.keys(state.zakatMoney ?? {}).map(Number).filter((y) => y < year && state.zakatMoney[y][member]) : [];
+    for (const one of [...earlier, year]) if (one >= ZAKAT_BY_SAVINGS && state.years[one]) {
+      const mine = zakatMoneyOf(book, sums, { year: one, due: state.years[one].zakatRules?.due ?? null, hidden });
+      const homes = Object.fromEntries(Object.entries(mine?.homes ?? {}).filter(([code]) => homesOf(state).includes(code)));
+      const value = Object.keys(homes).length ? { ...mine, homes } : undefined;
+      if (!sameText(state.zakatMoney?.[one]?.[member], value)) put(state, "zakatMoney", String(one), member, value);
+    }
+  }
+  return sent.ok || moved || !sameText(before, kept());
 }
 
 /* ---------- Choosing ---------- */

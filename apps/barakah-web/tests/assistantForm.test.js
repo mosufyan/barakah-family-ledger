@@ -96,6 +96,6 @@ describe("whether their words go to an AI company", () => {
   it("is told as it is, on or off", () => {
     expect(aiAnswer(true)).toMatch(/^\*\*Yes, some of your words do/);
     expect(aiAnswer(false)).toMatch(/^\*\*Not what you type here/);
-    for (const text of [aiAnswer(true), aiAnswer(false)]) for (const fact of ["xAI", "Anthropic", "Never sent for this", "recording"]) expect(text).toContain(fact);
+    for (const text of [aiAnswer(true), aiAnswer(false)]) for (const fact of ["xAI", "Anthropic", "Never sent for this", "recording", "with its amounts", "left out of it"]) expect(text).toContain(fact);
   });
 });

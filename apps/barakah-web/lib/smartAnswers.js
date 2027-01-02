@@ -14,7 +14,7 @@ const SERVICES = { grok: { name: "Grok", by: "xAI" }, claude: { name: "Claude", 
  * The notice people say yes to. Changed words need the next number here (tests/smartAnswers.test.js holds the two
  * together), and a new service changes the version by itself. Either way everyone is asked again.
  */
-const NOTICE_NUMBER = 1;
+const NOTICE_NUMBER = 2;
 export const NOTICE_VERSION = [NOTICE_NUMBER, ...CHAT_PROVIDERS].join("-");
 
 /** Icons are the names both apps draw. The website and the iPhone app show these words as they come. */
@@ -25,10 +25,10 @@ export const NOTICE = {
     { id: "sent", icon: "chat", color: "#3D7A9A", title: "What is sent", words: "Most of what you type or say to the assistant, and today's date. A change Barakah recognises, such as a purchase to add, is not sent." },
     { id: "hidden", icon: "shield", color: "#1F8F78", title: "What is hidden first", words: "Amounts, and the names of the people in your household. Email addresses and phone numbers too." },
     { id: "typed", icon: "pencil", color: "#A97418", title: "What goes as you typed it", words: "The rest of your words, such as shop names and the names of other people. Leave out what you do not want to share." },
-    { id: "never", icon: "lock.fill", color: "#E0664C", title: "What this never sends", words: "Your transactions, balances, totals and answers. Barakah works those out itself." },
+    { id: "never", icon: "lock.fill", color: "#E0664C", title: "What this never sends", words: "Your transactions, balances, totals and answers. Barakah works those out itself. Answers said aloud are different: see the last part." },
     { id: "service", icon: "sparkles", color: "#8C6BB8", title: "Which service", words: "Grok, made by xAI, or Claude, made by Anthropic. The Barakah admin chooses which one, and whether the other is the backup." },
     { id: "choice", icon: "person", color: "#5F9A46", title: "It is your choice", words: "This is optional, and only for you. Nobody can turn it on for you, and your household is not told. You can turn it off at any time." },
-    { id: "aloud", icon: "mic", color: "#C75F93", title: "Asking aloud is separate", words: "Ask aloud and live calls use Grok's voice service, whether this is on or off." },
+    { id: "aloud", icon: "mic", color: "#C75F93", title: "Asking aloud is separate", words: "When you ask aloud or have a live call, what you say goes to Grok's voice service, made by xAI. So does the short answer, with its amounts, so that it can be said. The names of people in your household are left out of that answer. This is so whether the setting above is on or off." },
   ],
 };
 

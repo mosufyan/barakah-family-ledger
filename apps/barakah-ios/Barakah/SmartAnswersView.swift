@@ -149,12 +149,12 @@ struct UnderstandOffer: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Page.understand.look.title).font(.headline).accessibilityAddTraits(.isHeader)
-                    Text("An AI service can help with how you ask. Read what is sent, then decide.").font(.subheadline)
+                    Text("Optional: let an outside AI service read your questions, so Barakah understands them better. It's off now.").font(.subheadline)
                 }
                 Line(spacing: 10) {
                     Button(action: open) { Text("Turn on").frame(minHeight: 30) }.buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
                         .accessibilityHint("Opens the notice. Nothing is turned on yet.")
-                    Button(action: dismiss) { Text("Not now").frame(minHeight: 30) }.buttonStyle(.bordered)
+                    Button(action: dismiss) { Text("Not now").frame(minHeight: 30) }.buttonStyle(.bordered).tint(Color(light: "#5E3AA8", dark: "#CDB8F5"))
                 }
                 .buttonBorderShape(.capsule)
             }

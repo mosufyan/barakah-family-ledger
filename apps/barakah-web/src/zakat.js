@@ -1,6 +1,7 @@
+import { metalFinalAmount } from "./metals.js";
 import { sum, yearMetrics } from "./calc.js";
 import { plural } from "./words.js";
-import { MONEY } from "./countries.js";
+import { currencyOf, MONEY } from "./countries.js";
 import { HOMES, homeName, isHome, listFor, moreIn, rateFor, rateIn } from "./homes.js";
 
 /** Classical zakat rate on zakatable wealth. */
@@ -201,6 +202,8 @@ export function normalizeZakatRules(raw) {
     longTerm: raw.longTerm != null && percent > 0 && percent <= 100 ? percent : 100,
     /** What investments from earlier years count as: "invested", also when it is missing, or "worth". */
     ...(raw.investBy === "invested" || raw.investBy === "worth" ? { investBy: raw.investBy } : {}),
+    /** From 2027 on, this year's new money: left "out", also when it is missing, or "count"ed like the rest. */
+    ...(raw.newMoney === "out" || raw.newMoney === "count" ? { newMoney: raw.newMoney } : {}),
     ...(due ? { due } : {}),
   };
 }
@@ -462,6 +465,64 @@ function investPart(list, year) {
   return { ...make(more), usaInvestItems: first.US, indiaInvestItems: first.IN };
 }
 
+/**
+ * From 2027 on: what everyone who said yes has, less the new money of this Zakat year (src/daily/zakatMoney.js), as one
+ * household total in dollars. A person's countries are added up first, so money sent from one to another is never new, and
+ * one person's new money never comes off what another has. Null when nobody said yes: the earlier years count as before.
+ * `by` is what investments count as: what was "put" in, or what they are "worth" now.
+ */
+export function zakatSavings(year, people, rateOf = (code) => (code === "USD" ? 1 : rateIn(year, code))) {
+  const all = Object.values(people ?? {}).filter((x) => x?.homes && String(x.year) === String(year?.id));
+  if (!all.length) return null;
+  const by = year?.zakatRules?.investBy === "worth" ? "worth" : "put";
+  const usd = (amount, country) => amountToUsd(amount, currencyOf(country), rateOf(currencyOf(country)));
+  const tidy = (v) => Number(v.toFixed(2));
+  const add = (at, more) => { for (const [key, v] of Object.entries(more)) at[key] = typeof v === "number" ? num(at[key]) + v : at[key] || v; };
+  const homes = new Map();
+  let [cashUsd, newUsd, newInvestUsd, debtsUsd] = [0, 0, 0, 0];
+  const invest = new Map(), more = new Map();
+  for (const one of all) {
+    let [pot, fresh, put] = [0, 0, 0];
+    for (const [country, home] of Object.entries(one.homes)) {
+      if (!homes.has(country)) homes.set(country, { country, currency: currencyOf(country), cash: 0, invest: {}, more: {}, debts: {}, flow: {}, sentOut: 0, sentIn: 0 });
+      const at = homes.get(country);
+      at.cash += num(home.cash);
+      pot += usd(num(home.cash), country);
+      cashUsd += usd(num(home.cash), country);
+      for (const [name, into] of [["invest", invest], ["more", more]]) for (const [kind, x] of Object.entries(home[name] ?? {})) {
+        add((at[name][kind] ??= {}), x);
+        const key = `${country} ${kind}`;
+        if (!into.has(key)) into.set(key, { country, currency: currencyOf(country), kind, worth: 0, put: 0, added: 0 });
+        add(into.get(key), x);
+        pot += usd(x[by], country);
+        put += usd(num(x.added), country);
+      }
+      for (const [kind, x] of Object.entries(home.debts ?? {})) { add((at.debts[kind] ??= {}), x); debtsUsd += usd(x.off, country); }
+      if (home.flow) { add(at.flow, home.flow); fresh += usd(home.flow.fresh, country); }
+    }
+    // Nothing comes off when more was spent than came in, and never more than there is.
+    const mine = Math.min(Math.max(0, pot), Math.max(0, fresh));
+    newUsd += mine;
+    newInvestUsd += Math.min(mine, put);
+  }
+  // Money in a wallet such as "Sent to India" left one country and is in the other's accounts already.
+  for (const one of all) for (const [country, home] of Object.entries(one.homes)) for (const [to, amount] of Object.entries(home.sent ?? {})) {
+    if (!homes.has(to)) continue;
+    homes.get(country).sentOut += amount;
+    homes.get(to).sentIn += usd(amount, country) * (currencyOf(to) === "USD" ? 1 : rateOf(currencyOf(to)));
+  }
+  const latest = all.reduce((a, b) => (b.on > a.on ? b : a));
+  const list = (map) => [...map.values()].map((x) => ({ ...x, worth: tidy(x.worth), put: tidy(x.put), added: tidy(x.added), counts: tidy(x[by]) }));
+  return {
+    from: latest.from, to: latest.to, day: latest.day, on: latest.on, by, people: all.length, part: all.some((x) => x.part),
+    cashUsd: tidy(Math.max(0, cashUsd)), newUsd: tidy(newUsd), newInvestUsd: tidy(newInvestUsd), debtsUsd: tidy(debtsUsd),
+    homes: [...homes.values()], invest: list(invest), more: list(more),
+  };
+}
+
+/** Accounts that count only when their person includes them, as rows. */
+const INCLUDED = { retirement: "Retirement you included", children: "Children’s accounts you included", insurance: "Insurance you included", gift: "Gift cards you included", other: "Other accounts you included" };
+
 const countryLabel = (code) => (isHome(code) ? homeName(code) : "");
 
 /**
@@ -478,6 +539,8 @@ const countryLabel = (code) => (isHome(code) ? homeName(code) : "");
  * `investedBefore` is money put in before Barakah: `[{ country, kind, amount }]` in the country's own money, one sum for
  * each country and kind and never a wallet. Nothing fills it in yet: a person's wallets have to offer their starting
  * amounts (`start`), and only after that person says yes.
+ * `zakatMoney` is what people share from 2027 on, and `carried` the gold and silver of an earlier year, for a kind this
+ * year has nothing typed for.
  */
 export function resolveZakatSheet({
   year,
@@ -490,12 +553,15 @@ export function resolveZakatSheet({
   homes: chosen = HOMES,
   investWorth = null,
   investedBefore = [],
+  zakatMoney = null,
+  carried = [],
   live = false,
 } = {}) {
   if (year?.zakatFrozen && !live) return frozenZakatSheet(year.zakatFrozen, displayCurrency);
   const known = (code) => (MONEY.has(String(code || "").toUpperCase()) ? String(code).toUpperCase() : "USD");
   const display = known(displayCurrency);
-  const priorList = Array.isArray(priorYears)
+  const counted = Object.values(zakatMoney ?? {}).some((x) => x?.homes && String(x.year) === String(year?.id));
+  const priorList = counted ? [] : Array.isArray(priorYears)
     ? priorYears.filter(Boolean)
     : previousYear
       ? [previousYear]
@@ -511,24 +577,26 @@ export function resolveZakatSheet({
   /** Dollars and rupees use this year's saved rate, or the last one there is. */
   const rateOf = (code) => (code === "USD" || code === "INR" ? fx : rateIn(year || previousYear, code));
   const shownFx = rateOf(display);
+  const savings = counted ? zakatSavings(year, zakatMoney, rateOf) : null;
   const show = (amountUsd) => usdToDisplay(amountUsd, display, shownFx);
   // The USA and India only in a household that has them, then every other country with lists in those years.
   const listed = [...new Set([...HOMES.filter((x) => chosen.includes(x)), ...priorList.flatMap(moreIn)])];
   const homes = listed.length ? listed : chosen;
   const placeNames = homes.map(homeName);
   const together = placeNames.length > 1 ? `${placeNames.slice(0, -1).join(", ")} and ${placeNames.at(-1)}` : placeNames[0] || "";
-  const byWorth = year?.zakatRules?.investBy === "worth" ? worthInstead(priorList, year, investWorth) : null;
-  const from = byWorth?.worth.length ? "today’s worth where it is shown, and what was invested for the rest" : homes.length > 2 ? "investments in every country" : `investments in ${together}`;
+  const byWorth = !savings && year?.zakatRules?.investBy === "worth" ? worthInstead(priorList, year, investWorth) : null;
+  const from = savings ? (savings.by === "worth" ? "worth now" : "what was put in") : byWorth?.worth.length ? "today’s worth where it is shown, and what was invested for the rest" : homes.length > 2 ? "investments in every country" : `investments in ${together}`;
   const fromLoose = from;
   const homeFor = (ov) => (isHome(ov.country) ? ov.country : "");
 
-  const prevNetExInvestUsd = Number(
-    priorList.reduce((s, y) => s + num(yearMetrics(y).net), 0).toFixed(2)
-  );
+  const prevNetExInvestUsd = savings
+    ? savings.cashUsd
+    : Number(priorList.reduce((s, y) => s + num(yearMetrics(y).net), 0).toFixed(2));
   const prevSavingsUsd = Number(
     priorList.reduce((s, y) => s + num(yearMetrics(y).savings), 0).toFixed(2)
   );
-  const added = [...(byWorth?.worth ?? []), ...investedBefore.filter((x) => isHome(x?.country) && num(x.amount) > 0)];
+  // Gold is typed by weight, so a gold wallet counts beside the other investments instead of in that row.
+  const added = savings ? savings.invest.filter((x) => x.counts > 0).map((x) => ({ country: x.country, kind: INVEST_SKIP_FOR_ZAKAT.has(x.kind) ? "other" : x.kind, amount: x.counts })) : [...(byWorth?.worth ?? []), ...investedBefore.filter((x) => isHome(x?.country) && num(x.amount) > 0)];
   const addedYear = added.length ? investPart(added, year) : null;
   const invest = addedYear || byWorth ? joinInvest(priorYearsInvestBreakdown(priorList, byWorth?.counts), previousYearInvestBreakdown(addedYear)) : priorYearsInvestBreakdown(priorList);
   // Money from an earlier year is shown at that year's own rate, so it is the same amount as in Family.
@@ -539,8 +607,9 @@ export function resolveZakatSheet({
   });
   if (addedYear) {
     const mapped = previousYearInvestBreakdown(addedYear).exact;
-    own.push({ net: 0, savings: 0, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd) => usd * (display === "USD" ? 1 : shownFx) });
+    own.push({ net: savings ? prevNetExInvestUsd : 0, savings: 0, invest: mapped, residual: mapped.total - Object.values(mapped.byCat).reduce((t, v) => t + v, 0), show: (usd) => usd * (display === "USD" ? 1 : shownFx) });
   }
+  if (savings && !addedYear) own.push({ net: prevNetExInvestUsd, savings: 0, invest: { byCat: {}, total: 0 }, residual: 0, show: (usd) => usd * (display === "USD" ? 1 : shownFx) });
   const shownSum = (pick) => Number(own.reduce((s, y) => s + y.show(num(pick(y))), 0).toFixed(2));
   const hasBreakdown = invest.mapped > 0;
 
@@ -590,7 +659,9 @@ export function resolveZakatSheet({
     });
   };
 
-  const pushManualRow = (ov, cat) => {
+  const pushManualRow = (typed, cat) => {
+    // Where new money counts, so does the gold bought this year.
+    const ov = savings && rules?.newMoney === "count" && num(typed.newGrams) > 0 ? { ...typed, amount: metalFinalAmount(typed) } : typed;
     const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
     const cty = homeFor(ov);
     pushRow({
@@ -622,6 +693,14 @@ export function resolveZakatSheet({
     const manuals = manualsForCategory(cat.id);
     if (manuals.length) {
       for (const ov of manuals) pushManualRow(ov, cat);
+      // What the wallets hold counts beside what is typed: cash at home is not in any wallet.
+      if (!savings || cat.group === "metal") continue;
+    }
+    if (savings && carried.some((x) => x.category === cat.id)) {
+      for (const ov of carried.filter((x) => x.category === cat.id)) {
+        pushManualRow(ov, cat);
+        Object.assign(rows.at(-1), { manual: false, auto: true, id: ov.id, carried: ov });
+      }
       continue;
     }
 
@@ -633,13 +712,16 @@ export function resolveZakatSheet({
       amountUsd = Math.max(0, prevNetExInvestUsd);
       shown = display === "USD" ? undefined : amountUsd ? Math.max(0, shownSum((y) => y.net)) : 0;
       const priorCount = priorList.length;
-      notes = amountUsd
+      notes = savings ? "Filled in · what is in your accounts" : amountUsd
         ? priorCount > 1
           ? `Filled in · left over after investing, across ${plural(priorCount, "earlier year")}`
           : `Filled in · left over after investing in ${previousYear?.label || priorList[0]?.label || "the earlier year"}`
         : priorCount
           ? "Filled in · nothing was left over after investing in earlier years"
           : "No earlier year yet";
+    } else if (savings && (cat.id === "debt-cards" || cat.id === "debt-loans")) {
+      amountUsd = savings.homes.reduce((s, home) => s + amountToUsd(num(home.debts[cat.id.slice(5)]?.off), home.currency, rateOf(home.currency)), 0);
+      notes = "Filled in · from Daily";
     } else if (hasBreakdown && invest.byCat[cat.id] && !(inTypedLump && ONCE_OTHER.has(cat.id))) {
       amountUsd = invest.byCat[cat.id];
       shown = display === "USD" ? undefined : shownSum((y) => y.invest.byCat[cat.id]);
@@ -649,6 +731,7 @@ export function resolveZakatSheet({
           : `Filled in · ${from}`;
     }
 
+    if (manuals.length && !amountUsd) continue;
     pushRow({
       category: cat.id,
       label: cat.label,
@@ -729,9 +812,23 @@ export function resolveZakatSheet({
     });
   }
 
+  // Retirement and other accounts someone chose to include.
+  for (const [kind, label] of savings ? Object.entries(INCLUDED) : []) {
+    const amountUsd = savings.more.filter((x) => x.kind === kind).reduce((s, x) => s + amountToUsd(x.counts, x.currency, rateOf(x.currency)), 0);
+    if (amountUsd > 0) pushRow({ category: `included-${kind}`, label, color: "#5B63A8", icon: "✅", amountUsd, notes: "Filled in · you chose to count it", manual: false, auto: true, country: "", currency: "USD", id: null });
+  }
+
   const add = (list, value) => Number(sum(list.map((r) => ({ amount: value(r) }))).toFixed(2));
   const wealth = rows.filter((r) => !r.owed && !r.rate);
-  const ownUsd = add(wealth, (r) => r.countedUsd);
+  const wealthUsd = add(wealth, (r) => r.countedUsd);
+  // Where only a part of an investment counts, only that part of what was put in this year comes off.
+  const kindPart = (kind) => (wealth.find((r) => !r.manual && r.category === mapInvestCategoryToZakat(kind))?.counts ?? 100) / 100;
+  const addedUsd = savings ? savings.invest.reduce((s, x) => s + amountToUsd(x.added, x.currency, rateOf(x.currency)), 0) : 0;
+  const partUsd = savings ? savings.invest.reduce((s, x) => s + amountToUsd(x.added, x.currency, rateOf(x.currency)) * (1 - kindPart(x.kind)), 0) : 0;
+  const potUsd = add(wealth.filter((r) => !r.manual && !r.carried), (r) => r.countedUsd);
+  const freshUsd = savings ? Number(Math.min(potUsd, Math.max(0, savings.newUsd - (addedUsd ? partUsd * Math.min(1, savings.newInvestUsd / addedUsd) : 0))).toFixed(2)) : 0;
+  const newUsd = rules?.newMoney === "count" ? 0 : freshUsd;
+  const ownUsd = Number((wealthUsd - newUsd).toFixed(2));
   const debtsUsd = add(rows.filter((r) => r.owed), (r) => r.amountUsd);
   const totalUsd = debtsUsd ? Number(Math.max(0, ownUsd - debtsUsd).toFixed(2)) : ownUsd;
   // Harvests and finds are paid on what was gathered, whatever else someone owns.
@@ -741,7 +838,7 @@ export function resolveZakatSheet({
   const rate = rules?.solar ? ZAKAT_RATE_SOLAR : ZAKAT_RATE;
   const dueUsd = Number(((belowNisab ? 0 : zakatDue(totalUsd, rate)) + landDueUsd).toFixed(2));
   // The same sums in the money shown, each amount at the rate of the year it comes from.
-  const ownShown = add(wealth, (r) => r.counted);
+  const ownShown = Number((add(wealth, (r) => r.counted) - show(newUsd)).toFixed(2));
   const debtsShown = add(rows.filter((r) => r.owed), (r) => r.amount);
   const totalShown = Number(Math.max(0, ownShown - debtsShown).toFixed(2));
   const landShown = add(rows.filter((r) => r.rate), (r) => Number((r.amount * r.rate).toFixed(2)));
@@ -784,6 +881,8 @@ export function resolveZakatSheet({
     over: dueUsd >= paidUsd ? 0 : Number(Math.max(0, show(paidExact) - dueShown).toFixed(2)),
     /** Investments counted by what was invested, because nobody shows all of what they are worth today. */
     investMissing: byWorth?.missing ?? [],
+    /** What each country has and its new money, or null for a year that counts earlier years. `off` is the new money taken off. */
+    savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), freshUsd, fresh: show(freshUsd) },
     frozen: null,
   };
 }
@@ -801,6 +900,9 @@ const joinInvest = (a, b) => {
  */
 export function frozenZakatSheet(copy, displayCurrency = "USD") {
   const { sums } = copy;
+  const people = copy.people ? zakatSavings({ id: copy.forYear, zakatRules: copy.rules }, copy.people, (code) => copy.rates[code] || 1) : null;
+  // Counted new money was never taken off, so the copy says how much there was.
+  const { freshUsd } = copy;
   const currency = Object.hasOwn(copy.money, displayCurrency) ? displayCurrency : "USD";
   const shown = copy.money[currency];
   return {
@@ -816,6 +918,7 @@ export function frozenZakatSheet(copy, displayCurrency = "USD") {
       return { ...row, rule: zakatCategory(row.category)?.rule || "", amount, counted };
     }),
     investMissing: [],
+    savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown.fx), freshUsd, fresh: usdToDisplay(freshUsd, currency, shown.fx) } : null,
     /** What was really apart, also when the year counts as fully given. */
     frozen: { on: copy.on, by: copy.by, settled: copy.settled === true, years: copy.years, payments: copy.payments, currencies: Object.keys(copy.money), apart: Math.max(shown.left, shown.over), apartUsd: Math.max(sums.leftUsd, sums.overUsd) },
   };

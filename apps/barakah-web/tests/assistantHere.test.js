@@ -19,6 +19,8 @@ import { putLedger } from "./helpers/ledger.js";
 
 vi.mock("../lib/rates.js", async (original) => ({ ...(await original()), liveRates: async () => ({ USD: 1, GBP: 0.8, INR: 80 }), monthRates: async () => ({}) }));
 
+// The made-up figures belong to this day. The server takes a day from the app only when its own clock is near it.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T20:00:00Z") });
 const TODAY = "2026-12-31", ROLES = ["owner", "contributor", "viewer"], cookies = {};
 const wallet = (id, name, kind, opening, more = {}) => ({ id, name, kind, currency: "GBP", country: "GB", icon: "creditcard.fill", color: "#3D7A9A", opening, inNetWorth: true, archived: false, ...more });
 const RUPEES = { currency: "INR", country: "IN" };

@@ -138,10 +138,11 @@ async function postHandler(request) {
 
     const spoken = prepareOutboundLlmPayload({
       grounded: redactPiiForExternalLlm(String(result.output || "")),
-      // The Guide's steps, and the fixed line sent when the device reads aloud, are the same for everybody.
-      names: result.guide || result.say ? [] : householdNames(members),
+      // The Guide's steps are the same for everybody.
+      names: result.guide ? [] : householdNames(members),
     });
-    const voiceOutput = result.say ? spoken.grounded : `${spoken.grounded}\nExact amounts stay on the member's screen. Do not invent figures. If a number is needed, say the summary is visible in the app.`.slice(
+    // The short answer has had its names taken out already, and keeps its amounts: this voice says them.
+    const voiceOutput = result.spoken ? String(result.output).slice(0, 4000) : `${spoken.grounded}\nExact amounts stay on the member's screen. Do not invent figures. If a number is needed, say the summary is visible in the app.`.slice(
       0,
       4000
     );
@@ -151,8 +152,8 @@ async function postHandler(request) {
         ok: true,
         output: voiceOutput,
         ...(result.caption ? { caption: result.caption } : {}),
-        // For the member's own device to read aloud. The voice service is sent only `output`.
-        ...(result.say ? { say: result.say, sayLocale: result.sayLocale } : {}),
+        // The voice says a short form of the caption, so the app need not show those words a second time.
+        ...(result.spoken ? { spoken: true } : {}),
         ...(result.guide ? { guide: true } : {}),
         ...(result.suggestions ? { suggestions: result.suggestions } : {}),
         // For the app to send back with the next words, as the chat does. The voice service is not sent these.

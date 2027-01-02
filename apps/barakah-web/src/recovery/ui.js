@@ -5,7 +5,7 @@ import { escapeHtml } from "../escapeHtml.js";
 import { openDialog, steps } from "../formSteps.js";
 import { justAsItIs } from "../daily/book.js";
 import { giveFile } from "../saveFile.js";
-import { confirmDaily } from "../daily/forms.js";
+import { confirmDaily } from "../daily/sheet.js";
 
 const day = (date) => new Date(date).toLocaleDateString(undefined, { dateStyle: "medium" });
 export const PROBLEM = `<p class="secure-share-problem" role="alert" data-share-problem></p>`;

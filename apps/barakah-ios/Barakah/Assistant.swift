@@ -109,7 +109,8 @@ final class Assistant: ObservableObject {
     @Published private var attempt: UUID?
     var starting: Bool { attempt != nil }
     private var player: AVAudioPlayer?
-    private let reader = AVSpeechSynthesizer()
+    /// A spoken answer is playing, and can be stopped.
+    @Published private(set) var speaking = false
     private var meter: Task<Void, Never>?
     private var work: Task<Void, Never>?
 
@@ -226,8 +227,6 @@ final class Assistant: ObservableObject {
         drafts.forEach { add(.draft($0)) }
         suggestions = json["suggestions"] as? [String] ?? []
         if let sound = (json["audioBase64"] as? String).flatMap({ Data(base64Encoded: $0) }) { play(sound) }
-        // Amounts are read by this iPhone itself, so no voice service gets them.
-        if let words = json["say"] as? String, !words.isEmpty { read(words, json["sayLocale"] as? String ?? "en-US") }
     }
 
     /// What is said in a live talk goes above a card that still waits, so the card
@@ -453,24 +452,22 @@ final class Assistant: ObservableObject {
         Microphone.release()
     }
 
-    private func read(_ words: String, _ language: String) {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        let speech = AVSpeechUtterance(string: words)
-        speech.voice = Reader.best(language)
-        reader.speak(speech)
-    }
-
     private func play(_ sound: Data) {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         player = try? AVAudioPlayer(data: sound)
-        player?.play()
+        guard let playing = player, playing.play() else { return }
+        speaking = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(playing.duration + 0.2))
+            if self?.player === playing { self?.speaking = false }
+        }
     }
 
     func stopSound() {
         cancelRecording()
         player?.stop()
         player = nil
-        reader.stopSpeaking(at: .immediate)
+        speaking = false
     }
 
     // MARK: - Live talk

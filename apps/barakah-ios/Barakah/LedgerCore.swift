@@ -203,12 +203,26 @@ final class LedgerCore {
         let penaltyPct: Double?
         /// Earlier years fill this one in again when a typed value is deleted.
         let fills: Bool?
+        /// Gold or silver bought since the last Zakat day: part of the weight, and not of the amount.
+        let newGrams: Double?
+        /// Priced by the household itself, so the live price leaves it alone.
+        let ownPrice: Bool?
+        /// Gold or silver of an earlier year. Its first change makes it this year's own.
+        let carried: Bool?
+        /// It is there already, typed or carried over, so saving changes it and adds nothing.
+        var isThere: Bool { manual || carried == true }
+        /// The same kind with nothing in it, to add another.
+        var blank: Asset {
+            Asset(saved: "", category: category, label: label, icon: icon, color: color, value: "", share: 0, manual: false, metal: metal, country: "", currency: "USD", amount: 0, notes: "",
+                  grams: 0, rate: 0, percent: 100, karat: "24", group: group, rule: rule, owed: owed, rate100: rate100, counts: counts, ownCounts: nil, counted: "", afterTax: afterTax,
+                  taxPct: nil, penaltyPct: nil, fills: fills, newGrams: nil, ownPrice: nil, carried: nil)
+        }
         /// Jewelry is priced like the metal it is made of.
         var pureMetal: String { category.hasPrefix("silver") ? "silver" : "gold" }
         var id: String { category + saved }
 
         enum CodingKeys: String, CodingKey {
-            case saved = "id", category, label, icon, color, value, share, manual, metal, country, currency, amount, notes, grams, rate, percent, karat, group, rule, owed, rate100, counts, ownCounts, counted, afterTax, taxPct, penaltyPct, fills
+            case saved = "id", category, label, icon, color, value, share, manual, metal, country, currency, amount, notes, grams, rate, percent, karat, group, rule, owed, rate100, counts, ownCounts, counted, afterTax, taxPct, penaltyPct, fills, newGrams, ownPrice, carried
         }
     }
 
@@ -230,9 +244,12 @@ final class LedgerCore {
             var due: Due?
             /// How investments of earlier years count: "invested" or "worth". Empty until chosen.
             var investBy: String?
+            /// From 2027: this year's new money is left "out", also when this is missing, or "count"ed.
+            var newMoney: String?
             var payload: [String: Any] {
                 var all = kept
                 if let investBy { all["investBy"] = investBy }
+                if let newMoney { all["newMoney"] = newMoney }
                 return all
             }
             private var kept: [String: Any] {
@@ -261,6 +278,77 @@ final class LedgerCore {
             let from: String
             let rows: [Row]
         }
+        /// From 2027: what the people who said yes have, line by line, already worked out and in words. Nothing for earlier years.
+        struct Savings: Decodable, Equatable {
+            /// A country's amount in its own money, and in the money shown when that is another.
+            struct Place: Decodable, Equatable, Identifiable {
+                struct Kind: Decodable, Equatable { let name, put, worth: String; let unsure: Bool }
+                struct Debt: Decodable, Equatable, Identifiable { let id, name, owed, off: String; let ask: Bool }
+                let country, name, flag, value, other: String
+                /// Investments: each kind, and both ways to count them.
+                let kinds: [Kind]?
+                let put, worth: String?
+                /// New money: where it is now.
+                let cash, invest: String?
+                let rows: [Debt]?
+                var id: String { country }
+            }
+            struct Block: Decodable, Equatable { let total: String; let countries: [Place] }
+            struct Invest: Decodable, Equatable { let total, put, worth: String; let countries: [Place] }
+            /// Accounts someone chose to include, such as retirement.
+            struct More: Decodable, Equatable, Identifiable { let id, name, total: String; let countries: [Place] }
+            struct Fresh: Decodable, Equatable {
+                /// `total` is how much new money there is, `off` how much of it was taken off.
+                let total: String
+                let off: String?
+                let saved: String
+                let savedBy: [Place]?
+                let `in`, out, away, left: Block
+                let moved: [Place]
+            }
+            struct Metals: Decodable, Equatable {
+                struct Row: Decodable, Equatable, Identifiable {
+                    let country, name, flag, id, category, label, currency, metal, from: String
+                    let ownPrice: Bool
+                    let grams, newGrams: Double
+                    let karat, price, full: String
+                    let percent: Double
+                    let counts, zakat: String
+                }
+                let total: String
+                let gold, silver: String?
+                let rows: [Row]
+            }
+            /// What Zakat would be either way.
+            struct Ways: Decodable, Equatable { let worth, invested: String }
+            struct NewWays: Decodable, Equatable { let out, count: String }
+            struct About: Decodable, Equatable {
+                struct Bar: Decodable, Equatable, Identifiable { let id, name, text, color: String; let from: Double?; let size: Double; let less: Bool? }
+                struct Time: Decodable, Equatable, Identifiable { let id, name, text, color: String }
+                struct Diagrams: Decodable, Equatable { let counts, fresh: [Bar]; let year: [Time] }
+                let main, cash, invest, fresh, metals, debts, notCounted: [String]
+                let `private`: String
+                let diagrams: Diagrams
+            }
+            let from, to, day, asOf, by: String
+            let people: Int
+            let cash: Block
+            let invest: Invest
+            let more: [More]
+            let fresh: Fresh
+            let debts: Block
+            let metals: Metals
+            let ways: Ways?
+            let newMoney: String?
+            let newWays: NewWays?
+            let notes: [String]
+            let about: About
+            var countsNew: Bool { newMoney == "count" }
+            var byWorth: Bool { by == "worth" }
+        }
+        let savings: Savings?
+        /// What the household sees of somebody who says yes, before anybody has.
+        let privateNote: String?
         /// Given so far this year, empty when nothing; and what is left of the due.
         let paid: String
         let left: String

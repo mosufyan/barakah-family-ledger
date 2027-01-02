@@ -7,11 +7,11 @@ repository: the website, its server and the iPhone app. What could not be checke
 
 | Area | Start of this round | Now | What holds it down |
 | --- | --- | --- | --- |
-| **Security** | 84 | **88** | One server key opens every household. Someone on a new device, or behind an address others share, can be kept waiting at the Admin console's sign-in |
+| **Security** | 84 | **86** | One server key opens every household. Amounts in spoken answers go to xAI. Someone on a new device, or behind an address others share, can be kept waiting at the Admin console's sign-in |
 | **Monitoring** | 70 | **89** | No live alert has been seen arriving, and version names have not been through a real release |
 | **Features** | not scored | **90** | Signing in with Google or Apple is built but switched off |
 | **Design and screen sizes** | not scored | **88** | The clock can look black on a dark bar in light mode. VoiceOver, the largest text and movement on a phone were not checked |
-| **Overall** | not scored | **89** | The points above |
+| **Overall** | not scored | **88** | The points above |
 
 **In short:** no way into another household and no leaked keys were found. The most serious faults were in saving:
 in rare timing, a change could be lost or written over. Each one found was fixed, most with a
@@ -24,7 +24,8 @@ those were self-given and missed real weaknesses found here, so the two sets can
 were given, one small fault the reviewer found last (an old console page could put back the AI model) was fixed
 as well, and so was the assistant's comparing of years and months in Daily, found by the browser tests. The scores
 were left as they were. They were also given before the features under [New since the scores](#new-since-the-scores),
-and have not been given again.
+and have not been given again. One change was made by hand on 1 January 2027: Security went from 88 to 86, and Overall
+from 89 to 88, because amounts in spoken answers now go to xAI. No reviewer has checked that change.
 
 ## How it was done
 
@@ -72,6 +73,7 @@ flowchart LR
 | **Exchange rates** for each year, set and frozen by the household's owner only | Rates in anyone else's save are put back | `bigHouseholds`, `yearRates`, `accessReview` |
 | **Import** of Barakah's own exports, and of files from banks, other apps and spreadsheets | What cannot be read is left out and shown, never guessed | `dailyRoundTrip`, `dailyImportFiles`, `bankColumns` |
 | **Zakat's own tab**, and freezing a finished Zakat year | Only the household's owner can freeze or free a year. A frozen year is a complete copy, so later changes elsewhere cannot move it | `zakatFreeze`, `zakatPlace`, `zakatRules` |
+| **Zakat from 2027** counts what people have, less new money if the household leaves it out, and debts | Only after each person says yes, and only totals for each country: no account, name or transaction, and nothing private. The server alone writes them. Years up to 2026 and frozen years do not move | `zakatMoney`, `zakatSavings`, `zakatPrivacy` |
 | **Investment wallets**: money put in, worth now, cash and gain or loss | A gain never counts as income. Worth from a private wallet stays out of Family, and goes when its person leaves | `dailyInvesting`, `familyInvest`, `familyInvestPrivacy` |
 | **A shared file** is shown before it is saved | It is opened on the person's own device; the key stays in the link and out of the page | `shares`, e2e `sharedFile`, `secureShare` |
 | **Error reports** | The key of a shared link, which is part of its address, could be in a speed report on some visits. Addresses are now cleaned in every kind of report before it is sent | `scrub`, `sentrySetup` |
@@ -114,7 +116,7 @@ This list is what the code and its tests show.
 | With many people saving at once, a Daily could miss its turn to update Family | **Fixed.** It waits and tries again, and the person is told if it still could not |
 | Family's list of changes kept its oldest 200 lines, not its newest | **Fixed** |
 | A question about something other than Barakah could reach the AI service | **Fixed** for the kinds it knows: they are turned away first |
-| An answer with an amount, a date or a member's name could be sent to the voice service to be read out | **Fixed.** It stays on the screen or is read by the person's own device. What a person says aloud is still sent as sound |
+| An answer with an amount, a date or a member's name could be sent to the voice service to be read out | **Changed by the owner's choice, 1 January 2027.** It was kept back before. Now Grok's voice says every answer, so the short spoken answer goes to xAI with its amounts and dates. Members' names, emails, phone and account numbers are taken out first, and the full answer is not sent. What a person says aloud is still sent as sound. Typed questions are as before |
 | Some amounts, and the names a household uses for its members, could still be in a question sent to the AI service | **Fixed** for the forms found: bare numbers, numbers in words and shown names are hidden. A name written in another script than the one saved is not recognised |
 | A very large request was read in full before the sender was known | **Fixed.** Each address has its own size limit, and sign-in is checked before anything over 64 KB is read |
 | When more Zakat was paid than due, the assistant did not say that nothing was left | **Fixed.** It says so, and how much more was paid |
@@ -122,6 +124,10 @@ This list is what the code and its tests show.
 | "Has my rent gone up?" kept the server busy for up to 49 seconds, for everyone, when a household had one year of records | **Fixed** in 1.0.4, in both places it could start. Over 20,000 questions are asked of such a household on every run |
 | New rules for everyday questions answered with a confident figure when they had read only part of the question, such as a shop that was not there | **Fixed** before they were released. A rule now answers only when it has used every word, and each case has a test |
 | On the iPhone, a chart in an answer could show an amount that belonged to another list in the same answer | **Fixed** in 1.0.4. The name and the amount must both match |
+| A wallet made private would have stayed in the Zakat totals of earlier years | **Fixed** before it was released, in 1.0.5 |
+| A frozen Zakat year from 2027 would have kept members' ids beside their totals, also after they left | **Fixed** before it was released. The copy does not say whose totals are whose |
+| A save from an older app could drop the price typed for gold and the grams bought this year | **Fixed** before it was released, where the older app has not changed the weight's figures. If it has, both must be typed again |
+| Gold bought entirely this year disappeared from the page, and would not have counted the year after | **Fixed** before it was released |
 | On a phone, the Assistant button lost its name for screen readers after scrolling | **Fixed** |
 
 ### The assistant, plainly
@@ -132,7 +138,7 @@ This list is what the code and its tests show.
 - **Changes only, a last separate check of 150 new messages with the service on:** 77 cards, 13 of them wrong, **9 in a way that matters**, such as money in saved as money out. Every card waits for a yes, but a person can miss that on a card. So **adding and changing by asking is switched off in this release**: no card is made, and one left waiting cannot be saved.
 - So **unusual wordings still go wrong**, and it often says it did not understand. When a question is read another way, the answer shows how it was read. It only answers for now: it cannot change anything.
 
-## Security: 88
+## Security: 86
 
 | Finding | Status |
 | --- | --- |
@@ -148,6 +154,7 @@ This list is what the code and its tests show.
 | The checks used other people's code by a name that can be moved | **Fixed.** Exact commits, with monthly update requests |
 | Behind Cloudflare, people were counted by Cloudflare's shared addresses, so one could make others wait at sign-in | **Fixed.** Found after publishing, on 30 December. The visitor's own address is counted, and a made-up one is ignored |
 | One server key opens every household | **Open, by design.** Whoever controls the server and its secrets could read the data. It is not end-to-end encrypted; that is planned, not built |
+| Amounts in spoken answers go to xAI, which makes the voice | **Open, by the owner's choice,** so that one voice says everything. People are told in the Guide and in the notice under Understand me better. Typing keeps amounts from it |
 | Anyone could block the Barakah admin's sign-in to the console | **Mostly fixed.** A device the Barakah admin has used before has a limit of its own. A new device can still be kept waiting for a while, but nobody gets in that way |
 
 ## Monitoring: 89

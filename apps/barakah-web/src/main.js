@@ -21,6 +21,9 @@ import { currencyOf, flagOf, MONEY } from "./countries.js";
 import { EVERY, fromWhere, linesTogether } from "./together.js";
 import { currenciesOf, fixedRates, homeName, homesOf, inHome, isHome, kindFor, kindParts, listOfKind, MOST_HOMES, listFor, rateIn, setListFor, setTargetFor, yearsWith } from "./homes.js";
 import { changeForm, groupForm, investPanel, worthPanel } from "./investCount.js";
+import { isZakatPage, linePage, mainPage, newMoneyChoice, openDebt, openZakatMine, peopleCard, zakatFold } from "./zakatSavingsUi.js";
+import { openMetal } from "./zakatGoldUi.js";
+import { ZAKAT_BY_SAVINGS } from "./daily/zakatMoney.js";
 import { pickedWallets, sharedWorth } from "./daily/familyInvest.js";
 import { addPickedInvestments as addPicked, canPickInvest, investCandidates, investChosen, investMonths, investPicks, pickedNote, setInvestSource as setSource } from "./yearInvest.js";
 import { today as todayDay } from "./daily/day.js";
@@ -59,8 +62,8 @@ import { homeMetrics, moneyIn, showIn, sum, yearMetrics } from "./calc.js";
 import { daysBetween, today } from "./daily/day.js";
 import { typedValue } from "./daily/book.js";
 import { MONTHS, badge } from "./daily/views.js";
-import { askDaily, confirmDaily } from "./daily/forms.js";
-import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
+import { askDaily, confirmDaily } from "./daily/sheet.js";
+import { canFreezeZakat, copyFromLastYear, copyOffer, dropMetal, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, priceMetals, settleCarried, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSavingsSaid, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
 import { askUnfreeze, freezePanel, openChanges, openCopy, openFreeze } from "./zakatFreezeUi.js";
 import { HOW, mountFeatures, showPart } from "./landingFeatures.js";
 import {
@@ -94,8 +97,7 @@ import {
   normalizeGoldKarat,
   percentOfLiveRate,
   rateForKarat,
-  zakatMetal,
-} from "./metals.js";
+  zakatMetal, metalExtras } from "./metals.js";
 import { defaultFxForYear, fetchUsdInrRate, fetchUsdInrRateForYear, finishedYearRate } from "./fx.js";
 import {
   moneyAllocation,
@@ -194,6 +196,7 @@ import {
   cloudCheckStart,
   cloudDaily,
   cloudInvest,
+  cloudZakatMine,
 } from "./cloud.js";
 import { HELP_ACTIONS, appHelpAction, appHelpBannerHtml, appHelpState, mountAppHelp, openPausedPage, openStartPage } from "./appHelp/ui.js";
 import { mergeLedger } from "./ledgerMerge.js";
@@ -1216,8 +1219,10 @@ function upsertZakatAsset(year, patch) {
   };
   const tax = AFTER_TAX.has(category) ? zakatTax(patch.taxPct) : null;
   const penalty = AFTER_TAX.has(category) ? zakatPenalty(patch.penaltyPct) : null;
-  if (idx >= 0) list[idx] = { ...list[idx], ...next };
-  else list.push(next);
+  if (idx >= 0) {
+    const { ownPrice: _price, newGrams: _fresh, ...was } = list[idx];
+    list[idx] = { ...was, ...next, ...metalExtras(patch, category) };
+  } else list.push({ ...next, ...metalExtras(patch, category) });
   const saved = list[idx >= 0 ? idx : list.length - 1];
   for (const [key, value] of [["taxPct", tax], ["penaltyPct", penalty]]) {
     if (value === null) delete saved[key];
@@ -1249,8 +1254,10 @@ function openZakatAssetModal(opts = {}) {
       ? findZakatAsset(year, { id: opts.row.id, category: opts.row.category })
       : null);
   const editing = Boolean(existing?.id || opts.row);
+  // From 2027 on gold and silver have a window of their own, and a typed amount stands beside what the wallets say.
+  const byWallets = Number(year.id) >= ZAKAT_BY_SAVINGS;
   const seed = existing || {
-    category: opts.row?.category || "gold",
+    category: opts.row?.category || opts.category || (byWallets ? "cash-home" : "gold"),
     label: opts.row?.label || "",
     amount: opts.row ? Number(opts.row.amount) || 0 : 0,
     // A filled-in value is worked out in the currency on show.
@@ -1332,7 +1339,8 @@ function openZakatAssetModal(opts = {}) {
       <p class="muted zakat-asset-lead">${
         editing
           ? "Update this zakatable asset."
-          : "Something you own that zakat is due on. Gold and silver are worked out by weight."
+          : byWallets ? "Something that is not in Daily, so it does not count twice."
+            : "Something you own that zakat is due on. Gold and silver are worked out by weight."
       }</p>
       <form class="auth-form txn-add-form" data-zakat-asset-form>
         <div class="zakat-asset-basics">
@@ -1596,6 +1604,10 @@ function openZakatAssetModal(opts = {}) {
     refreshMetalMath();
   });
   categorySelect.addEventListener("change", () => {
+    if (byWallets && isMetalZakatCategory(categorySelect.value)) {
+      host.remove();
+      return openZakatMetal(categorySelect.value);
+    }
     dropOldPrice();
     syncMetalMode();
   });
@@ -1856,6 +1868,176 @@ async function freezeThisZakat(freeze) {
   });
 }
 
+/** The page open behind a line of Zakat from 2027 on, or "" for the main one. */
+let zakatPage = "";
+/** One's own accounts and categories, for the page on the screen and only for this person. */
+const zakatMine = { key: "", detail: null, at: 0, asking: false, busy: false };
+/** Today's price in dollars for a gram, looked up when the gold page opens. Never saved by itself. */
+const metalPrices = { at: 0, busy: false, failed: false, gold: 0, silver: 0 };
+const countsMine = (year) => Boolean(householdMember) && !year.zakatFrozen && Number(year.id) >= ZAKAT_BY_SAVINGS && feedsFamily(householdMember.role);
+const mineKey = (year) => `${householdMember?.id} ${year.id} ${JSON.stringify([state.zakatMoney?.[year.id]?.[householdMember?.id] ?? null, year.zakatRules?.due ?? null, zakatCurrency])}`;
+
+/** Reads one's own accounts behind the totals: when the page opens, when a total changed, and again after a minute. */
+async function readZakatMine(year) {
+  const key = mineKey(year), now = zakatMine;
+  if (now.asking || now.busy || (now.key === key && Date.now() - now.at < 60_000)) return;
+  // Another person or another year: nothing of the one before may be seen meanwhile.
+  if (now.key.split(" ").slice(0, 2).join(" ") !== key.split(" ").slice(0, 2).join(" ")) now.detail = null;
+  Object.assign(now, { key, at: Date.now(), asking: true });
+  try {
+    const { zakat } = await cloudZakatMine({ year: Number(year.id), currency: zakatCurrency });
+    if (zakatMine !== now || now.key !== key) return;
+    const changed = JSON.stringify(zakat) !== JSON.stringify(now.detail);
+    now.detail = zakat;
+    if (changed && tab === "zakat" && String(state.activeYear) === String(year.id) && !inTheMiddle()) render();
+  } catch {
+    // The totals are there without it, and the next look asks again.
+  } finally {
+    now.asking = false;
+  }
+}
+
+/** Saves one choice about one's own money, and shows the household's new totals. */
+async function changeZakatMine(change, words) {
+  const year = activeYear(), now = zakatMine;
+  if (now.busy) return;
+  if (year.zakatFrozen) throw new Error(ZAKAT_FROZEN(year.id));
+  now.busy = true;
+  try {
+    if (!(await flushCloudSave())) throw new Error("Your last change is not saved yet. Try again in a moment.");
+    const done = await cloudZakatMine({ year: Number(year.id), change, currency: zakatCurrency });
+    await readAgain();
+    if (zakatMine === now) Object.assign(now, { detail: done.zakat, key: mineKey(activeYear()), at: Date.now() });
+    toast(done.familyNote || words);
+  } finally {
+    now.busy = false;
+    render();
+  }
+}
+const tryZakatMine = (change, words) => changeZakatMine(change, words).catch((error) => toast(error?.message || "That was not saved. Try again."));
+
+/** One's own yes or no to counting in the household's Zakat, after seeing exactly what would be shared. */
+async function askZakatMine() {
+  const year = activeYear().id;
+  try {
+    if (!(await flushCloudSave())) throw new Error("Your last change is not saved yet. Try again in a moment.");
+    const { zakat } = await cloudZakatMine({ year: Number(year), currency: zakatCurrency });
+    openZakatMine({ year, detail: zakat, save: (share) => changeZakatMine({ share }, share ? "Your money counts in Zakat" : "Your money is out of Zakat") });
+  } catch (error) {
+    toast(error?.message || "That could not be loaded. Try again.");
+  }
+}
+
+/** Gold or silver from 2027 on. What came from last year becomes this year's own before it is changed. */
+function openZakatMetal(category, id = "") {
+  if (viewer()) return toast("Sign in to make changes");
+  const year = activeYear();
+  if (year.zakatFrozen) return toast(ZAKAT_FROZEN(year.id));
+  const from = zakatSheetOf(state, year.id, zakatCurrency);
+  const item = id ? from.rows.find((r) => r.id === id)?.carried || findZakatAsset(year, { id }) : null;
+  const label = defaultZakatCategories().find((c) => c.id === category)?.label || (zakatMetal(category) === "gold" ? "Gold" : "Silver");
+  /** The year may have been read again, or frozen, while the window was open. */
+  const now = () => {
+    const at = state.years[year.id];
+    if (!at || at.zakatFrozen) throw new Error(at ? ZAKAT_FROZEN(year.id) : "This year is gone.");
+    settleCarried(state, year.id, category);
+    return at;
+  };
+  openMetal({
+    category, label, item, year: year.id, zakatRate: from.rate, newCounts: from.rules?.newMoney === "count" && Boolean(from.savings),
+    country: homeWith(zakatCurrency), currency: zakatCurrency, homes: homesOf(state), currencies: currenciesOf(state),
+    price: async (metal, currency) => (await fetchMetalRatePerGram({ metal, currency, perDollar: rateIn(year, currency), karat: "24" })).ratePerGram24k,
+    save: (row) => {
+      upsertZakatAsset(now(), { ...row, id: item?.id });
+      persist(`Zakat ${year.id}: ${item ? "changed" : "added"} ${label.toLowerCase()}`);
+      toast(item ? `Updated ${label}` : `Saved ${label}`);
+      render();
+    },
+    drop: item ? () => dropZakatMetal(category, item.id) : undefined,
+  });
+}
+function dropZakatMetal(category, id) {
+  const year = activeYear();
+  if (year.zakatFrozen) throw new Error(ZAKAT_FROZEN(year.id));
+  settleCarried(state, year.id, category);
+  if (!dropMetal(state, year.id, id)) throw new Error("That is not here any more.");
+  persist(`Zakat ${year.id}: deleted ${zakatMetal(category)}`);
+  toast(`Deleted ${zakatMetal(category)}`);
+  render();
+}
+
+async function askDropMetal(category, id) {
+  const metal = zakatMetal(category);
+  if (!(await confirmDaily({ title: `Delete this ${metal}?`, words: `It no longer counts in Zakat for ${activeYear().id}. Earlier years stay as they are.`, yes: "Delete" }))) return;
+  try {
+    dropZakatMetal(category, id);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+/** Today's price of both metals, for the gold page. `save` also puts it on the weights that follow it. */
+async function lookUpMetals(save = false) {
+  if (metalPrices.busy) return;
+  const id = activeYear().id;
+  metalPrices.busy = true;
+  if (save) render();
+  try {
+    const [gold, silver] = (await Promise.all(["gold", "silver"].map((metal) => fetchMetalRatePerGram({ metal, currency: "USD" })))).map((x) => x.ratePerGram24k);
+    Object.assign(metalPrices, { gold, silver, at: Date.now(), failed: false });
+    if (save && !viewer()) {
+      const done = priceMetals(state, id, { gold, silver });
+      if (done.ok) persist(`Zakat ${id}: gold and silver at today’s price`);
+      toast(done.message);
+    }
+  } catch {
+    metalPrices.failed = true;
+    metalPrices.at = Date.now();
+    if (save) toast("Today’s price could not be looked up. Try again.");
+  } finally {
+    metalPrices.busy = false;
+    if (tab === "zakat" && !inTheMiddle()) render();
+  }
+}
+
+/** Opens a page behind a line, or goes back to the line it came from. */
+function goZakat(page) {
+  const from = zakatPage;
+  zakatPage = page;
+  render();
+  const at = page ? app.querySelector("[data-zk-title]") : app.querySelector(`[data-action="zakat-open"][data-value="${from}"]`);
+  if (page) window.scrollTo(0, 0);
+  else at?.scrollIntoView({ block: "center" });
+  at?.focus({ preventScroll: true });
+  if (page === "metals" && !activeYear().zakatFrozen && canFetchLiveFx(activeYear().id) && Date.now() - metalPrices.at > 3_600_000) void lookUpMetals();
+}
+
+/** Zakat of a year that counts what people have. */
+function renderZakatSavings(year, sheet, said, { rules, top, freeze, note }) {
+  const money = moneyIn(sheet.displayCurrency), disabled = viewer() || year.zakatFrozen ? "disabled" : "", can = countsMine(year);
+  if (can) queueMicrotask(() => void readZakatMine(year));
+  const known = can && zakatMine.key.startsWith(`${householdMember.id} ${year.id} `) ? zakatMine.detail : null;
+  const sharing = known ? known.share : Boolean(state.zakatMoney?.[year.id]?.[householdMember?.id]);
+  const mine = known?.share ? known : null;
+  const rows = sheet.rows.filter((r) => r.manual && r.amountUsd > 0 && !isMetalZakatCategory(r.category));
+  const typed = rows.map((r) => ({ id: r.id || "", category: r.category, label: r.label, owed: Boolean(r.owed), notes: r.notes === "Edit to set value" ? "" : r.notes || "", place: r.country ? homeName(r.country) : "", icon: lineSymbol(null, r.category), color: r.color || "#2A7F8C",
+    text: money(r.amount), part: r.rate ? `${Math.round(r.rate * 100)}% is due on this` : r.counts !== 100 ? `${r.counts}% counts, ${money(r.counted)}` : "" }));
+  const given = {
+    said, mine, typed, can, sharing, disabled, locked: !can, rules, freeze, frozen: Boolean(year.zakatFrozen), busy: zakatMine.busy, zakatRate: `${Number((sheet.rate * 100).toFixed(3))}%`,
+    view: { total: money(sheet.total), due: money(sheet.due), paid: sheet.paidUsd > 0 ? money(sheet.paid) : "", left: money(sheet.left), debts: money(sheet.debts), below: sheet.belowNisab, rate: `${Number((sheet.rate * 100).toFixed(3))}%`, more: money(rows.filter((r) => !r.owed).reduce((all, r) => all + (r.rate ? 0 : r.counted), 0)) },
+    prices: {
+      busy: metalPrices.busy,
+      shown: metalPrices.gold && !year.zakatFrozen ? ["gold", "silver"].map((metal) => ({ metal, text: money(metalPrices[metal] * (sheet.displayCurrency === "USD" ? 1 : rateIn(year, sheet.displayCurrency))) })) : [],
+      words: metalPrices.busy ? "Looking up today’s price." : metalPrices.failed ? "Today’s price could not be looked up." : metalPrices.gold ? "From xaus.com. Update the price to use it for your gold and silver." : "Your gold and silver keep their price until you update it.",
+    },
+  };
+  if (zakatPage) {
+    const page = linePage(zakatPage, given);
+    return `<div class="b-page zk"><header class="d-hero b-hero zk-top" data-css="--page:${fillColor(topColor("zakat"))}">${page.top}</header>${page.body}</div>`;
+  }
+  return `<div class="b-page zk">${top}${mainPage(given)}${note}</div>`;
+}
+
 function copyLastZakat() {
   const year = activeYear();
   const offer = copyOffer(state, year.id);
@@ -1951,6 +2133,8 @@ function renderZakat(year) {
           </div>
         </div>`;
   // Everything someone could own is in the form; the table shows what they have.
+  const said2027 = zakatSavingsSaid(state, year.id, sheet);
+  if (!said2027 || !isZakatPage(zakatPage)) zakatPage = "";
   const shown = sheet.rows.filter((r) => r.manual || r.amountUsd || zakatAlwaysListed(r.category));
   const rules = sheet.rules || normalizeZakatRules({});
   // A new year keeps the choice of nisab but not last year's price: look it up once, after this page is drawn.
@@ -1978,10 +2162,10 @@ function renderZakat(year) {
         <label class="field"><span>Long-term shares and funds</span>
           ${pick("longTerm", rules.longTerm, [...new Set([100, 50, 30, 25, rules.longTerm])].sort((a, b) => b - a).map((n) => [n, n === 100 ? "Count all of the value" : `Count ${n}% of the value`]))}
           <small class="muted">For shares you keep for years. About a quarter is a common estimate.</small></label>
-        <label class="field"><span>Investments count as</span>
+        ${sheet.savings ? "" : `<label class="field"><span>Investments count as</span>
           ${pick("investBy", rules.investBy || "invested", [["invested", "What you invested"], ["worth", "Today’s worth"]])}
           <small class="muted">Many scholars use today’s market value, and some count all savings held on the day. Ask a scholar you trust.</small>
-          ${zakatInvestNotes(state, sheet).map((note) => `<small class="muted">${escapeHtml(note)}</small>`).join("")}</label>
+          ${zakatInvestNotes(state, sheet).map((note) => `<small class="muted">${escapeHtml(note)}</small>`).join("")}</label>`}
         <label class="field"><span>Weights for the nisab</span>
           ${pick("standard", rules.standard, Object.keys(NISAB_STANDARDS).map((id) => [id, id === "hanafi" ? "Hanafi" : "Rounded"]))}
           <small class="muted">${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].gold} g of gold, ${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].silver} g of silver. The Hanafi school weighs the old coins a little heavier.</small></label>
@@ -1996,6 +2180,7 @@ function renderZakat(year) {
           </div>
           <small class="muted">${dueNote}</small></div>
       </div>
+      ${newMoneyChoice(said2027, disabled)}
     </section>`;
   const rowsHtml = shown
     .map((r) => {
@@ -2029,26 +2214,31 @@ function renderZakat(year) {
     })
     .join("");
 
+  const top = pageTop({
+    ...topOptions({ action: "zakat-currency", now: display, all: zakatCurrencies(state, year.id) }),
+    look: "zakat",
+    color: topColor("zakat"),
+    title: "Zakat",
+    body: `${moonHtml(sheet.paidUsd > 0 ? bigFigure(`Left to give for ${escapeHtml(year.label)}`, money(sheet.left)) : bigFigure(`To give for ${escapeHtml(year.label)}`, money(sheet.due)), sheet.dueUsd > 0 || sheet.due > 0)}
+      ${sheet.paidUsd > 0 ? `<p class="d-hero-note zakat-paid">${money(sheet.due)} due, ${money(sheet.paid)} given so far${said?.settledLine ? `. ${escapeHtml(said.settledLine)}.` : sheet.leftUsd === 0 ? ". All given." : "."}</p>` : ""}
+      <p class="d-hero-note">${sheet.belowNisab ? `Your wealth is below the nisab of ${money(sheet.nisab)}, so none is due on it.${sheet.landDueUsd ? ` ${money(sheet.due)} is due on land and finds.` : ""}` : `${rate} of ${money(sheet.total)}${sheet.landDueUsd ? ", and land and finds" : ""}, for a ${rules.solar ? "solar" : "lunar"} year.`}</p>
+      ${frozen ? "" : `<div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${offer ? `<button type="button" data-action="zakat-copy">${icon("doc.text.fill")}Copy from last year</button>` : ""}${categoryBtn}</div>`}`,
+  });
+  const freeze = freezePanel({ year: year.label, said, canFreeze: canFreezeZakat(state, year.id), owner: setsRates() });
+  const note = rateNoteHtml(rateWords(state, year.id, "zakat"));
+  if (said2027) return renderZakatSavings(year, sheet, said2027, { rules: rulesHtml, top, freeze, note });
   return `
     <div class="b-page">
-      ${pageTop({
-        ...topOptions({ action: "zakat-currency", now: display, all: zakatCurrencies(state, year.id) }),
-        look: "zakat",
-        color: topColor("zakat"),
-        title: "Zakat",
-        body: `${moonHtml(sheet.paidUsd > 0 ? bigFigure(`Left to give for ${escapeHtml(year.label)}`, money(sheet.left)) : bigFigure(`To give for ${escapeHtml(year.label)}`, money(sheet.due)), sheet.dueUsd > 0 || sheet.due > 0)}
-          ${sheet.paidUsd > 0 ? `<p class="d-hero-note zakat-paid">${money(sheet.due)} due, ${money(sheet.paid)} given so far${said?.settledLine ? `. ${escapeHtml(said.settledLine)}.` : sheet.leftUsd === 0 ? ". All given." : "."}</p>` : ""}
-          <p class="d-hero-note">${sheet.belowNisab ? `Your wealth is below the nisab of ${money(sheet.nisab)}, so none is due on it.${sheet.landDueUsd ? ` ${money(sheet.due)} is due on land and finds.` : ""}` : `${rate} of ${money(sheet.total)}${sheet.landDueUsd ? ", and land and finds" : ""}, for a ${rules.solar ? "solar" : "lunar"} year.`}</p>
-          ${frozen ? "" : `<div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${offer ? `<button type="button" data-action="zakat-copy">${icon("doc.text.fill")}Copy from last year</button>` : ""}${categoryBtn}</div>`}`,
-      })}
-      ${freezePanel({ year: year.label, said, canFreeze: canFreezeZakat(state, year.id), owner: setsRates() })}
+      ${top}
+      ${freeze}
+      ${countsMine(year) ? peopleCard({ said: null, can: true, sharing: false }) : ""}
       <div class="b-split">
       <div class="b-side">
       ${rulesHtml}
-      <section class="d-panel">${priorPicker}
+      ${sheet.savings ? "" : `<section class="d-panel">${priorPicker}
         <div class="d-pair"><span>Left over in ${priorLabel}</span><strong>${money(sheet.prevNetExInvest)}</strong></div>
         <div class="d-pair"><span>Invested in ${priorLabel}</span><strong>${money(sheet.investTotal)}</strong></div>
-      </section>
+      </section>`}
       </div>
 
 
@@ -2088,7 +2278,7 @@ function renderZakat(year) {
           </table>
         </div>
       </section>
-      ${rateNoteHtml(rateWords(state, year.id, "zakat"))}
+      ${note}
       </div>
     </div>
   `;
@@ -2762,6 +2952,7 @@ function syncAssistantWidgetMount() {
   mountAssistantWidget({
     // Their own picture beside what they ask, as in the iPhone app.
     me: () => avatarHtml(householdMember, { labelled: false }),
+    name: () => householdMember?.name || "",
     getStatus: cloudGetAssistantStatus,
     understand: understandOffer({ member: householdMember.id, load: cloudSmartAnswers, open: () => { goFromGuide("settings/understand"); app.querySelector(".s-title")?.focus({ preventScroll: true }); } }),
     // On Daily, “add 5 dollars for coffee” means their own Daily.
@@ -5319,6 +5510,7 @@ app.addEventListener("click", (e) => {
       categoryFilter = "all";
     }
     tab = next;
+    zakatPage = "";
     render();
     playJewel();
     if (tabBtn.dataset.place) window.scrollTo({ top: 0 });
@@ -5469,6 +5661,8 @@ app.addEventListener("click", (e) => {
       "add-txn",
       "add-category",
       "add-zakat-asset",
+      "zakat-add",
+      "zakat-prices",
       "zakat-copy",
       "zakat-freeze",
       "zakat-unfreeze",
@@ -5498,8 +5692,35 @@ app.addEventListener("click", (e) => {
     openAddCategoryModal();
     return;
   }
-  if (["zakat-edit", "zakat-delete", "zakat-delete-confirm", "zakat-reset-row", "zakat-nisab-price", "zakat-copy", "zakat-freeze", "zakat-prior-all", "zakat-prior-last2", "zakat-prior-last-to-last", "zakat-prior-clear", "add-zakat-asset"].includes(action) && activeYear()?.zakatFrozen) return toast(ZAKAT_FROZEN(activeYear().id));
+  if (action === "zakat-open") return goZakat(actionEl.dataset.value);
+  if (action === "zakat-back") return goZakat("");
+  if (["zakat-add", "zakat-prices", "zakat-edit", "zakat-delete", "zakat-delete-confirm", "zakat-reset-row", "zakat-nisab-price", "zakat-copy", "zakat-freeze", "zakat-prior-all", "zakat-prior-last2", "zakat-prior-last-to-last", "zakat-prior-clear", "add-zakat-asset"].includes(action) && activeYear()?.zakatFrozen) return toast(ZAKAT_FROZEN(activeYear().id));
   if (action === "zakat-freeze" || action === "zakat-unfreeze") return void freezeThisZakat(action === "zakat-freeze");
+  if (action === "zakat-mine") return void askZakatMine();
+  if (action === "zakat-by" || action === "zakat-new") {
+    if (viewer()) return toast("Sign in to make changes");
+    const year = activeYear(), { value } = actionEl.dataset;
+    if (year.zakatFrozen) return toast(ZAKAT_FROZEN(year.id));
+    const by = action === "zakat-by";
+    year.zakatRules = normalizeZakatRules({ ...normalizeZakatRules(year.zakatRules || {}), ...(by ? { investBy: value } : { newMoney: value }) });
+    persist(`Zakat ${year.id}: ${by ? `investments count from ${value === "worth" ? "worth now" : "what was put in"}` : value === "count" ? "this year’s new money counts" : "this year’s new money is left out"}`);
+    render();
+    return void app.querySelector(`[data-action="${action}"][data-value="${value}"]`)?.focus({ preventScroll: true });
+  }
+  if (action === "zakat-add") {
+    const { value } = actionEl.dataset;
+    return isMetalZakatCategory(value) ? openZakatMetal(value) : openZakatAssetModal({ category: value === "debt" ? "debt-people" : "cash-home" });
+  }
+  if (action === "zakat-prices") return void lookUpMetals(true);
+  if (action === "zakat-include-all") {
+    const on = Boolean(actionEl.dataset.on);
+    return void tryZakatMine({ include: { wallets: JSON.parse(actionEl.dataset.value), on } }, on ? "Included in Zakat" : "Left out of Zakat");
+  }
+  if (action === "zakat-debt") {
+    const debt = zakatMine.detail?.debts.flatMap((x) => x.rows).find((r) => r.id === actionEl.dataset.value);
+    if (debt) openDebt({ debt, symbol: MONEY.get(debt.currency).symbol.trim(), save: (choice) => changeZakatMine({ debt: choice }, `Saved for ${debt.name}`) });
+    return;
+  }
   if (action === "zakat-changes") {
     openChanges(frozenSaid(state, activeYear().id, zakatCurrency)?.changes || []);
     return;
@@ -5552,6 +5773,7 @@ app.addEventListener("click", (e) => {
     const category = actionEl.dataset.category;
     const id = actionEl.dataset.id || "";
     const year = activeYear();
+    if (Number(year.id) >= ZAKAT_BY_SAVINGS && isMetalZakatCategory(category)) return openZakatMetal(category, id);
     const sheet = zakatSheetOf(state, year.id, zakatCurrency);
     const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatAssetModal({ row, item: findZakatAsset(year, { id, category }) });
@@ -5561,6 +5783,7 @@ app.addEventListener("click", (e) => {
     const category = actionEl.dataset.category;
     const id = actionEl.dataset.id || "";
     const year = activeYear();
+    if (Number(year.id) >= ZAKAT_BY_SAVINGS && isMetalZakatCategory(category)) return void askDropMetal(category, id);
     const sheet = zakatSheetOf(state, year.id, zakatCurrency);
     const row = sheet.rows.find((r) => (id && r.id === id)) || sheet.rows.find((r) => r.category === category) || { category, id };
     openZakatDeleteModal(row);
@@ -5652,6 +5875,12 @@ function onFieldChange(e) {
     categoryFilter = t.value;
     render();
     return;
+  }
+  if (t.dataset.action === "zakat-include" || t.dataset.action === "zakat-sent") {
+    const on = t.checked, sent = t.dataset.action === "zakat-sent";
+    t.disabled = true;
+    return void tryZakatMine(sent ? { sent: { wallet: t.dataset.value, arrived: on } } : { include: { wallets: [t.dataset.value], on } }, sent ? "Saved" : on ? "Included in Zakat" : "Left out of Zakat")
+      .then(() => app.querySelector(`[data-action="${t.dataset.action}"][data-value="${CSS.escape(t.dataset.value)}"]`)?.focus({ preventScroll: true }));
   }
   if (t.dataset.action === "zakat-rule") {
     if (viewer()) {
@@ -5748,6 +5977,7 @@ function onFieldChange(e) {
   }
 }
 app.addEventListener("change", onFieldChange);
+app.addEventListener("toggle", (event) => event.target.dataset?.zkFold && zakatFold(event.target.dataset.zkFold, event.target.open), true);
 // A kind of investment with no wallet, to type by hand.
 app.addEventListener("change", (e) => {
   if (e.target.matches?.("[data-invest-more]") && e.target.value) void chooseInvest(e.target.value, { groups: [{ kind: e.target.value, count: "pick" }] });
