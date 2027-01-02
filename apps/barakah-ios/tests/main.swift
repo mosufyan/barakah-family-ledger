@@ -1499,5 +1499,41 @@ do {
     same(mine.expenseCategory, "other", "nothing else changes")
 }
 
+// Zakat from 2027 on: one's own accounts, and each choice as it is sent
+do {
+    let place = #""country":"IN","name":"India","flag":"🇮🇳","total":"₹4,20,000","other":"$4,751""#
+    let account = #"{"id":"ppf","name":"PPF","icon":"","color":"","put":"₹4,20,000","worth":"₹4,20,000","invests":true,"unsure":false,"on":false}"#
+    let text = """
+    {"ok":true,"updatedAt":"v2","zakat":{"share":true,"can":true,"part":false,"cash":[{\(place),"rows":[]}],"invest":[],
+     "fresh":{"in":[{\(place),"rows":[{"name":"Salary","icon":"","color":"","text":"₹10"}]}],"out":[],"away":[],"left":[{\(place)}]},
+     "notCounted":[{"id":"retirement","name":"Retirement","countries":[{\(place),"worth":"₹4,20,000","worthOther":"$4,751","rows":[\(account),\(account)]}]}],
+     "debts":[{\(place),"rows":[{"id":"loan","name":"House Loan","icon":"","color":"","type":"loan","owed":"₹9,00,000","off":"₹0","monthly":null,"all":false,"ask":true,"currency":"INR"}]}],
+     "sent":[{"id":"s","name":"Sent to India","text":"$1,500","way":"USA to India","arrived":true}]}}
+    """
+    let got = try! JSONDecoder().decode(ZakatMine.Answer.self, from: Data(text.utf8)).zakat
+    same(got.notCounted[0].words, "2 accounts, none included", "how many accounts are included")
+    same(got.fresh?.in[0].rows[0].name, "Salary", "where new money came from")
+    check(got.debts[0].rows[0].ask && got.debts[0].rows[0].monthly == nil, "a loan asks for its payment once")
+    let closed = #"{"ok":true,"zakat":{"share":false,"can":false,"part":false,"cash":[],"invest":[],"fresh":null,"notCounted":[],"debts":[],"sent":[]}}"#
+    check(try! JSONDecoder().decode(ZakatMine.Answer.self, from: Data(closed.utf8)).zakat.fresh == nil, "a year that cannot count this way still reads")
+
+    func sent(_ choice: ZakatMine.Choice?) -> String { String(decoding: try! JSONSerialization.data(withJSONObject: ZakatMine.body(year: 2027, today: "2027-01-01", currency: "INR", choice), options: [.sortedKeys]), as: UTF8.self) }
+    same(sent(nil), #"{"today":"2027-01-01","zakat":{"currency":"INR","year":2027}}"#, "only asking changes nothing")
+    same(sent(.share(true)), #"{"today":"2027-01-01","zakat":{"change":{"share":true},"currency":"INR","year":2027}}"#, "a yes")
+    same(sent(.include(["a", "b"], false)), #"{"today":"2027-01-01","zakat":{"change":{"include":{"on":false,"wallets":["a","b"]}},"currency":"INR","year":2027}}"#, "a whole country out again")
+    same(sent(.debt(id: "l", type: "loan", monthly: 250, all: false)), #"{"today":"2027-01-01","zakat":{"change":{"debt":{"all":false,"monthly":250,"type":"loan","wallet":"l"}},"currency":"INR","year":2027}}"#, "a loan's payment")
+    same(sent(.debt(id: "l", type: "card", monthly: nil, all: false)), #"{"today":"2027-01-01","zakat":{"change":{"debt":{"all":false,"monthly":null,"type":"card","wallet":"l"}},"currency":"INR","year":2027}}"#, "a card has none")
+    same(sent(.sent(id: "s", arrived: false)), #"{"today":"2027-01-01","zakat":{"change":{"sent":{"arrived":false,"wallet":"s"}},"currency":"INR","year":2027}}"#, "money that went to somebody else")
+
+    same([ZakatMine.off("$640"), ZakatMine.off("$0"), ZakatMine.off("₹0.00"), ZakatMine.off("-$5"), ZakatMine.off("")], ["\u{2212}$640", "$0", "₹0.00", "-$5", ""], "a minus only on what is taken off")
+    same(ZakatMine.plain("-$15,000"), "$15,000", "and none where the words say which way")
+    // This year's new money: left out with a minus, or counted without one.
+    check(ZakatMine.newMoneyLine(total: "$30", off: "$30", counts: false) == ("Not counted yet", "\u{2212}$30"), "new money left out")
+    check(ZakatMine.newMoneyLine(total: "$30", off: "$0", counts: true) == ("Counts too, as you chose", "$30"), "new money counted")
+    check(ZakatMine.newMoneyLine(total: "$30", off: "$20", counts: false).value == "\u{2212}$20", "what was really taken off is shown")
+    same([0.5, 1, 72, 100, 101].map { ZakatMine.percent($0) }, [nil, 1, 72, 100, nil], "a percentage of one's own")
+    same(ZakatMine.percent(nil), nil, "and nothing typed is none")
+}
+
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

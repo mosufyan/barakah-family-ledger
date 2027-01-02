@@ -198,6 +198,52 @@ S
         try await store.save(.ledger("zakat_copy", ["ids": [row.id], "prices": ["gold": 100.0]]), year: "2026")
         now = try zakat(store)
         check(now.assets.first { $0.category == "gold" }?.amount == 2000 && now.copy == nil, "priced again, once")
+
+        // Zakat from 2027 on, from the same rules as the website: a made-up person who said yes.
+        let asked = #"{"activeYear":"2027","homes":["US","IN"],"years":{"2026":{"items":[],"zakatAssets":[{"id":"g","category":"gold","label":"Gold","grams":100,"karat":"24","liveRatePerGram":50,"adjustedRatePerGram":40,"adjustPercent":80,"amount":4000,"currency":"USD","country":"US","manual":true}]},"2027":{"items":[]}},"zakatMoney":{"2027":{"amina":{"year":2027,"from":"2026-02-18","to":"2027-02-07","day":"2027-02-08","on":"2027-01-01","homes":{"US":{"cash":20000,"invest":{"stocks":{"worth":9000,"put":6000,"added":1000}},"debts":{"cards":{"owed":500,"off":500}},"flow":{"in":8000,"out":3000,"away":1000,"cross":0,"fresh":4000}}}}}}}"#
+        func year27() async -> LedgerStore { Server.ledger = asked; Server.version += 1; let store = LedgerStore(); store.year = "2027"; await store.refresh(); store.year = "2027"; return store }
+        func zakat27(_ store: LedgerStore, _ year: String = "2027") throws -> LedgerCore.Zakat { try store.core.zakat(year, currency: "USD") }
+        store = await year27()
+        now = try zakat27(store)
+        guard let said = now.savings else { check(false, "2027 counts what people have"); print("\(passed) passed, \(failed) failed"); exit(1) }
+        check(said.byWorth == false && !said.countsNew && said.newWays != nil && said.ways != nil, "what was put in counts and new money waits, until somebody chooses otherwise")
+        check(said.fresh.savedBy?.first?.value.hasPrefix("$5,000") == true && said.metals.gold == said.metals.total, "what each country saved, and gold by itself")
+        check(said.metals.rows.first?.from == "2026" && now.assets.contains { $0.carried == true && $0.isThere && !$0.manual }, "gold carries over from the year before")
+        check(!said.about.main.isEmpty && said.about.diagrams.counts.count > 3 && said.about.diagrams.year.count == 3, "the notes and the pictures come with it")
+        check(try zakat27(store, "2026").privateNote == said.about.private && !said.about.private.isEmpty, "the privacy words are there before anybody says yes")
+        check(try zakat27(store, "2026").savings == nil, "2026 is worked out as before")
+        let before = try [store.core.zakat("2026", currency: "USD").due, store.core.zakat("2026", currency: "INR").due]
+
+        // The switch for this year's new money.
+        var rules = now.rules; rules.newMoney = "count"
+        try await store.save(.ledger("zakat_rules", rules.payload), year: "2027")
+        var turned = try zakat27(store)
+        check(turned.savings?.countsNew == true && turned.due == said.newWays?.count && turned.due != now.due, "counting it makes the Zakat that was shown beside it")
+        check(turned.savings?.fresh.total == said.fresh.total && turned.savings?.fresh.off?.contains(where: { ("1"..."9").contains($0) }) == false, "there is as much new money, and none is taken off")
+        rules = turned.rules; rules.investBy = "worth"; rules.newMoney = nil
+        try await store.save(.ledger("zakat_rules", rules.payload), year: "2027")
+        turned = try zakat27(store)
+        check(turned.savings?.countsNew == true && turned.savings?.byWorth == true, "a choice that is not sent stays")
+        rules = turned.rules; rules.newMoney = "out"; rules.investBy = "invested"
+        try await store.save(.ledger("zakat_rules", rules.payload), year: "2027")
+        check(try zakat27(store).due == now.due, "and back again is the same Zakat as at first")
+
+        // Gold: changed, added beside, priced and deleted.
+        guard let gold = now.assets.first(where: { $0.category == "gold" && $0.isThere }) else { check(false, "the gold is there"); exit(1) }
+        let edit: [String: Any] = ["id": gold.saved, "category": "gold", "label": "Gold", "amount": 4500.0, "currency": "USD", "country": "US", "notes": "", "grams": 100.0, "newGrams": 10.0, "ownPrice": true, "liveRatePerGram": 100.0, "adjustedRatePerGram": 50.0, "adjustPercent": 50.0, "karat": "24"]
+        try await store.save(.ledger("zakat_asset_edit", edit), year: "2027")
+        var weights = try zakat27(store).savings?.metals.rows ?? []
+        check(weights.count == 1 && weights[0].ownPrice && weights[0].newGrams == 10 && weights[0].percent == 50 && weights[0].counts.hasPrefix("$4,500"), "its first change makes it this year’s own, not a second one")
+        var second = edit; second["id"] = nil; second["another"] = true; second["ownPrice"] = false; second["country"] = "IN"
+        try await store.save(.ledger("zakat_asset_add", second), year: "2027")
+        try await store.save(.ledger("zakat_prices", ["prices": ["gold": 200.0]]), year: "2027")
+        weights = try zakat27(store).savings?.metals.rows ?? []
+        check(weights.count == 2 && weights.map(\.ownPrice) == [true, false] && weights[0].counts.hasPrefix("$4,500") && weights[1].counts.hasPrefix("$9,000"), "a second is kept beside it, and the live price leaves one’s own alone: \(weights.map(\.counts))")
+        for row in weights { try await store.save(.ledger("zakat_asset_delete", ["id": row.id, "category": "gold"]), year: "2027") }
+        check(try zakat27(store).savings?.metals.gold?.contains(where: { ("1"..."9").contains($0) }) == false, "deleted gold does not come back from the year before")
+        check(try [store.core.zakat("2026", currency: "USD").due, store.core.zakat("2026", currency: "INR").due] == before, "and 2026 never moved")
+        // An answer from before this has none of it.
+        check(try JSONDecoder().decode(LedgerCore.Zakat.Rules.self, from: Data(#"{"nisab":"","standard":"hanafi","pricePerGram":0,"pricedOn":"","solar":false,"longTerm":100}"#.utf8)).newMoney == nil, "older rules still read")
         print("\(passed) passed, \(failed) failed"); exit(failed == 0 ? 0 : 1)
     }
 }

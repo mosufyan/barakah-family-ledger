@@ -39,6 +39,7 @@ import { findGuides, guidesFor } from "../src/guides.js";
 import { priorYearsWithLines } from "../src/bringFromPrior.js";
 import { AFTER_TAX, ISLAMIC_MONTHS, islamicName, nextZakatDue, NISAB_STANDARDS, normalizeZakatRules, zakatFillsItself, ZAKAT_GROUPS } from "../src/zakat.js";
 import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, dropMetal, priceMetals, settleCarried, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSavingsSaid, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsOf, zakatYearsToSave } from "../src/zakatYear.js";
+import { zakatNotes } from "../src/zakatNotes.js";
 import { daysBetween, today as todayIs } from "../src/daily/day.js";
 
 let state = null;
@@ -230,6 +231,8 @@ globalThis.LedgerCore = {
       currencies: zakatCurrencies(state, yearId),
       yearsNote: zakatYearsNote(state, yearId),
       savings: savingsMore(zakatSavingsSaid(state, yearId, sheet), sheet, year, money),
+      // For somebody asked to say yes before anybody has: the notes do not exist yet, but these words do.
+      privateNote: zakatNotes({ said: {}, sheet, usd: {}, money }).private,
       investBy: sheet.savings ? (sheet.savings.by === "put" ? "invested" : "worth") : sheet.rules?.investBy || "invested",
       investNotes: zakatInvestNotes(state, sheet),
       twiceNote: zakatTwiceNote(sheet),
