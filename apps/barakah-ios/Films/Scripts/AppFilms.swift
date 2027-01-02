@@ -16,7 +16,7 @@ final class AppFilms: FilmTests {
         go("daily")
         film("ask") {
             tap("Ask Barakah")
-            step(); say("How much did we spend this year?"); pause(1.4)
+            step(); say("How much did we spend last month?"); pause(1.4)
             step(); say("Analyse my last 3 months and show where I can save"); pause(1.4); down(0.4); pause(1.4)
         }
         clear()

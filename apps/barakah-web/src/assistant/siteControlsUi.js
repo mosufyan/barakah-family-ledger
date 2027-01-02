@@ -5,6 +5,7 @@ import {
 } from "../../lib/assistant/policy.js";
 import { getVoiceLocale } from "../../lib/assistant/voiceLocales.js";
 import { editsFamily } from "../roles.js";
+import { changesOn } from "./changes.js";
 
 const ROLE_CAP_KEYS = [
   "ask",
@@ -16,6 +17,9 @@ const ROLE_CAP_KEYS = [
   "ledgerOps",
   "ownerAdmin",
 ];
+
+/** While the assistant changes nothing, there is nothing to choose about changes. What was chosen before is kept. */
+const shownCaps = () => (changesOn() ? ROLE_CAP_KEYS : ["ask", "escalate"]);
 
 const ROLE_CAP_LABELS = {
   ask: "Ask questions",
@@ -156,7 +160,7 @@ function renderRoleMatrix(policy, esc) {
   const header = `<tr><th scope="col">What they can do</th>${ASSISTANT_ROLES.map(
     (role) => `<th scope="col">${esc(roleName(role))}</th>`
   ).join("")}</tr>`;
-  const rows = ROLE_CAP_KEYS.map((cap) => {
+  const rows = shownCaps().map((cap) => {
     const cells = ASSISTANT_ROLES.map((role) => {
       const caps = policy.roleDefaults?.[role] || {};
       const on = Boolean(caps[cap]);
@@ -183,7 +187,7 @@ function renderMemberOverrideSection(policy, members, esc, escAttr) {
     .join("");
   const firstId = editable[0]?.id || "";
   const selectedCaps = firstId ? policy.memberOverrides?.[firstId] || {} : {};
-  const capToggles = ROLE_CAP_KEYS.filter((k) => k !== "ownerAdmin")
+  const capToggles = shownCaps().filter((k) => k !== "ownerAdmin")
     .map((cap) => {
       const roleDefault = editable[0]
         ? Boolean(policy.roleDefaults?.[editable[0].role]?.[cap])
@@ -267,7 +271,7 @@ export function renderAssistantSiteControls(policy, members, opts) {
     permissions: () => `<div class="summary-block">
         <h3>What each role can do</h3>
         <p class="muted">${esc(OWNER_DECIDES)}</p>
-        <p class="muted">Through the assistant. Changes always wait for a yes.</p>
+        ${changesOn() ? `<p class="muted">Through the assistant. Changes always wait for a yes.</p>` : ""}
         ${renderRoleMatrix(policy, esc)}
       </div>
 <div class="summary-block">

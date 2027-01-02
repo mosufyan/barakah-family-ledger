@@ -10,5 +10,5 @@ export const GUIDE_FILMS = new Set([
   "exchange-rate", "faceid", "find-entry", "giving-goal", "gold", "health", "invite", "look", "manage-people",
   "messages", "passkeys", "photo", "plan-ahead", "receipts", "recovery", "recovery-key", "reports", "roles", "secure-share",
   "shared-files", "start-household", "two-step", "widgets", "year-invest", "years", "zakat",
-  "zakat-assets", "zakat-date", "zakat-freeze", "zakat-rules",
+  "zakat-assets", "zakat-date", "zakat-freeze", "zakat-mine", "zakat-rules",
 ]);

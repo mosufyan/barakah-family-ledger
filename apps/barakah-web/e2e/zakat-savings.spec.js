@@ -222,10 +222,10 @@ test("2027 counts what people have: sharing, every line, choices, gold, debts an
   await dialog.getByRole("button", { name: "Update the price" }).click();
   await expect(dialog.locator(".zk-metal-sum strong")).toHaveText("$960.00");
   await check("gold-form", false);
-  await dialog.getByLabel(/Bought since last Zakat day/).fill("11");
+  await dialog.getByLabel(/Bought since last Ramadan/).fill("11");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("You can’t have bought more than the whole weight.");
-  await dialog.getByLabel(/Bought since last Zakat day/).fill("4");
+  await dialog.getByLabel(/Bought since last Ramadan/).fill("4");
   await expect(dialog.locator(".zk-metal-sum strong")).toHaveText("$576.00");
   await dialog.getByLabel("My own price").check({ force: true });
   await dialog.getByLabel(/Your price/).fill("100");

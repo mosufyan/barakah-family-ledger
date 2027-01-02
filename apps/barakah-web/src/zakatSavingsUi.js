@@ -74,7 +74,7 @@ function linesCard({ said, view, typed, mine }) {
   const ask = mine?.debts.some((x) => x.rows.some((r) => r.ask)) || owed;
   return card("How it is worked out", "", `<p class="muted">Press a line to see where it comes from.</p><div class="d-rows">
       ${line("cash", flags, said.cash.total)}
-      ${line("invest", said.by === "worth" ? "Worth now" : "What you put in", said.invest.total)}
+      ${said.invest.counts ? line("invest", `The part that counts of ${said.invest.total}`, said.invest.counts) : line("invest", said.by === "worth" ? "Worth now" : "What you put in", said.invest.total)}
       ${said.more.map((x) => `<button type="button" class="d-row" data-action="zakat-open" data-value="notCounted">${badge(...(KINDS[x.id] ?? KINDS.other))}${words(x.name, "You included this")}${amount(x.total)}${icon("right")}</button>`).join("")}
       ${line("metals", carried ? `Weights from ${carried}` : "By weight and price", said.metals.total)}
       ${own.length ? line("more", own.map((r) => r.label).join(", "), view.more) : ""}
@@ -138,13 +138,13 @@ const PAGES = {
     };
   },
   metals: ({ said, disabled, prices, zakatRate }) => ({
-    figure: ["Counts for Zakat", said.metals.total, said.metals.rows.some((r) => r.from) ? `Copied from ${said.metals.rows.find((r) => r.from).from}` : "Weight, price and the part you count"],
+    figure: ["Counts for Zakat", said.metals.total, said.metals.rows.length && said.metals.rows.every((r) => r.from) ? `Copied from ${said.metals.rows.find((r) => r.from).from}` : "Weight, price and the part you count"],
     body: `${disabled && !prices.shown.length ? "" : card("Today’s price", "", `${prices.shown.length ? `<ul class="d-rows zk-rows">${prices.shown.map((x) => `<li class="d-row is-still">${badge(x.metal === "gold" ? "sparkles" : "star.fill", x.metal === "gold" ? "#A97418" : "#5C78B8")}${words(x.metal === "gold" ? "Gold" : "Silver", x.metal === "gold" ? "1 gram, 24 karat" : "1 gram")}${amount(x.text)}</li>`).join("")}</ul>` : ""}
         <p class="zk-small" role="status">${e(prices.words)}</p>${disabled ? "" : button("zakat-prices", prices.busy ? "Looking it up…" : "Update the price", { mark: "repeat", disabled: prices.busy ? "disabled" : "" })}`)}
       ${["gold", "silver"].map((metal) => {
         const rows = said.metals.rows.filter((r) => r.metal === metal);
         return !rows.length ? "" : card(metal === "gold" ? "Gold" : "Silver", "", rows.map((r) => `<div class="zk-metal"><div class="d-row zk-land">${r.flag ? land(r) : badge("sparkles", "#A97418", "is-small")}<span class="d-row-words"><strong>${e([r.name, /jewel/.test(r.category) ? "jewellery" : ""].filter(Boolean).join(", ") || r.label)}</strong>${r.from ? `<small>From ${e(r.from)}</small>` : ""}</span>${amount(r.counts)}</div>
-          ${list([...(r.grams ? [still("Weight", `${r.grams} g`, { small: r.karat }), ...(r.newGrams ? [still("Bought since last Zakat day", `${r.newGrams} g`, { small: counting(said) ? "Counted too" : "Counts next year" })] : []),
+          ${list([...(r.grams ? [still("Weight", `${r.grams} g`, { small: r.karat }), ...(r.newGrams ? [still("Bought since last Ramadan", `${r.newGrams} g`, { small: counting(said) ? "Counted too" : "Counts next year" })] : []),
             still("Full value", r.full, { small: `${Number((r.grams - (counting(said) ? 0 : r.newGrams)).toFixed(3))} g × ${r.price}${r.ownPrice ? ", your own price" : ""}` }), still("Count", `${r.percent}%`, { small: "Of the full value" })] : []), still("Counts for Zakat", r.counts), still(`Zakat on it, at ${zakatRate}`, r.zakat)])}
           ${disabled ? "" : button("zakat-edit", `Change ${metal}`, { mark: "pencil", more: `data-category="${a(r.category)}" data-id="${a(r.id)}"` })}</div>`).join("<hr />"), "zk-metals");
       }).join("")}

@@ -41,6 +41,8 @@ bash Films/server/server.sh >"$work/server.log" 2>&1 & server=$!
 trap 'kill $server 2>/dev/null || true; [ -z "${rec:-}" ] || kill -INT $rec 2>/dev/null || true; [ -z "${nudge:-}" ] || kill $nudge 2>/dev/null || true' EXIT
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:$port/api/health" >/dev/null && break; sleep 0.5; done
 node Films/server/seed.mjs
+# What Zakat from 2027 on can show: loans, and accounts that are left out.
+node Films/server/seed-zakat.mjs
 # A made-up file from another app, for the film about importing.
 files=$(xcrun simctl get_app_container "$udid" com.apple.DocumentsApp groups | awk '$1 == "group.com.apple.FileProvider.LocalStorage" { $1 = ""; sub(/^[ \t]+/, ""); print }')
 [ -z "$files" ] || { mkdir -p "$files/File Provider Storage"; cp Films/server/budget-app.csv "$files/File Provider Storage/"; }

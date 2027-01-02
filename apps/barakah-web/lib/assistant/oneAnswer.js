@@ -111,7 +111,7 @@ export async function answerMember(given) {
 const OFFERS = /\bsay what (?:to (?:add|change|delete)|, how much)\b|\bI (?:can|could) (?:also )?(?:add|change|delete|save|record)\b|\bI show a card\b|\bhaven't made a card\b|\bcheck (?:the card|it before anything is saved)\b|\btap Confirm\b|\b(?:until|before|once) you confirm\b/i;
 /** A budget is worked out and shown, never saved, so "which country?" may still be asked for one. */
 const PLANS = /\b(?:suggest|create|make|plan|draft|build|recommend)\b.*\bbudget\b/i;
-const ASKS_CHANGE = /^\W*(?:add|log|record|delete|remove|change|edit|move|transfer|invite|set|freeze|save|create a category)\b/i;
+const ASKS_CHANGE = /^\W*(?:add|log|record|delete|remove|change|edit|move|transfer|invite|set|freeze|save|create a category)\b|^\W*create a budget:/i;
 /** Words in a true answer that only hold while changes are on. */
 const NOT_NOW = [[/, or tell me(?:, for example “add [^”]*”)?(?=\.)/g, ""], [/\n\nTo add the expense, you can just say it, for example “[^”]*”\./g, ""], [/\bI never change anything until you confirm\./g, "I can't change anything."]];
 const nowWords = (words) => (typeof words === "string" ? NOT_NOW.reduce((text, [from, to]) => text.replace(from, to), words) : words);

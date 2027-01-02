@@ -32,7 +32,7 @@ final class ZakatTests: FilmTests {
         focus(box)
         pause(0.8)
         // The number already there is chosen first, so the new one takes its place.
-        if let old = box.value as? String, old != "0", old.allSatisfy({ $0.isNumber || $0 == "." }) { box.doubleTap(); pause(0.5) }
+        if let old = box.value as? String, old != "0", old.allSatisfy({ $0.isNumber || $0 == "." }) { box.typeKey("a", modifierFlags: .command); pause(0.5) }
         app.typeText(digits); pause(0.6)
         XCTAssertEqual(box.value as? String, digits, field)
         let done = app.toolbars.buttons["Done"].firstMatch; if done.exists { done.tap(); pause(0.5) }
@@ -113,10 +113,10 @@ final class ZakatTests: FilmTests {
         back()
 
         // Something that is not in Daily, and a debt that is not either.
-        find("Add something you own or owe"); tap("Add something you own or owe"); tap("Cash at home")
+        find("Add something you own or owe"); tap("Add something you own or owe"); find("Cash at home"); tap("Cash at home")
         need(app.textFields.firstMatch).tap(); app.typeText("500"); app.navigationBars.buttons["Save"].tap(); pause(4)
         top(); page("Other things you added"); says("Cash at home"); shot("26-others"); back()
-        page("Debts"); find("Add a debt that is not in Daily"); tap("Add a debt that is not in Daily"); gone("Cash at home"); tap("Owed to people")
+        page("Debts"); find("Add a debt that is not in Daily"); tap("Add a debt that is not in Daily"); gone("Cash at home"); find("Owed to people"); tap("Owed to people")
         need(app.textFields.firstMatch).tap(); app.typeText("200"); app.navigationBars.buttons["Save"].tap(); pause(4)
         up(0.45); find("Debts you added"); back()
     }

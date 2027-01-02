@@ -150,6 +150,8 @@ export function zakatSavingsSaid(state, yearId, sheet) {
     from: shortDay(x.from), to: shortDay(x.to), day: shortDay(x.day), asOf: shortDay(x.on), by: x.by === "put" ? "invested" : "worth", people: x.people,
     cash: block(homes, (h) => h.cash),
     invest: { ...block(invests, investOf, (h) => ({ kinds: kinds(h), put: moneyIn(h.currency)(Object.values(h.invest).reduce((s, k) => s + k.put, 0)), worth: moneyIn(h.currency)(Object.values(h.invest).reduce((s, k) => s + k.worth, 0)) })),
+      // Where only a part of shares kept for years counts, that part: the line shows it, so the lines add up to the total.
+      counts: across(invests, investOf) - has.invest >= 0.005 ? money(has.invest) : "",
       put: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.put, 0))), worth: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.worth, 0))) },
     more: Object.entries(NOT_COUNTED).map(([id, name]) => ({ id, name, here: homes.filter((h) => h.more[id]) })).filter((m) => m.here.length).map(({ here, ...m }) => ({ ...m, ...block(here, (h) => h.more[m.id][x.by]) })),
     fresh: {

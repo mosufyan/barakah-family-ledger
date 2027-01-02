@@ -55,7 +55,7 @@ struct ZakatSavingsPanels: View {
         Panel(title: "How it is worked out") {
             Text("Tap a line to see where it comes from.").font(.footnote).foregroundStyle(Color.soft)
             line(.cash, "building.columns.fill", "#2E9468", "Banks and cash", places(said.cash.countries), said.cash.total)
-            line(.invest, "chart.line.uptrend.xyaxis", "#3A7BD0", "Investments", said.byWorth ? "Worth now" : "What you put in", said.invest.total)
+            line(.invest, "chart.line.uptrend.xyaxis", "#3A7BD0", "Investments", said.invest.counted != nil ? "The part that counts of \(said.invest.total)" : said.byWorth ? "Worth now" : "What you put in", said.invest.counted ?? said.invest.total)
             ForEach(said.more) { more in line(.notCounted, ZakatGroupLook.icon(more.id), ZakatGroupLook.color(more.id), more.name, "You included this", more.total) }
             let fresh = ZakatMine.newMoneyLine(total: said.fresh.total, off: said.fresh.off, counts: said.countsNew)
             line(.fresh, said.countsNew ? "calendar.badge.checkmark" : "calendar.badge.minus", "#D2603A", "New this year", fresh.note, fresh.value)

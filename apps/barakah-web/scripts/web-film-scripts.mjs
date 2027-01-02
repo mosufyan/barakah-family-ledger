@@ -1,5 +1,6 @@
 // What each clip does (scripts/web-films.mjs records them). Each does its guide's steps as the guide words them,
 // with film.step() where the next one begins. `from` is the page it starts on, `before` prepares it off camera,
+// `zakatDay` films it in January 2027, when Zakat counts what people have,
 // and `after` puts back what the recorder does not put back by itself (the Daily and the family's years it does).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -43,6 +44,30 @@ const quietly = async (f) => {
 const openChat = async (f) => { await f.tap("[data-assistant-fab]", { then: 0.7, bottom: 0 }); await f.tap("[data-assistant-expand]:visible", { then: 0.7, top: 0 }); };
 /** Moves the chat a little, as a reader would. */
 const readChat = async (f, by) => { await f.move(590, 520); await f.scroll(by); };
+
+/* ---------- Zakat is filmed on a day of its own, in January 2027 ---------- */
+const ZAKAT_TODAY = "2027-01-28";
+/** What the family has done before that day: Amina counts her money, gave a part, and knows what the house loan takes each month. @param {(method: string, path: string, data?: object) => Promise<any>} api */
+export async function zakatFamily(api) {
+  const { book, updatedAt } = await api("GET", `/api/daily?today=${ZAKAT_TODAY}`);
+  // The two years of made-up shopping leave some accounts far too full and others below nothing.
+  const change = { checking: -55000, card: 16188, cashus: 500, inbank: 250000, incash: 20000 };
+  for (const wallet of book.wallets) wallet.opening += change[wallet.id] ?? 0;
+  // Almost all of 2026's Zakat was given, so that a little is left when the year is frozen.
+  book.entries = book.entries.filter((x) => !(x.category === "zakat" && x.date.startsWith("2026")));
+  book.entries.push({ id: "zk-2026", type: "expense", amount: 1780, wallet: "checking", category: "zakat", note: "Zakat for the year", date: "2026-03-12" });
+  book.entries.push({ id: "zk-given", type: "expense", amount: 400, wallet: "checking", category: "zakat", note: "Zakat, first part", date: "2027-01-15" });
+  await api("PUT", "/api/daily", { book, expectedUpdatedAt: updatedAt, today: ZAKAT_TODAY });
+  await countMoney({ api }, true);
+  await api("POST", "/api/daily", { zakat: { year: 2027, change: { debt: { wallet: "homeloan", type: "loan", monthly: 18000 } } }, today: ZAKAT_TODAY });
+}
+/** Whether Amina's own money counts in Zakat. */
+const countMoney = (f, share) => f.api("POST", "/api/daily", { zakat: { year: 2027, change: { share } }, today: ZAKAT_TODAY });
+/** Zakat again, with what was changed off camera. */
+const zakatAgain = async (f) => { await f.page.reload(); await f.page.locator(TAB.zakat).click(); };
+/** A line of Zakat's main page, and the way back from its page. */
+const line = (f, id) => f.tap(`.zk-lines ${act("zakat-open", id)}`, { then: 1 });
+const back = (f) => f.tap(act("zakat-back"), { then: 0.7 });
 
 export const films = {
   /* ---------- Family ---------- */
@@ -94,49 +119,54 @@ export const films = {
   } },
 
   /* ---------- Zakat ---------- */
-  zakat: { play: async (f) => {
+  zakat: { zakatDay: true, play: async (f) => {
     await f.tap(TAB.zakat); await f.pause(0.8);
-    await f.step(); await f.over('[data-action="zakat-edit"][data-category="cash"]', { bottom: 380 }); await f.pause(1.4);
-    await f.step(); await f.over(".zakat-due-row", { top: 200 }); await f.pause(1.4);
+    await f.step(); await f.over(`.zk-lines ${act("zakat-open", "invest")}`, { bottom: 330 }); await f.pause(0.8); await line(f, "cash"); await f.pause(0.8); await back(f); await f.over(".zk-figure.is-counts", { top: 120, bottom: 200 }); await f.pause(1);
+    await f.step(); await f.over(".zk-sums .d-pair:last-child", { top: 330 }); await f.pause(1.6);
     await f.step(); await f.tap(act("zakat-currency", "INR"), { then: 1.2 }); await f.tap(act("zakat-currency", "USD"));
   } },
-  categories: { from: "zakat", play: async (f) => {
+  "zakat-mine": { zakatDay: true, from: "zakat", before: async (f) => { await countMoney(f, false); await zakatAgain(f); }, play: async (f) => {
+    await f.tap(act("zakat-mine"), { then: 1, bottom: 300 }); await f.move(590, 480); await f.scroll(420); await f.pause(0.6); await save(f, 1);
+    await f.step(); await line(f, "cash"); await f.pause(0.4); await f.tap(".zk-about > summary", { bottom: 330, then: 1.2 });
+    await f.step(); await back(f); await line(f, "fresh"); await f.over(".zk-figure.is-flow", { bottom: 200 }); await f.pause(1.6);
+    await f.step(); await back(f); await f.tap(`.zk-card:not(.zk-lines) ${act("zakat-open", "notCounted")}`, { bottom: 300, then: 1 }); await f.tap(`label:has(${act("zakat-include", "k401")})`, { then: 1.4 });
+    await f.step(); await back(f); await line(f, "debts"); await f.tap(act("zakat-debt", "carloan"), { then: 0.8 }); await f.type(field("monthly"), "250"); await save(f, 1.6);
+  }, after: async (f) => { await countMoney(f, true); } },
+  categories: { zakatDay: true, from: "zakat", play: async (f) => {
     await f.tap(act("add-category"));
     await f.step(); await f.type('[data-category-add="label"]', "Rare coins"); await f.tap(button(f, "Add category")); await f.pause(0.8);
   } },
-  "zakat-assets": { from: "zakat", before: async (f) => {
-    // The year after, with nothing in Zakat yet.
-    await f.page.locator('summary[aria-label="More actions"]').click(); await f.page.locator(act("add-year")).click(); await f.page.locator(field("answer")).fill("2027"); await f.page.locator(SAVE).click();
-    await f.page.waitForTimeout(1500); await f.page.locator(TAB.zakat).click(); await f.page.locator('[data-action="year-step"][data-step="-1"]').click(); await f.page.waitForTimeout(500);
+  "zakat-assets": { zakatDay: true, from: "zakat", before: async (f) => {
+    // Nobody counts their wallets here, so the new year can be filled from the one before.
+    await countMoney(f, false); await zakatAgain(f); await f.page.locator('[data-action="year-step"][data-step="-1"]').click(); await f.page.waitForTimeout(500);
   }, play: async (f) => {
     const z = (name) => `[data-zakat-asset="${name}"]`;
     await f.tap(act("add-zakat-asset"));
     await f.step(); await f.choose(z("category"), { label: "Cash at home" });
     await f.step(); await f.type(`${z("amount")}:visible`, "850", { clear: true }); await f.tap(button(f, /^Save$/), { then: 1, bottom: 20 });
-    await f.step(); await f.tap('[data-action="year-step"][data-step="1"]', { top: 180 }); await f.tap(act("zakat-copy")); await f.tap(f.page.locator("dialog[open] label.zakat-copy", { hasText: "Cash (savings account), USA" })); await save(f, 1.2);
+    await f.step(); await f.tap('[data-action="year-step"][data-step="1"]', { top: 180 }); await f.tap(act("zakat-copy")); await f.tap(f.page.locator("dialog[open] label.zakat-copy", { hasText: "Cash at home" })); await f.tap(f.page.locator("dialog[open] label.zakat-copy", { hasText: "Gold" }).first()); await f.tap(go("price"), { then: 1 }); await save(f, 1.2);
     await f.step(); await f.tap(act("add-zakat-asset")); await f.choose(z("category"), { label: "401(k) or 403(b)" }); await f.type(`${z("amount")}:visible`, "96400", { clear: true }); await f.type(z("tax"), "22", { top: 200, bottom: 250 }); await f.type(z("penalty"), "10"); await f.pause(0.8);
+  }, after: async (f) => { await countMoney(f, true); } },
+  gold: { zakatDay: true, from: "zakat", play: async (f) => {
+    await f.tap(act("zakat-add", "gold"), { then: 1 });
+    await f.step(); await f.type(field("grams"), "50"); await f.choose(field("karat"), "22"); await f.type(field("fresh"), "8");
+    await f.step(); await f.tap(go("price"), { then: 1 }); await f.tap(label("by", "own"), { then: 0.5 }); await f.type(field("own"), "120"); await f.pause(0.5); await f.tap(label("by", "live"), { then: 0.6 }); await f.tap(label("percent", "90"), { then: 0.9 }); await save(f, 1); await line(f, "metals"); await f.pause(1);
   } },
-  gold: { from: "zakat", play: async (f) => {
-    const z = (name) => `[data-zakat-asset="${name}"]`;
-    await f.tap(act("add-zakat-asset")); await f.choose(z("category"), { label: "Gold" });
-    await f.step(); await f.type(z("grams"), "50"); await f.choose(z("karat"), "22");
-    await f.step(); await f.tap(act("zakat-fetch-metal"), { then: 1.2 }); await f.over(z("final-amount"), { bottom: 160 }); await f.pause(1);
-  } },
-  "zakat-rules": { from: "zakat", play: async (f) => {
+  "zakat-rules": { zakatDay: true, from: "zakat", play: async (f) => {
     const rule = (name) => `[data-rule="${name}"]`;
-    await f.over(rule("nisab"), { bottom: 480 });
+    await f.over(rule("nisab"), { bottom: 560 }); await f.pause(0.5);
     await f.step(); await f.choose(rule("nisab"), "silver"); await f.choose(rule("longTerm"), "30"); await f.choose(rule("solar"), "1");
-    await f.step(); await f.choose(rule("standard"), "rounded");
-    await f.step(); await f.choose(rule("investBy"), "worth"); await f.tap('[data-action="zakat-prior-toggle"][data-year-id="2025"]');
-    await f.step(); await f.over(".zakat-due-row", { top: 200 }); await f.pause(1.6);
+    await f.step(); await f.choose(rule("standard"), "rounded"); await f.pause(0.4);
+    await f.step(); await f.tap(act("zakat-by", "worth"), { top: 240, then: 1 }); await f.tap(act("zakat-new", "count"), { bottom: 260, then: 1 });
+    await f.step(); await f.over(".b-moon", { top: 200 }); await f.pause(1.6);
   } },
-  "zakat-freeze": { from: "zakat", play: async (f) => {
-    await f.tap(act("zakat-freeze"));
+  "zakat-freeze": { zakatDay: true, from: "zakat", play: async (f) => {
+    await f.tap('[data-action="year-step"][data-step="-1"]', { then: 1 }); await f.tap(act("zakat-freeze"));
     await f.step(); await f.pause(0.8); await f.tap(label("settled")); await save(f, 1.2);
     await f.step(); await f.over("#zakat-frozen-title", { bottom: 300 }); await f.pause(1.8);
     await f.step(); await f.tap(act("zakat-unfreeze")); await f.tap(f.page.locator("dialog[open] button", { hasText: /^Unfreeze$/ }).last(), { then: 1.4 });
   } },
-  "zakat-date": { from: "zakat", play: async (f) => {
+  "zakat-date": { zakatDay: true, from: "zakat", play: async (f) => {
     const rule = (name) => `[data-rule="${name}"]`;
     await f.over(rule("dueCalendar"), { bottom: 460 });
     await f.step(); await f.choose(rule("dueCalendar"), "islamic"); await f.choose(rule("dueMonth"), "9"); await f.choose(rule("dueDay"), "1");
@@ -308,10 +338,11 @@ export const films = {
     await menu(f, "owner", "overview"); await f.pause(0.4);
     await f.step(); await f.tap(f.page.locator(".s-page .s-link", { hasText: "waits for your reply" }), { then: 1.6 });
   } },
+  // Only what the assistant does today: it cannot add, change or delete anything yet (src/assistant/changes.js).
   "assistant-controls": { play: async (f) => {
     const can = (role, cap) => `[data-assistant-role="${role}"][data-assistant-cap="${cap}"]`;
     await menu(f, "owner", "assistant");
-    await f.step(); await f.tap(can("editor", "edit")); await f.tap(can("editor", "categories")); await f.tap(can("contributor", "escalate"));
+    await f.step(); await f.tap(can("viewer", "ask")); await f.tap(can("viewer", "ask")); await f.tap(can("contributor", "escalate")); await f.tap(can("viewer", "escalate"));
     await f.step(); await f.tap(f.page.locator(".s-page button.primary", { hasText: /Save/ }), { bottom: 60, then: 1.6 });
   } },
   "owner-emails": { play: async (f) => {
@@ -376,5 +407,4 @@ export const LAST = ["photo", "recovery-key", "devices", "passkeys", "two-step",
 export const STILL = {
   talk: "It is spoken: it needs a microphone and a voice service.",
   install: "The browser's own window and the Home Screen do it, outside the page.",
-  "zakat-mine": "New in 1.0.5: it is filmed once that version is on the website.",
 };

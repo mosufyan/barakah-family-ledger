@@ -18,6 +18,7 @@ export function zakatNotes({ said, sheet, usd, money }) {
     cash: ["The balance of every bank, savings and cash wallet in Daily, in every country.", "Each country is added in its own money, then changed at the year’s exchange rate.", "Cash at home that is not in Daily can be added as something else you own."],
     invest: [
       put ? "What you put in counts: money you moved into an investment, less what you took out. It does not go up and down with the market." : "What each investment is worth now counts, with the cash waiting in it. It moves with the market.",
+      ...(said.invest?.counts ? [`Of shares kept for years, ${sheet.rules.longTerm}% counts, as you chose under Your rules. So ${said.invest.counts} of ${said.invest.total} counts.`] : []),
       "You can choose the other way at any time, and see what Zakat would be.",
       "An investment without a “put in” figure counts at what it is worth.",
     ],

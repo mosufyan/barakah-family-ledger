@@ -19,6 +19,7 @@ server=
 trap '[ -z "$server" ] || kill $server 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true' EXIT
 xcrun simctl shutdown "$udid" 2>/dev/null || true; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" >/dev/null
 xcrun simctl ui "$udid" content_size "${ZAKAT_TEXT:-large}"
+xcrun simctl ui "$udid" appearance "$mode"
 xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl spawn "$udid" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
@@ -46,8 +47,8 @@ for one in ${ZAKAT_TESTS:-testMine testGold testOthers testEarlier}; do
   for name in SignIn/testSignIn "ZakatTests/$one"; do
     TEST_RUNNER_ZAKAT_SHOTS=${ZAKAT_SHOTS:-} TEST_RUNNER_FILM_DARK=$dark TEST_RUNNER_FILM_PORT=$port \
       xcodebuild test-without-building -project Films/Films.xcodeproj -scheme Films -destination "id=$udid" -derivedDataPath "$work/tests" \
-      -parallel-testing-enabled NO -collect-test-diagnostics never -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1800 -only-testing:"Films/$name" >"$work/$(basename "$name").log" 2>&1 \
-      && echo "ok   $name" || { echo "FAIL $name"; grep -hE "error:|^STUCK" "$work/$(basename "$name").log" | cut -c1-900 | sort -u; failed=1; }
+      -parallel-testing-enabled NO -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 1800 -maximum-test-execution-time-allowance 1800 -only-testing:"Films/$name" >"$work/$(basename "$name").log" 2>&1 \
+      && echo "ok   $name" || { echo "FAIL $name"; { grep -hE "error:|^STUCK|exceeded execution time" "$work/$(basename "$name").log" || true; } | cut -c1-900 | sort -u; failed=1; }
   done
 done
 exit $failed

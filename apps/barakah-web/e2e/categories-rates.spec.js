@@ -31,6 +31,9 @@ const openCategories = async (page) => {
 const picture = (page, info, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}-${name}.png` });
 const end = (page) => page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
+// A page can still be asking for its Daily when a test ends; that answer is not waited for.
+signedIn.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 for (const theme of ["light", "dark"]) {
   signedIn(`Family's own categories come into Daily with one tap (${theme})`, async ({ page }, info) => {
     const kept = await own(page, [wallet("w-us", "Everyday bank", "USD", "US")], { expense: [{ id: "custom-pet-care", label: "Pet care" }, { id: "custom-groceries", label: "Groceries" }], income: [{ id: "custom-tutoring", label: "Tutoring" }] });

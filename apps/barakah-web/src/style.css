@@ -2233,9 +2233,11 @@ body:has([data-pwa-guide]) .assistant-widget {
 
 @media (min-width: 560px) {
   .zakat-asset-basics {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
     align-items: end;
   }
+  /* What it is can be a long name, so it has the whole line. */
+  .zakat-asset-basics > :first-child { grid-column: 1 / -1; }
 }
 
 .zakat-metal-calc {
@@ -5452,6 +5454,7 @@ html[data-theme="dark"] .lp-cta-band {
 .zakat-due-pick select { flex: 1 1 9rem; min-width: 0; }
 .zakat-due-pick select[data-rule="dueDay"] { flex: 0 1 5.5rem; }
 .zakat-cash-out { border: 1px solid var(--line, rgba(0, 0, 0, 0.12)); border-radius: 12px; padding: 0.75rem 1rem 1rem; margin: 0; display: grid; gap: 0.5rem; }
+.zakat-cash-out[hidden] { display: none; }
 .zakat-cash-out legend { font-weight: 600; padding: 0 0.25rem; }
 .zakat-cash-out p { margin: 0; }
 .zakat-paid { font-weight: 600; }
