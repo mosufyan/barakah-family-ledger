@@ -96,6 +96,18 @@ const rounded = (rate) => Number(Number(rate).toPrecision(6));
 const sum = (rows) => rows.reduce((total, r) => total + (Number(r.amount) || 0), 0);
 
 
+/** What the iPhone's own pages also show: what each country saved, and gold and silver each by themselves. */
+function savingsMore(said, sheet, year, money) {
+  if (!said) return null;
+  const shown = sheet.displayCurrency, rateOf = (code) => (code === "USD" ? 1 : year.zakatFrozen ? year.zakatFrozen.rates?.[code] || 1 : rateIn(year, code));
+  const savedBy = sheet.savings.homes.map(({ country, currency, flow }) => {
+    const kept = (flow.in || 0) - (flow.out || 0);
+    return { country, name: homeName(country), flag: flagOf(country), value: moneyIn(currency)(kept), other: currency === shown ? "" : money((kept / rateOf(currency)) * (shown === "USD" ? 1 : sheet.fx)) };
+  });
+  const metal = (id) => money(sheet.rows.filter((r) => zakatMetal(r.category) === id).reduce((s, r) => s + r.counted, 0));
+  return { ...said, fresh: { ...said.fresh, savedBy }, metals: { ...said.metals, gold: metal("gold"), silver: metal("silver") } };
+}
+
 globalThis.LedgerCore = {
   load(json) {
     state = normalizeState(JSON.parse(json));
@@ -217,7 +229,7 @@ globalThis.LedgerCore = {
       currency: sheet.displayCurrency,
       currencies: zakatCurrencies(state, yearId),
       yearsNote: zakatYearsNote(state, yearId),
-      savings: zakatSavingsSaid(state, yearId, sheet),
+      savings: savingsMore(zakatSavingsSaid(state, yearId, sheet), sheet, year, money),
       investBy: sheet.savings ? (sheet.savings.by === "put" ? "invested" : "worth") : sheet.rules?.investBy || "invested",
       investNotes: zakatInvestNotes(state, sheet),
       twiceNote: zakatTwiceNote(sheet),

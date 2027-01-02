@@ -1634,7 +1634,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       /** Investments counted by what was invested, because nobody shows all of what they are worth today. */
       investMissing: byWorth?.missing ?? [],
       /** What each country has and its new money, or null for a year that counts earlier years. `off` is the new money taken off. */
-      savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), fresh: show(freshUsd) },
+      savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), freshUsd, fresh: show(freshUsd) },
       frozen: null
     };
   }
@@ -1647,7 +1647,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   function frozenZakatSheet(copy, displayCurrency = "USD") {
     const { sums } = copy;
     const people = copy.people ? zakatSavings({ id: copy.forYear, zakatRules: copy.rules }, copy.people, (code2) => copy.rates[code2] || 1) : null;
-    const freshUsd = copy.rules?.newMoney === "count" ? people?.newUsd : copy.offUsd;
+    const { freshUsd } = copy;
     const currency = Object.hasOwn(copy.money, displayCurrency) ? displayCurrency : "USD";
     const shown2 = copy.money[currency];
     return {
@@ -1663,7 +1663,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
         return { ...row2, rule: zakatCategory(row2.category)?.rule || "", amount: amount3, counted };
       }),
       investMissing: [],
-      savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown2.fx), fresh: usdToDisplay(freshUsd, currency, shown2.fx) } : null,
+      savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown2.fx), freshUsd, fresh: usdToDisplay(freshUsd, currency, shown2.fx) } : null,
       /** What was really apart, also when the year counts as fully given. */
       frozen: { on: copy.on, by: copy.by, settled: copy.settled === true, years: copy.years, payments: copy.payments, currencies: Object.keys(copy.money), apart: Math.max(shown2.left, shown2.over), apartUsd: Math.max(sums.leftUsd, sums.overUsd) }
     };
@@ -2719,7 +2719,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const kept = pairs.filter(([, x]) => x !== void 0);
     return kept.length ? Object.fromEntries(kept) : void 0;
   };
-  var cleanZakatMoney = (value, homes) => some(Object.entries(plain(value)).filter(([year]) => /^\d{4}$/.test(year) && Number(year) >= ZAKAT_BY_SAVINGS).map(([year, people]) => [year, cleanZakatPeople(people, homes, Number(year))]));
+  var cleanZakatMoney = (value, homes, years = null) => some(Object.entries(plain(value)).filter(([year]) => /^\d{4}$/.test(year) && Number(year) >= ZAKAT_BY_SAVINGS && (!years || years.includes(year))).map(([year, people]) => [year, cleanZakatPeople(people, homes, Number(year))]));
   function cleanZakatPeople(value, homes, year) {
     const each = (all, known, clean) => some(Object.entries(plain(all)).filter(([key3]) => known(key3)).map(([key3, x]) => [key3, clean(x)]));
     const both = (x) => amount(x?.worth) && amount(x?.put) ? { worth: x.worth, put: x.put } : void 0;
@@ -2772,7 +2772,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       diagrams: {
         // Each bar as a share of the longest, so both apps draw the same picture.
         counts: (() => {
-          const have = [["cash", "Banks and cash", usd2.cash, "#3D8A5F"], ["invest", "Investments", usd2.invest, "#5B63A8"], ["metals", "Gold and silver", usd2.metals, "#C99A2E"], ["more", "Other things you added", usd2.more, "#2F8C9A"]].filter(([id, , n]) => n > 0 || id !== "more");
+          const have = [["cash", "Banks and cash", usd2.cash, "#3D8A5F"], ["invest", "Investments", usd2.invest, "#5B63A8"], ["metals", "Gold and silver", usd2.metals, "#C99A2E"], ["included", "Accounts you included", usd2.included, "#8C6BB8"], ["more", "Other things you added", usd2.more, "#2F8C9A"]].filter(([id, , n]) => n > 0 || id !== "more" && id !== "included");
           const off = [...counting ? [] : [["fresh", "New this year", usd2.fresh, "#E07A3F"]], ["debts", "Debts", usd2.debts, "#C2475A"]];
           const most = have.reduce((s, [, , n]) => s + n, 0);
           let at2 = 0;
@@ -2823,13 +2823,13 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
   }
   function carriedMetals(state2, yearId) {
     const year = state2.years?.[yearId];
-    if (!year || Number(yearId) < ZAKAT_BY_SAVINGS) return [];
+    if (!year || Number(yearId) < ZAKAT_BY_SAVINGS || !Object.keys(state2.zakatMoney?.[yearId] ?? {}).length) return [];
     const typed = (id, kind) => (state2.years[id]?.zakatAssets || []).filter((a) => a.manual && a.category === kind);
     const earlier = Object.keys(state2.years).filter((id) => id < String(yearId)).sort().reverse();
     return ["gold", "silver", "gold-jewelry", "silver-jewelry"].flatMap((kind) => {
       if (typed(yearId, kind).length) return [];
       const from = earlier.find((id) => typed(id, kind).length);
-      return (from ? typed(from, kind) : []).filter((a) => num4(a.amount) > 0).map((a) => {
+      return (from ? typed(from, kind) : []).filter((a) => num4(a.amount) > 0 || num4(a.grams) > 0).map((a) => {
         const metal = zakatMetal(kind), rules = year.zakatRules;
         const row2 = { ...a, id: `k${from.slice(2)}-${a.id}`.slice(0, 60), newGrams: 0, from };
         if (!(num4(a.grams) > 0)) return row2;
@@ -2894,16 +2894,17 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     const added = (h) => Object.values(h.invest).reduce((s, k) => s + num4(k.added), 0);
     const fresh = (h) => flow(h, "fresh") - h.sentOut + h.sentIn;
     const moved = (h) => flow(h, "cross") - h.sentOut + h.sentIn;
-    const metal = sheet.rows.filter((r) => zakatMetal(r.category) && (r.carried || r.amountUsd > 0));
     const saved = new Map((year?.zakatAssets || []).map((a) => [a.id, a]));
+    const metal = sheet.rows.filter((r) => zakatMetal(r.category) && (r.carried || r.amountUsd > 0 || num4(saved.get(r.id)?.grams) > 0));
     const debtOf = (h) => Object.values(h.debts).reduce((s, d) => s + d.off, 0);
     const other = (rule) => money(zakatSheetOf({ ...state2, years: { ...state2.years, [yearId]: { ...year, zakatRules: { ...year.zakatRules, ...rule } } } }, yearId, shown2).due);
     const counting = sheet.rules?.newMoney === "count";
     const invests = homes.filter((h) => Object.keys(h.invest).length);
     const typed = sheet.rows.filter((r) => r.manual && !r.owed && !r.rate && !zakatMetal(r.category));
     const metalSum = metal.reduce((s, r) => s + r.counted, 0), typedSum = typed.reduce((s, r) => s + r.counted, 0);
-    const has = { cash: Math.max(0, across(homes, (h) => h.cash)), invest: sheet.own + x.off - metalSum - typedSum };
-    has.invest = Math.max(0, has.invest - has.cash);
+    const filledIn = (test) => sheet.rows.filter((r) => !r.manual && !r.owed && !r.rate && !zakatMetal(r.category) && test(r.category)).reduce((s, r) => s + r.counted, 0);
+    const included = (category) => category.startsWith("included-");
+    const has = { cash: filledIn((c) => c === "cash"), invest: filledIn((c) => c !== "cash" && !included(c)), included: filledIn(included) };
     const usd2 = { ...has, metals: metalSum, more: typedSum, fresh: x.off, debts: sheet.debts, in: across(homes, (h) => flow(h, "in")), out: across(homes, (h) => flow(h, "out")), away: Math.max(0, across(homes, (h) => flow(h, "away"))), left: x.fresh };
     const said2 = {
       from: shortDay(x.from),
@@ -3012,14 +3013,14 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       money: Object.fromEntries([["USD", sheet], ...others].map(([code2, s]) => [code2, only(s, MONEY_KEYS)])),
       rows: rows3,
       payments: zakatPayments(state2, yearId),
-      ...sheet.savings ? { forYear: String(yearId), people: state2.zakatMoney[yearId], offUsd: sheet.savings.offUsd } : {}
+      ...sheet.savings ? { forYear: String(yearId), people: Object.fromEntries(Object.values(state2.zakatMoney[yearId]).map((x, i) => [`p${i + 1}`, x])), offUsd: sheet.savings.offUsd, freshUsd: sheet.savings.freshUsd } : {}
     });
   }
   var MOST = { rows: 200, money: 60, payments: 60, years: 40 };
   var tooFar = (v) => !Number.isFinite(v) || Math.abs(v) > 1e15;
-  function frozenPeople({ forYear, people, offUsd }) {
-    const kept = /^\d{4}$/.test(forYear) && Number(forYear) >= ZAKAT_BY_SAVINGS && !tooFar(Number(offUsd)) ? cleanZakatPeople(people, [...new Set(Object.values(people ?? {}).flatMap((x) => Object.keys(x?.homes ?? {})))].filter(isHome), Number(forYear)) : void 0;
-    return kept ? { forYear, people: kept, offUsd: cents2(offUsd) } : {};
+  function frozenPeople({ forYear, people, offUsd, freshUsd = offUsd }) {
+    const kept = /^\d{4}$/.test(forYear) && Number(forYear) >= ZAKAT_BY_SAVINGS && !tooFar(Number(offUsd)) && !tooFar(Number(freshUsd)) ? cleanZakatPeople(people, [...new Set(Object.values(people ?? {}).flatMap((x) => Object.keys(x?.homes ?? {})))].filter(isHome), Number(forYear)) : void 0;
+    return kept ? { forYear, people: kept, offUsd: cents2(offUsd), freshUsd: cents2(freshUsd) } : {};
   }
   function normalizeZakatFrozen(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -3751,7 +3752,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
     merged.homes = homesOf(merged);
     merged.investChosen = cleanInvestChosen(merged.investChosen);
     for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds], ["zakatMoney", cleanZakatMoney]]) {
-      const value = merged[name] === void 0 ? void 0 : clean(merged[name], merged.homes);
+      const value = merged[name] === void 0 ? void 0 : clean(merged[name], merged.homes, Object.keys(merged.years));
       if (value) merged[name] = value;
       else delete merged[name];
     }
@@ -8786,6 +8787,25 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       ]
     },
     {
+      id: "zakat-mine",
+      group: "Zakat",
+      for: FEED,
+      icon: "banknote.fill",
+      color: MINT,
+      title: "Count your money for zakat",
+      about: "From 2027, zakat counts what you have in Daily: banks and cash, investments, and debts, in every country.",
+      good: ["Nothing to type again each year", "Your household sees only your totals, never your accounts"],
+      web: "zakat",
+      ios: "zakat",
+      steps: [
+        step("In Zakat, look at your own figures, then say yes to count them. You can say no at any time. Until someone says yes, zakat counts earlier years.", [row("banknote.fill", MINT, "Banks and cash", "$24,000"), row("rise", BLUE, "Investments", "$9,000"), tap(btn("Count my money", INDIGO))]),
+        step("Tap a line to see it by country, and how it was worked out.", [tap(row("house.fill", BLUE, "{H1}", "$18,000")), row("house.fill", GREEN2, "{H2}", "$6,000")]),
+        step("This year's new money is what came in, less what you spent. It waits until next year, unless your household counts it.", [row("banknote.fill", GREEN2, "Came in", "$30,000"), row("cart.fill", CORAL2, "Spent", "$22,000"), row("calendar", GOLD, "New this year", "$8,000")]),
+        step("Retirement, children's accounts, insurance and gift cards are left out. Turn one on to count it.", [tap(sw("Count my retirement account"))]),
+        step("Cards and loans in Daily come off. Type a loan's monthly payment, so the next 12 months are taken off.", [field("Monthly payment", "$250"), row("building.columns.fill", CORAL2, "Comes off", "$3,000")])
+      ]
+    },
+    {
       id: "zakat-assets",
       group: "Zakat",
       for: EDIT,
@@ -8827,14 +8847,14 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "sparkles",
       color: GOLD,
       title: "Use today's gold and silver price",
-      about: "Type the grams and the purity. The app looks up today's price in your country's money.",
+      about: "Type the grams and the purity once. Today's price is looked up in your country's money, or you type your own.",
       good: ["No searching for prices", "Works for 24, 22 and 18 karat"],
       web: "zakat",
       ios: "zakat",
       steps: [
         step("Add gold or silver.", [tap(row("sparkles", GOLD, "Gold jewellery")), row("sparkles", GREY2, "Silver")]),
-        step("Type the weight and choose the purity.", [field("Weight in grams", "48"), tap(pick(["24K", "22K", "18K"], 1))]),
-        step("Look up today's price.", [tap(btn("Look up today's price", INDIGO)), row("sparkles", GOLD, "48 g of 22K", "$5,480"), done("Price from today")], "Tap Look up today's price.")
+        step("Type the weight and choose the purity. From 2027, also type what you bought since last Ramadan: it waits a year.", [field("Weight in grams", "48"), field("Bought since last Ramadan", "8 g"), tap(pick(["24K", "22K", "18K"], 1))]),
+        step("Look up today's price, and choose how much of it counts.", [tap(btn("Look up today's price", INDIGO)), row("sparkles", GOLD, "48 g of 22K", "$5,480"), done("Price from today")], "Tap Look up today's price, and choose how much of it counts.")
       ]
     },
     {
@@ -8844,7 +8864,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       icon: "gear",
       color: VIOLET,
       title: "Follow your own school's rules",
-      about: "Scholars differ on the minimum, its weights, long-term shares and the length of the year. Choose what your family follows.",
+      about: "Scholars differ on the minimum, its weights, long-term shares, new money and the length of the year. Choose what your family follows.",
       good: ["The answer fits your practice", "Each choice is explained"],
       web: "zakat",
       ios: "zakat",
@@ -8852,7 +8872,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         step("In Zakat, go down to Your rules.", [top("Zakat", "", "", NIGHT), tap(row("gear", VIOLET, "Your rules"))]),
         step("Choose the least amount (nisab), how much of long-term shares counts, and a lunar or solar year.", [tap(pick(["87.48 g of gold", "612.36 g of silver"], 1)), pick(["Lunar year", "Solar year"], 0)]),
         step("Choose the weights: Hanafi (87.48 g gold, 612.36 g silver) or rounded (85 g, 595 g).", [tap(pick(["Hanafi", "Rounded"], 0)), row("sparkles", GOLD, "Least amount", "612.36 g of silver")]),
-        step("Choose how investments count, and which earlier years do. From 2027 the year just before is skipped, unless you tick it.", [tap(pick(["What you invested", "Today’s worth"], 0)), row("calendar", INDIGO, "Counts 2024 and 2025", "2026 is skipped")]),
+        step("Choose how investments count, and from 2027 whether this year's new money does. Some scholars leave it out until it has been yours for a year. Many count all you have on your Zakat day.", [tap(pick(["What you put in", "Worth now"], 0)), pick(["Leave new money out", "Count it"], 0), row("calendar", INDIGO, "New this year", "$8,000")]),
         step("The amount due changes at once. Ask a scholar if unsure.", [top("Zakat due", "$640", "Above 612.36 g of silver", NIGHT), done("Rules saved")])
       ]
     },
@@ -9842,6 +9862,16 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
   };
   var rounded = (rate) => Number(Number(rate).toPrecision(6));
   var sum2 = (rows3) => rows3.reduce((total2, r) => total2 + (Number(r.amount) || 0), 0);
+  function savingsMore(said2, sheet, year, money) {
+    if (!said2) return null;
+    const shown2 = sheet.displayCurrency, rateOf = (code2) => code2 === "USD" ? 1 : year.zakatFrozen ? year.zakatFrozen.rates?.[code2] || 1 : rateIn(year, code2);
+    const savedBy = sheet.savings.homes.map(({ country, currency, flow }) => {
+      const kept = (flow.in || 0) - (flow.out || 0);
+      return { country, name: homeName(country), flag: flagOf(country), value: moneyIn(currency)(kept), other: currency === shown2 ? "" : money(kept / rateOf(currency) * (shown2 === "USD" ? 1 : sheet.fx)) };
+    });
+    const metal = (id) => money(sheet.rows.filter((r) => zakatMetal(r.category) === id).reduce((s, r) => s + r.counted, 0));
+    return { ...said2, fresh: { ...said2.fresh, savedBy }, metals: { ...said2.metals, gold: metal("gold"), silver: metal("silver") } };
+  }
   globalThis.LedgerCore = {
     load(json) {
       state = normalizeState(JSON.parse(json));
@@ -9978,7 +10008,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         currency: sheet.displayCurrency,
         currencies: zakatCurrencies(state, yearId),
         yearsNote: zakatYearsNote(state, yearId),
-        savings: zakatSavingsSaid(state, yearId, sheet),
+        savings: savingsMore(zakatSavingsSaid(state, yearId, sheet), sheet, year, money),
         investBy: sheet.savings ? sheet.savings.by === "put" ? "invested" : "worth" : sheet.rules?.investBy || "invested",
         investNotes: zakatInvestNotes(state, sheet),
         twiceNote: zakatTwiceNote(sheet),

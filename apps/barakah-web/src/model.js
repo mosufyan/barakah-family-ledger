@@ -446,7 +446,7 @@ export function normalizeState(raw) {
   merged.investChosen = cleanInvestChosen(merged.investChosen);
   // What people's own choices for investments bring: written by the server alone (src/daily/familyInvest.js).
   for (const [name, clean] of [["investWorth", cleanInvestWorth], ["investKinds", cleanInvestKinds], ["zakatMoney", cleanZakatMoney]]) {
-    const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes);
+    const value = merged[name] === undefined ? undefined : clean(merged[name], merged.homes, Object.keys(merged.years));
     if (value) merged[name] = value;
     else delete merged[name];
   }

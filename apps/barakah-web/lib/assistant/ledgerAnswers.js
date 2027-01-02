@@ -15,7 +15,7 @@ import { currenciesOf, HOMES, SHOWN_TYPES, homeName, homesOf, inHome, kindFor, l
 import { normalizeState, txnLineDate } from "../../src/model.js";
 import { linePeriod } from "../../src/yearList.js";
 import { islamicName, nextZakatDue } from "../../src/zakat.js";
-import { zakatSheetOf } from "../../src/zakatYear.js";
+import { carriedMetals, zakatSheetOf } from "../../src/zakatYear.js";
 import {
   extractYearIdsFromMessage,
   ledgerFxStatus,
@@ -472,7 +472,10 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
   if (/\b(?:rule|calculat\w*|work(?:s|ed)? out|explain|what is zakat|2\.5)\b/.test(text) && !/\bmuch\b/.test(text)) {
     return {
       answer: [
-        "Zakat is **2.5%** of the wealth you have held for a year: cash, gold, silver, savings and investments, less anything you leave out.",
+        ...(z.newMoney
+          ? ["Zakat is **2.5%** of what you have on your Zakat day: banks and cash, investments, and gold and silver, less the debts you have to pay.",
+            z.newMoney === "count" ? "Your household counts **this year's new money** too, as many scholars say. Others leave it out until it has been yours for a year." : `**This year's new money** is left out, because it has not been yours for a full year: what came in, less what was spent${z.newUsd > 0 ? `, ${usd(z.newUsd)} so far` : ""}. Many scholars count all you have on the day instead. Your household chooses under **Your rules**.`]
+          : ["Zakat is **2.5%** of the wealth you have held for a year: cash, gold, silver, savings and investments, less anything you leave out."]),
         `For **${yearId}** Barakah counts:`, wealth, due, "The Zakat page shows every asset and lets you change it.",
       ].join("\n"),
     };
@@ -482,7 +485,7 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
     const rows = sheet.rows.filter((r) => r.amountUsd);
     return {
       local: true,
-      answer: [`What counts towards zakat in **${yearId}**:`, ...rows.map((r) => `- **${r.label}:** ${r.owed ? "minus " : ""}${usd(r.amountUsd)}${r.counts !== 100 ? `, of which ${r.counts}% counts` : ""}${r.rate ? `, ${Math.round(r.rate * 100)}% is due on it` : ""}${r.manual ? "" : ", added for you from earlier years"}`), wealth, due].join("\n"),
+      answer: [`What counts towards zakat in **${yearId}**:`, ...rows.map((r) => `- **${r.label}:** ${r.owed ? "minus " : ""}${usd(r.amountUsd)}${r.counts !== 100 ? `, of which ${r.counts}% counts` : ""}${r.rate ? `, ${Math.round(r.rate * 100)}% is due on it` : ""}${r.manual ? "" : r.carried ? `, carried over from ${r.carried.from}` : sheet.savings ? ", from Daily" : ", added for you from earlier years"}`), ...(sheet.savings?.offUsd > 0 ? [`- **New money of this year:** minus ${usd(sheet.savings.offUsd)}`] : []), wealth, due].join("\n"),
     };
   }
   // "How much did we spend on zakat" asks what was paid, not what is due.
@@ -500,12 +503,13 @@ function zakatAnswer(text, ledger, yearId, customs, home = "", today = new Date(
 }
 
 /** Gold, silver and cash are kept on the Zakat page, not among the entries. */
-function assetAnswer(text, year, yearId) {
+function assetAnswer(text, year, yearId, ledger) {
   const what = text.match(/\b(gold|silver|cash|jewel\w*)\b/)?.[1];
   // Whether it gained, or all the cash there is, is not on that page.
   if (!what || METRIC.expense.test(text) || METRIC.income.test(text) || /\b(?:gain\w*|profit\w*|los[es]\w*|lost|made?|make|return\w*|grow\w*|grew|went|move[d]?|shift\w*|transfer\w*|across|all|everywhere)\b/.test(text)) return "";
   const word = what.startsWith("jewel") ? "jewel" : what;
-  const rows = (year.zakatAssets || []).filter((a) => `${a.category} ${a.label}`.toLowerCase().includes(word));
+  // Gold and silver of an earlier year count by themselves until this year has its own.
+  const rows = [...(year.zakatAssets || []), ...carriedMetals(ledger, yearId)].filter((a) => `${a.category} ${a.label}`.toLowerCase().includes(word));
   if (!rows.length) return /^(?:gold|silver)$/.test(what) ? `There is no ${what} with a value on the Zakat page for **${yearId}**.` : "";
   return [
     `On the Zakat page for **${yearId}**:`,
@@ -1186,7 +1190,7 @@ function answerWhole(message, { ledger: raw, members = [], member = null, canWri
   const people = metrics.length ? "" : peopleAnswer(text, { members, member });
   if (people) return { answer: people, named: true };
 
-  const asset = assetAnswer(text, year, yearId);
+  const asset = assetAnswer(text, year, yearId, ledger);
   if (asset) return { answer: asset, local: true };
 
   const charted = /\b(?:charts?|diagrams?|graphs?|pie|visual\w*|mermaid|draw|plot)\b/.test(text);

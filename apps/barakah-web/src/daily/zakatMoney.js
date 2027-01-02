@@ -208,6 +208,7 @@ export function zakatDetail(book, sums, { year, due = null, hidden = new Set() }
 
 /** One change to someone's Zakat choices, on their own book. @returns {object | null} the settings to save, or null when it is not one */
 export function zakatChoice(book, change) {
+  if (!["share", "include", "debt", "sent"].some((key) => change?.[key] !== undefined)) return null;
   const was = book.settings?.zakat ?? {};
   const ids = new Map(book.wallets.map((w) => [w.id, groupOf(w)]));
   const fits = (id, test) => typeof id === "string" && ids.has(id) && test(ids.get(id));
@@ -242,8 +243,8 @@ const signed = (x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x)
 const amount = (x) => signed(x) && x >= 0;
 const some = (pairs) => { const kept = pairs.filter(([, x]) => x !== undefined); return kept.length ? Object.fromEntries(kept) : undefined; };
 
-/** What the server wrote, by year and person, and nothing else. A country Family no longer has keeps none. */
-export const cleanZakatMoney = (value, homes) => some(Object.entries(plain(value)).filter(([year]) => /^\d{4}$/.test(year) && Number(year) >= ZAKAT_BY_SAVINGS)
+/** What the server wrote, by year and person, and nothing else. A country or a year Family no longer has keeps none. */
+export const cleanZakatMoney = (value, homes, years = null) => some(Object.entries(plain(value)).filter(([year]) => /^\d{4}$/.test(year) && Number(year) >= ZAKAT_BY_SAVINGS && (!years || years.includes(year)))
   .map(([year, people]) => [year, cleanZakatPeople(people, homes, Number(year))]));
 export function cleanZakatPeople(value, homes, year) {
   const each = (all, known, clean) => some(Object.entries(plain(all)).filter(([key]) => known(key)).map(([key, x]) => [key, clean(x)]));

@@ -216,11 +216,15 @@ export function feedFamily(state, { book, sums, member, role, hidden = new Set()
   // that is over keeps its last figures. A frozen year has its own copy, so nothing here can move it.
   const yes = book.settings?.zakat?.share === true;
   if (!yes) for (const key of Object.keys(state.zakatMoney ?? {})) put(state, "zakatMoney", key, member, undefined);
-  else if (year >= ZAKAT_BY_SAVINGS && state.years[year]) {
-    const mine = zakatMoneyOf(book, sums, { year, due: state.years[year].zakatRules?.due ?? null, hidden });
-    const homes = Object.fromEntries(Object.entries(mine?.homes ?? {}).filter(([code]) => homesOf(state).includes(code)));
-    const value = Object.keys(homes).length ? { ...mine, homes } : undefined;
-    if (!sameText(state.zakatMoney?.[year]?.[member], value)) put(state, "zakatMoney", String(year), member, value);
+  else {
+    // When what is private has changed, the years before are worked out again too, or a private wallet would stay in them.
+    const earlier = forget ? Object.keys(state.zakatMoney ?? {}).map(Number).filter((y) => y < year && state.zakatMoney[y][member]) : [];
+    for (const one of [...earlier, year]) if (one >= ZAKAT_BY_SAVINGS && state.years[one]) {
+      const mine = zakatMoneyOf(book, sums, { year: one, due: state.years[one].zakatRules?.due ?? null, hidden });
+      const homes = Object.fromEntries(Object.entries(mine?.homes ?? {}).filter(([code]) => homesOf(state).includes(code)));
+      const value = Object.keys(homes).length ? { ...mine, homes } : undefined;
+      if (!sameText(state.zakatMoney?.[one]?.[member], value)) put(state, "zakatMoney", String(one), member, value);
+    }
   }
   return sent.ok || moved || !sameText(before, kept());
 }

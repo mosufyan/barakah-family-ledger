@@ -72,6 +72,7 @@ flowchart LR
 | **Exchange rates** for each year, set and frozen by the household's owner only | Rates in anyone else's save are put back | `bigHouseholds`, `yearRates`, `accessReview` |
 | **Import** of Barakah's own exports, and of files from banks, other apps and spreadsheets | What cannot be read is left out and shown, never guessed | `dailyRoundTrip`, `dailyImportFiles`, `bankColumns` |
 | **Zakat's own tab**, and freezing a finished Zakat year | Only the household's owner can freeze or free a year. A frozen year is a complete copy, so later changes elsewhere cannot move it | `zakatFreeze`, `zakatPlace`, `zakatRules` |
+| **Zakat from 2027** counts what people have, less new money if the household leaves it out, and debts | Only after each person says yes, and only totals for each country: no account, name or transaction, and nothing private. The server alone writes them. Years up to 2026 and frozen years do not move | `zakatMoney`, `zakatSavings`, `zakatPrivacy` |
 | **Investment wallets**: money put in, worth now, cash and gain or loss | A gain never counts as income. Worth from a private wallet stays out of Family, and goes when its person leaves | `dailyInvesting`, `familyInvest`, `familyInvestPrivacy` |
 | **A shared file** is shown before it is saved | It is opened on the person's own device; the key stays in the link and out of the page | `shares`, e2e `sharedFile`, `secureShare` |
 | **Error reports** | The key of a shared link, which is part of its address, could be in a speed report on some visits. Addresses are now cleaned in every kind of report before it is sent | `scrub`, `sentrySetup` |
@@ -122,6 +123,10 @@ This list is what the code and its tests show.
 | "Has my rent gone up?" kept the server busy for up to 49 seconds, for everyone, when a household had one year of records | **Fixed** in 1.0.4, in both places it could start. Over 20,000 questions are asked of such a household on every run |
 | New rules for everyday questions answered with a confident figure when they had read only part of the question, such as a shop that was not there | **Fixed** before they were released. A rule now answers only when it has used every word, and each case has a test |
 | On the iPhone, a chart in an answer could show an amount that belonged to another list in the same answer | **Fixed** in 1.0.4. The name and the amount must both match |
+| A wallet made private would have stayed in the Zakat totals of earlier years | **Fixed** before it was released, in 1.0.5 |
+| A frozen Zakat year from 2027 would have kept members' ids beside their totals, also after they left | **Fixed** before it was released. The copy does not say whose totals are whose |
+| A save from an older app could drop the price typed for gold and the grams bought this year | **Fixed** before it was released, where the older app has not changed the weight's figures. If it has, both must be typed again |
+| Gold bought entirely this year disappeared from the page, and would not have counted the year after | **Fixed** before it was released |
 | On a phone, the Assistant button lost its name for screen readers after scrolling | **Fixed** |
 
 ### The assistant, plainly

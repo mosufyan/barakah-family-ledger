@@ -882,7 +882,7 @@ export function resolveZakatSheet({
     /** Investments counted by what was invested, because nobody shows all of what they are worth today. */
     investMissing: byWorth?.missing ?? [],
     /** What each country has and its new money, or null for a year that counts earlier years. `off` is the new money taken off. */
-    savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), fresh: show(freshUsd) },
+    savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), freshUsd, fresh: show(freshUsd) },
     frozen: null,
   };
 }
@@ -902,7 +902,7 @@ export function frozenZakatSheet(copy, displayCurrency = "USD") {
   const { sums } = copy;
   const people = copy.people ? zakatSavings({ id: copy.forYear, zakatRules: copy.rules }, copy.people, (code) => copy.rates[code] || 1) : null;
   // Counted new money was never taken off, so the copy says how much there was.
-  const freshUsd = copy.rules?.newMoney === "count" ? people?.newUsd : copy.offUsd;
+  const { freshUsd } = copy;
   const currency = Object.hasOwn(copy.money, displayCurrency) ? displayCurrency : "USD";
   const shown = copy.money[currency];
   return {
@@ -918,7 +918,7 @@ export function frozenZakatSheet(copy, displayCurrency = "USD") {
       return { ...row, rule: zakatCategory(row.category)?.rule || "", amount, counted };
     }),
     investMissing: [],
-    savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown.fx), fresh: usdToDisplay(freshUsd, currency, shown.fx) } : null,
+    savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown.fx), freshUsd, fresh: usdToDisplay(freshUsd, currency, shown.fx) } : null,
     /** What was really apart, also when the year counts as fully given. */
     frozen: { on: copy.on, by: copy.by, settled: copy.settled === true, years: copy.years, payments: copy.payments, currencies: Object.keys(copy.money), apart: Math.max(shown.left, shown.over), apartUsd: Math.max(sums.leftUsd, sums.overUsd) },
   };

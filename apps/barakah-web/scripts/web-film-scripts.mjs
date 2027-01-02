@@ -376,4 +376,5 @@ export const LAST = ["photo", "recovery-key", "devices", "passkeys", "two-step",
 export const STILL = {
   talk: "It is spoken: it needs a microphone and a voice service.",
   install: "The browser's own window and the Home Screen do it, outside the page.",
+  "zakat-mine": "New in 1.0.5: it is filmed once that version is on the website.",
 };

@@ -35,7 +35,7 @@ export function zakatNotes({ said, sheet, usd, money }) {
     diagrams: {
       // Each bar as a share of the longest, so both apps draw the same picture.
       counts: (() => {
-        const have = [["cash", "Banks and cash", usd.cash, "#3D8A5F"], ["invest", "Investments", usd.invest, "#5B63A8"], ["metals", "Gold and silver", usd.metals, "#C99A2E"], ["more", "Other things you added", usd.more, "#2F8C9A"]].filter(([id, , n]) => n > 0 || id !== "more");
+        const have = [["cash", "Banks and cash", usd.cash, "#3D8A5F"], ["invest", "Investments", usd.invest, "#5B63A8"], ["metals", "Gold and silver", usd.metals, "#C99A2E"], ["included", "Accounts you included", usd.included, "#8C6BB8"], ["more", "Other things you added", usd.more, "#2F8C9A"]].filter(([id, , n]) => n > 0 || (id !== "more" && id !== "included"));
         const off = [...(counting ? [] : [["fresh", "New this year", usd.fresh, "#E07A3F"]]), ["debts", "Debts", usd.debts, "#C2475A"]];
         const most = have.reduce((s, [, , n]) => s + n, 0);
         let at = 0;

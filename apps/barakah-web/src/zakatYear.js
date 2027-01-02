@@ -7,7 +7,7 @@ import { cleanZakatPeople, NOT_COUNTED, ZAKAT_BY_SAVINGS } from "./daily/zakatMo
 import { moneyIn, resolveGivingCategory } from "./calc.js";
 import { MONEY, currencyOf, flagOf } from "./countries.js";
 import { currenciesOf, homeName, homesOf, inHome, isHome, kindFor, listFor, rateFor, rateIn } from "./homes.js";
-import { adjustedRateFromPercent, metalFinalAmount, rateForKarat, zakatMetal } from "./metals.js";
+import { adjustedRateFromPercent, metalExtras, metalFinalAmount, rateForKarat, zakatMetal } from "./metals.js";
 import { zakatNotes } from "./zakatNotes.js";
 import { frozenZakatSheet, normalizeZakatRules, previousYearId, resolveZakatPriorYearIds, resolveZakatSheet, usualZakatPriorYearIds, zakatAlwaysListed, zakatCategory, zakatSavings } from "./zakat.js";
 
@@ -53,13 +53,14 @@ export function zakatYearsNote(state, yearId) {
  */
 export function carriedMetals(state, yearId) {
   const year = state.years?.[yearId];
-  if (!year || Number(yearId) < ZAKAT_BY_SAVINGS) return [];
+  // Only where people's money is counted: a year that counts earlier years offers to copy last year's rows instead.
+  if (!year || Number(yearId) < ZAKAT_BY_SAVINGS || !Object.keys(state.zakatMoney?.[yearId] ?? {}).length) return [];
   const typed = (id, kind) => (state.years[id]?.zakatAssets || []).filter((a) => a.manual && a.category === kind);
   const earlier = Object.keys(state.years).filter((id) => id < String(yearId)).sort().reverse();
   return ["gold", "silver", "gold-jewelry", "silver-jewelry"].flatMap((kind) => {
     if (typed(yearId, kind).length) return [];
     const from = earlier.find((id) => typed(id, kind).length);
-    return (from ? typed(from, kind) : []).filter((a) => num(a.amount) > 0).map((a) => {
+    return (from ? typed(from, kind) : []).filter((a) => num(a.amount) > 0 || num(a.grams) > 0).map((a) => {
       const metal = zakatMetal(kind), rules = year.zakatRules;
       // Bought in an earlier year, so all of it has been there for a full year.
       const row = { ...a, id: `k${from.slice(2)}-${a.id}`.slice(0, 60), newGrams: 0, from };
@@ -131,16 +132,19 @@ export function zakatSavingsSaid(state, yearId, sheet) {
   // New money where it is now: what was sent without an arrival is in the other country's accounts.
   const fresh = (h) => flow(h, "fresh") - h.sentOut + h.sentIn;
   const moved = (h) => flow(h, "cross") - h.sentOut + h.sentIn;
-  const metal = sheet.rows.filter((r) => zakatMetal(r.category) && (r.carried || r.amountUsd > 0));
   const saved = new Map((year?.zakatAssets || []).map((a) => [a.id, a]));
+  // A weight that is all new counts nothing yet, but is there to see and change.
+  const metal = sheet.rows.filter((r) => zakatMetal(r.category) && (r.carried || r.amountUsd > 0 || num(saved.get(r.id)?.grams) > 0));
   const debtOf = (h) => Object.values(h.debts).reduce((s, d) => s + d.off, 0);
   const other = (rule) => money(zakatSheetOf({ ...state, years: { ...state.years, [yearId]: { ...year, zakatRules: { ...year.zakatRules, ...rule } } } }, yearId, shown).due);
   const counting = sheet.rules?.newMoney === "count";
   const invests = homes.filter((h) => Object.keys(h.invest).length);
   const typed = sheet.rows.filter((r) => r.manual && !r.owed && !r.rate && !zakatMetal(r.category));
   const metalSum = metal.reduce((s, r) => s + r.counted, 0), typedSum = typed.reduce((s, r) => s + r.counted, 0);
-  const has = { cash: Math.max(0, across(homes, (h) => h.cash)), invest: sheet.own + x.off - metalSum - typedSum };
-  has.invest = Math.max(0, has.invest - has.cash);
+  // What was filled in, each as much as counts, so the lines always add up to the sheet.
+  const filledIn = (test) => sheet.rows.filter((r) => !r.manual && !r.owed && !r.rate && !zakatMetal(r.category) && test(r.category)).reduce((s, r) => s + r.counted, 0);
+  const included = (category) => category.startsWith("included-");
+  const has = { cash: filledIn((c) => c === "cash"), invest: filledIn((c) => c !== "cash" && !included(c)), included: filledIn(included) };
   const usd = { ...has, metals: metalSum, more: typedSum, fresh: x.off, debts: sheet.debts, in: across(homes, (h) => flow(h, "in")), out: across(homes, (h) => flow(h, "out")), away: Math.max(0, across(homes, (h) => flow(h, "away"))), left: x.fresh };
   const said = {
     from: shortDay(x.from), to: shortDay(x.to), day: shortDay(x.day), asOf: shortDay(x.on), by: x.by === "put" ? "invested" : "worth", people: x.people,
@@ -232,7 +236,7 @@ export function makeZakatCopy(state, yearId, { id = newFreezeId(), on, settled =
     rules: sheet.rules, rates: Object.fromEntries(currenciesOf(state).filter((code) => code !== "USD").map((code) => [code, rateIn(year, code)])),
     sums: { ...only(sheet, SUM_KEYS), belowNisab: sheet.belowNisab },
     money: Object.fromEntries([["USD", sheet], ...others].map(([code, s]) => [code, only(s, MONEY_KEYS)])),
-    rows, payments: zakatPayments(state, yearId), ...(sheet.savings ? { forYear: String(yearId), people: state.zakatMoney[yearId], offUsd: sheet.savings.offUsd } : {}),
+    rows, payments: zakatPayments(state, yearId), ...(sheet.savings ? { forYear: String(yearId), people: Object.fromEntries(Object.values(state.zakatMoney[yearId]).map((x, i) => [`p${i + 1}`, x])), offUsd: sheet.savings.offUsd, freshUsd: sheet.savings.freshUsd } : {}),
   });
 }
 
@@ -240,10 +244,10 @@ export function makeZakatCopy(state, yearId, { id = newFreezeId(), on, settled =
 const MOST = { rows: 200, money: 60, payments: 60, years: 40 };
 const tooFar = (v) => !Number.isFinite(v) || Math.abs(v) > 1e15;
 
-/** What people had shared, in the frozen copy of a year from 2027 on. */
-function frozenPeople({ forYear, people, offUsd }) {
-  const kept = /^\d{4}$/.test(forYear) && Number(forYear) >= ZAKAT_BY_SAVINGS && !tooFar(Number(offUsd)) ? cleanZakatPeople(people, [...new Set(Object.values(people ?? {}).flatMap((x) => Object.keys(x?.homes ?? {})))].filter(isHome), Number(forYear)) : undefined;
-  return kept ? { forYear, people: kept, offUsd: cents(offUsd) } : {};
+/** What people had shared, in the frozen copy of a year from 2027 on. It stays when someone leaves, so it does not say whose it is. */
+function frozenPeople({ forYear, people, offUsd, freshUsd = offUsd }) {
+  const kept = /^\d{4}$/.test(forYear) && Number(forYear) >= ZAKAT_BY_SAVINGS && !tooFar(Number(offUsd)) && !tooFar(Number(freshUsd)) ? cleanZakatPeople(people, [...new Set(Object.values(people ?? {}).flatMap((x) => Object.keys(x?.homes ?? {})))].filter(isHome), Number(forYear)) : undefined;
+  return kept ? { forYear, people: kept, offUsd: cents(offUsd), freshUsd: cents(freshUsd) } : {};
 }
 
 /** A copy as it may be stored, or null when it is not one. Every field is checked and bounded, and nothing else is kept. */
@@ -294,6 +298,17 @@ const withKeys = (year, from) => {
 };
 
 /**
+ * An app from before own prices and new grams sends a weight without them, and with the same figures. An app that knows
+ * them changes a figure when it takes one of them away.
+ */
+function keepExtras(row, before) {
+  const was = (Array.isArray(before) ? before : []).find((a) => a?.id === row?.id);
+  if (!was || (!was.ownPrice && !was.newGrams) || row.ownPrice || row.newGrams || !zakatMetal(row.category)) return row;
+  const same = was.category === row.category && ["amount", "grams", "liveRatePerGram", "adjustedRatePerGram"].every((key) => num(was[key]) === num(row[key]));
+  return same ? { ...row, ...metalExtras(was) } : row;
+}
+
+/**
  * What the server does with the Zakat part of every save, whoever sends it and by whichever way. A frozen year keeps its
  * Zakat exactly, and a save from an app that does not know about freezing keeps the copy. Only the household owner
  * freezes and unfreezes (`null`), and the copy is made here again from the same records: figures that are not the ones
@@ -321,6 +336,7 @@ export function keepZakat(before, ledger, who, now = new Date()) {
     // An app from before this choice leaves it out of the rules it sends.
     if (open.zakatRules && !open.zakatRules.investBy && old?.zakatRules?.investBy) open.zakatRules = { ...open.zakatRules, investBy: old.zakatRules.investBy };
     if (open.zakatRules && !open.zakatRules.newMoney && old?.zakatRules?.newMoney) open.zakatRules = { ...open.zakatRules, newMoney: old.zakatRules.newMoney };
+    if (Array.isArray(open.zakatAssets)) open.zakatAssets = open.zakatAssets.map((row) => keepExtras(row, old?.zakatAssets));
     if (!sent) return [id, open];
     const asked = owner ? normalizeZakatFrozen(sent) : null;
     if (asked?.by) return [id, { ...open, zakatFrozen: asked }];
