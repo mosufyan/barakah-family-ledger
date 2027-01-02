@@ -21,7 +21,7 @@ import {
 import { MONEY, currencyOf } from "../../src/countries.js";
 import { currenciesOf, homeName, homesOf, inHome, isHome, placesOf, kindFor, kindParts, LIST_TYPES, listOfKind, setListFor, setTargetFor } from "../../src/homes.js";
 import { canFetchLiveFx, defaultFxForYear, fetchUsdInrRate } from "../../src/fx.js";
-import { normalizeGoldKarat, zakatMetal } from "../../src/metals.js";
+import { metalExtras, normalizeGoldKarat, zakatMetal } from "../../src/metals.js";
 import { AFTER_TAX, zakatCounts, zakatPenalty, zakatTax } from "../../src/zakat.js";
 import { ZAKAT_FROZEN } from "../../src/zakatYear.js";
 import { uid } from "../../src/seed.js";
@@ -270,7 +270,8 @@ function keepUnmentioned(row, patch) {
 function upsertZakatAssetRow(year, changes) {
   const list = zakatAssetsList(year);
   const category = String(changes.category || "").trim();
-  const before = list.find((r) => changes.id && r.id === changes.id) || list.find((r) => r.category === category);
+  // Someone can own gold in two countries: another one never replaces the first.
+  const before = changes.another === true ? undefined : list.find((r) => changes.id && r.id === changes.id) || list.find((r) => r.category === category);
   const patch = before ? keepUnmentioned(before, changes) : changes;
   if (!category) return { ok: false, error: "Zakat category required" };
   const said = String(patch.currency || "USD").toUpperCase();
@@ -278,7 +279,7 @@ function upsertZakatAssetRow(year, changes) {
   const country = isHome(patch.country) ? patch.country : "US";
   let idx = -1;
   if (patch.id) idx = list.findIndex((r) => r.id === patch.id);
-  if (idx < 0) idx = list.findIndex((r) => r.category === category);
+  if (idx < 0 && changes.another !== true) idx = list.findIndex((r) => r.category === category);
   const grams = Number(patch.grams);
   const liveRate = Number(patch.liveRatePerGram);
   const adjRaw = patch.adjustedRatePerGram;
@@ -309,8 +310,10 @@ function upsertZakatAssetRow(year, changes) {
     karat,
     counts: zakatCounts(patch.counts),
   };
-  if (idx >= 0) list[idx] = { ...list[idx], ...next };
-  else list.push(next);
+  if (idx >= 0) {
+    const { ownPrice: _price, newGrams: _fresh, ...was } = list[idx];
+    list[idx] = { ...was, ...next, ...metalExtras(patch, category) };
+  } else list.push({ ...next, ...metalExtras(patch, category) });
   // A retirement pot counted after tax and the early-withdrawal penalty; empty clears it.
   const row = list[idx >= 0 ? idx : list.length - 1];
   for (const [key, value] of [["taxPct", AFTER_TAX.has(category) ? zakatTax(patch.taxPct) : null], ["penaltyPct", AFTER_TAX.has(category) ? zakatPenalty(patch.penaltyPct) : null]]) {
@@ -466,7 +469,7 @@ function validateLedgerOpsIntent(action, intent, { state, payload, yearId, year 
     if (!year) return { ok: false, error: "Year not found" };
     const category = String(payload.category || "").trim();
     if (!category) return { ok: false, error: "Zakat category required" };
-    if (action === "zakat_asset_add" && findZakatAsset(year, { category })) {
+    if (action === "zakat_asset_add" && payload.another !== true && findZakatAsset(year, { category })) {
       return { ok: false, error: "Zakat asset already exists for this category" };
     }
     if (action === "zakat_asset_edit") {

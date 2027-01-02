@@ -1,4 +1,4 @@
-import { zakatMetal } from "./metals.js";
+import { zakatMetal, metalExtras } from "./metals.js";
 import { AFTER_TAX, normalizeZakatRules, zakatCounts, zakatPenalty, zakatTax } from "./zakat.js";
 import { normalizeZakatFrozen } from "./zakatYear.js";
 import { resolveGivingCategory } from "./calc.js";
@@ -334,6 +334,8 @@ export function normalizeYear(year, key, legacy = {}) {
         return raw.adjustPercent != null && Number.isFinite(p) && p >= 0 && p <= 100 ? p : null;
       })(),
       karat,
+      // A price typed by hand stays when today's is looked up, and what was bought since the last Zakat day waits a year.
+      ...metalExtras(raw, category),
       counts: zakatCounts(raw.counts),
       // Typed while 401(k), IRA and crypto had their own rows, so it does not include them.
       ...(category === "investments" && raw.apart === true ? { apart: true } : {}),

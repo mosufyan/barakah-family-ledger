@@ -28,6 +28,12 @@ export function normalizeGoldKarat(karat = "24") {
   return "24";
 }
 
+/** What a weighed row also keeps: a price typed by hand, and the grams bought since the last Zakat day, never more than there are. */
+export function metalExtras(row, category = row?.category) {
+  const grams = num(row?.grams), fresh = Math.min(grams, num(row?.newGrams));
+  return zakatMetal(category) ? { ...(row?.ownPrice === true ? { ownPrice: true } : {}), ...(fresh > 0 ? { newGrams: fresh } : {}) } : {};
+}
+
 /** Scale a 24K (pure) rate to the selected karat. Silver ignores karat. */
 export function rateForKarat(rate24kPerGram, karat = "24") {
   const base = num(rate24kPerGram);

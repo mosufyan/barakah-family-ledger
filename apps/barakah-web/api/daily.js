@@ -13,6 +13,9 @@ import { keepReceiptsOf } from "../lib/receipts.js";
 import { liveRates, monthRates } from "../lib/rates.js";
 import { applyCookies } from "../lib/responseHeaders.js";
 import { planInvest } from "../src/daily/familyInvest.js";
+import { dailySums } from "../src/daily/book.js";
+import { ZAKAT_BY_SAVINGS, zakatChoice, zakatDetail } from "../src/daily/zakatMoney.js";
+import { ZAKAT_FROZEN } from "../src/zakatYear.js";
 import { isHome } from "../src/homes.js";
 import { feedsFamily } from "../src/roles.js";
 
@@ -184,6 +187,35 @@ async function investAnswer(member, body) {
   return json({ ok: true, ...answer, saved: true, updatedAt: saved.updatedAt, ...(familyNote ? { familyNote } : {}) });
 }
 
+/**
+ * One's own money in the household's Zakat: the accounts behind it, and saving one choice (`change`: a yes or a no,
+ * an account to include, a debt, or whether money sent abroad arrived). Always the signed-in member's own Daily.
+ * The accounts go back to that member alone; the household only ever gets sums.
+ */
+async function zakatAnswer(member, body) {
+  if (!feedsFamily(member.role)) return error(403, "A Viewer’s Daily does not count in Family.");
+  const { year, change } = body.zakat ?? {};
+  if (!Number.isInteger(year) || year < ZAKAT_BY_SAVINGS || year > 2200 || (change !== undefined && (!change || typeof change !== "object" || Array.isArray(change)))) return error(400, "Something went wrong sending that. Try again.");
+  const today = dayGiven(body.today);
+  for (let left = 4; left > 0; left -= 1) {
+    const { book, updatedAt, share: shown } = await readDailyBook(member.id);
+    if (!book) return error(400, "Add a wallet in Daily first.");
+    const family = await planWith(book, today);
+    if (!family) return error(503, "Family could not be read just now. Try again.");
+    const detail = (its) => zakatDetail(its, dailySums(its, family.rates, today), { year, due: family.state.years[year]?.zakatRules?.due ?? null, hidden: new Set(shown.private) });
+    if (change === undefined) return json({ ok: true, updatedAt, zakat: detail(book) });
+    if (family.state.years[year]?.zakatFrozen) return error(409, ZAKAT_FROZEN(year));
+    const settings = zakatChoice(book, change);
+    if (!settings) return error(400, "That account has changed. Open Zakat again.");
+    const saved = await writeDailyBook({ memberId: member.id, book: { ...book, settings: { ...book.settings, zakat: settings } }, baseUpdatedAt: updatedAt });
+    if (!saved) continue;
+    let familyNote = "";
+    await keepBarakahCurrent({ tell: (text) => { familyNote = text; }, member, book: saved.book, today });
+    return json({ ok: true, updatedAt: saved.updatedAt, zakat: detail(saved.book), ...(familyNote ? { familyNote } : {}) });
+  }
+  return error(409, "Someone else just saved a change. Try again.");
+}
+
 /** Says who may open one's own Daily, and which wallets stay private. It is always the signed-in member's own. */
 async function postHandler(request) {
   try {
@@ -193,6 +225,7 @@ async function postHandler(request) {
     if (stop) return stop;
     const body = await readJson(request);
     if (body?.invest !== undefined) return reply(await investAnswer(member, body));
+    if (body?.zakat !== undefined) return reply(await zakatAnswer(member, body));
     const secret = body?.private;
     // Only the private wallets, when that is all that is sent: who can see it stays as it is.
     const onlyPrivate = body?.on === undefined && body?.everyone === undefined && body?.people === undefined;
@@ -208,8 +241,8 @@ async function postHandler(request) {
       // An app from before people could be chosen says only on or off. On keeps who can see it, or starts with everyone.
       const who = asked.who ?? (share.on ? { everyone: share.everyone, people: share.people } : { everyone: { edit: true }, people: [] });
       if (await writeDailyBook({ memberId, book, baseUpdatedAt: updatedAt, share: { on: onlyPrivate ? share.on : body.on, private: [...new Set(secret)], who } })) {
-        // A wallet made private leaves the worth Family shows at once.
-        if (book.settings.invest?.some((x) => x.show === "worth")) {
+        // A wallet made private leaves the worth Family shows, and the household's Zakat, at once.
+        if (book.settings.zakat?.share || book.settings.invest?.some((x) => x.show === "worth")) {
           let stuck = false;
           await keepBarakahCurrent({ member, book, today: body.today, forget: true, stuck: () => { stuck = true; } });
           // When it cannot be worked out again just now, none is shown until it can: never one with a private wallet in it.

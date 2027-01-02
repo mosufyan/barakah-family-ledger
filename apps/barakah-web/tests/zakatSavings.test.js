@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dailySums } from "../src/daily/book.js";
 import { feedFamily } from "../src/daily/familyInvest.js";
 import { normalizeState } from "../src/model.js";
-import { freezeZakat, keepZakat, zakatSheetOf, zakatYearsNote } from "../src/zakatYear.js";
+import { dropMetal, freezeZakat, keepZakat, priceMetals, settleCarried, zakatSavingsSaid, zakatSheetOf, zakatYearsNote } from "../src/zakatYear.js";
 import { keepInvestShared, prepareLedgerForCloud } from "../lib/ledgerCloud.js";
 
 const wallet = (id, kind, more = {}) => ({ id, name: id, kind, icon: "x", color: "#111111", currency: "USD", country: "US", opening: 0, inNetWorth: true, archived: false, ...more });
@@ -17,64 +17,95 @@ const family = (rules) => normalizeState({ homes: ["US", "IN"], years: { 2025: {
 const feed = (state, its, member = "m1", more = {}) => feedFamily(state, { book: its, sums: dailySums(its, { USD: 1, INR: 100 }, "2027-01-01"), member, role: "owner", ...more });
 const row = (sheet, id) => sheet.rows.find((r) => r.category === id)?.amount ?? 0;
 
-describe("2027 counts what people have, less what they saved this year", () => {
-  it("adds the countries up and takes off this year's savings and what was put in", () => {
+describe("2027 counts what people have, less the new money of the year", () => {
+  it("adds the countries up, takes the new money off both together, and counts what was put in", () => {
     const state = family();
     feed(state, book(true));
     const sheet = zakatSheetOf(state, "2027");
-    // US: 99,000 in the bank less 39,000 saved there. India: 5,00,000 rupees at 100.
-    expect(row(sheet, "cash")).toBe(65000);
-    expect(row(sheet, "stocks")).toBe(12000);
-    expect([sheet.total, sheet.due]).toEqual([77000, 1925]);
-    expect(sheet.savings.cash).toEqual([{ country: "US", currency: "USD", now: 99000, saved: 39000 }, { country: "IN", currency: "INR", now: 500000, saved: 0 }]);
-    expect([sheet.savings.now, sheet.savings.saved, sheet.savings.counts]).toEqual([104000, 39000, 65000]);
+    // 99,000 and 5,00,000 rupees in banks, 10,000 put in, less 40,000 new.
+    expect([row(sheet, "cash"), row(sheet, "stocks"), sheet.savings.off, sheet.total, sheet.due]).toEqual([104000, 10000, 40000, 74000, 1850]);
   });
-  it("is one total: what India lost comes off what the USA saved, and money sent there is no saving", () => {
-    const its = book(true);
-    its.entries.push(entry("x", "expense", 200000, "2026-07-01", "india"), entry("y", "transfer", 5000, "2026-08-01", "bank", { to: "india", toAmount: 500000 }));
-    const state = family();
-    feed(state, its);
-    const { savings } = zakatSheetOf(state, "2027");
-    // 94,000 and 8,000 today. 34,000 more in the USA and 3,000 more in India is 37,000 saved.
-    expect([savings.now, savings.saved, savings.counts]).toEqual([102000, 37000, 65000]);
-    its.entries.push(entry("z", "expense", 700000, "2026-09-01", "india"));
-    feed(state, its);
-    const after = zakatSheetOf(state, "2027").savings;
-    expect([after.now, after.saved, after.counts]).toEqual([95000, 30000, 65000]);
-  });
-  it("takes nothing off when there is less than a year ago, and is never below zero", () => {
-    const less = { ...book(true), entries: [entry("e", "expense", 10000, "2026-07-01", "bank")] };
-    const state = family();
-    feed(state, less);
-    expect(zakatSheetOf(state, "2027").savings).toMatchObject({ now: 55000, saved: 0, counts: 55000 });
-    const fresh = { ...book(true), wallets: [wallet("bank", "savings", { opening: -500 })], entries: [entry("a", "income", 800, "2026-07-01", "bank")] };
-    const other = family();
-    feed(other, fresh);
-    expect(zakatSheetOf(other, "2027").savings).toMatchObject({ now: 300, saved: 300, counts: 0 });
-  });
-  it("counts what was put in when that is chosen", () => {
-    const state = family({ investBy: "invested" });
+  it("counts what investments are worth when that is chosen", () => {
+    const state = family({ investBy: "worth" });
     feed(state, book(true));
-    expect(row(zakatSheetOf(state, "2027"), "stocks")).toBe(9000);
+    expect([row(zakatSheetOf(state, "2027"), "stocks"), zakatSheetOf(state, "2027").total]).toEqual([13000, 77000]);
+  });
+  it("money sent to another country is not new", () => {
+    const its = book(true);
+    its.entries.push(entry("y", "transfer", 5000, "2026-08-01", "bank", { to: "india", toAmount: 500000 }));
+    const state = family();
+    feed(state, its);
+    expect(zakatSheetOf(state, "2027").total).toBe(74000);
+  });
+  it("takes nothing off when more was spent than came in, and is never below zero", () => {
+    const state = family();
+    feed(state, { ...book(true), entries: [entry("e", "expense", 10000, "2026-07-01", "bank")] });
+    expect([zakatSheetOf(state, "2027").savings.off, zakatSheetOf(state, "2027").total]).toEqual([0, 64000]);
+    const other = family();
+    feed(other, { ...book(true), wallets: [wallet("bank", "savings", { opening: -500 })], entries: [entry("a", "income", 800, "2026-07-01", "bank")] });
+    expect(zakatSheetOf(other, "2027").total).toBe(0);
+  });
+  it("new money never comes off gold or what another person has", () => {
+    const state = family();
+    state.years["2026"].zakatAssets = [{ id: "g", category: "gold", label: "Gold", amount: 800, currency: "USD", country: "US", manual: true, grams: 10, liveRatePerGram: 100, adjustedRatePerGram: 80, adjustPercent: 80, karat: "24", notes: "", counts: null }];
+    feed(state, { ...book(true), wallets: [wallet("bank", "savings")], entries: [entry("a", "income", 800, "2026-07-01", "bank")] });
+    feed(state, { ...book(true), entries: [], wallets: [wallet("own", "savings", { opening: 1000 })] }, "m2");
+    expect(zakatSheetOf(state, "2027").total).toBe(1800);
   });
   it("reads the same in rupees", () => {
     const state = family();
     feed(state, book(true));
-    expect(zakatSheetOf(state, "2027", "INR").due).toBe(192500);
+    expect(zakatSheetOf(state, "2027", "INR").due).toBe(185000);
   });
-  it("a gold wallet is beside the other investments, not in the row typed by weight", () => {
+  it("takes debts off, and a typed amount counts beside the wallets", () => {
     const its = book(true);
-    its.wallets.push(wallet("Gold", "investing", { invest: "gold", opening: 700, start: 500 }));
+    its.wallets.push(wallet("Visa", "debt", { opening: -900 }));
     const state = family();
+    state.years["2027"].zakatAssets = [{ id: "h", category: "cash", label: "Cash", amount: 100, currency: "USD", country: "US", manual: true, notes: "", counts: null, grams: 0, liveRatePerGram: 0, adjustedRatePerGram: null, adjustPercent: null, karat: "" }];
     feed(state, its);
-    const sheet = zakatSheetOf(state, "2027");
-    expect([row(sheet, "gold"), row(sheet, "investments"), sheet.total]).toEqual([0, 700, 77700]);
+    expect([zakatSheetOf(state, "2027").debts, zakatSheetOf(state, "2027").total]).toEqual([900, 73200]);
   });
-  it("adds two people up, and one's savings never come off the other's money", () => {
+  it("explains itself: the lines add up and every diagram bar is between nothing and the whole", () => {
     const state = family();
     feed(state, book(true));
-    feed(state, { ...book(true), entries: [], wallets: [wallet("own", "savings", { opening: 1000 })] }, "m2");
-    expect(row(zakatSheetOf(state, "2027"), "cash")).toBe(66000);
+    const said = zakatSavingsSaid(state, "2027", zakatSheetOf(state, "2027"));
+    expect([said.cash.total, said.invest.total, said.fresh.total, said.fresh.saved]).toEqual(["$104,000", "$10,000", "$40,000", "$40,000"]);
+    for (const bar of [...said.about.diagrams.counts, ...said.about.diagrams.fresh]) expect(bar.size >= 0 && bar.size <= 1).toBe(true);
+    expect(said.about.diagrams.counts.at(-1).text).toBe("$74,000");
+  });
+});
+
+describe("gold and silver", () => {
+  const gold = { id: "g", category: "gold", label: "Gold", amount: 800, currency: "USD", country: "US", manual: true, grams: 10, liveRatePerGram: 100, adjustedRatePerGram: 80, adjustPercent: 80, karat: "24", notes: "", counts: null };
+  const with27 = (own = []) => { const state = family(); state.years["2026"].zakatAssets = [gold]; state.years["2027"].zakatAssets = own; feed(state, { ...book(true), entries: [], wallets: [wallet("bank", "savings", { opening: 1 })] }); return state; };
+  it("carry over by themselves until this year has its own", () => {
+    expect(row(zakatSheetOf(with27(), "2027"), "gold")).toBe(800);
+    expect(row(zakatSheetOf(with27([{ ...gold, amount: 0, grams: 0 }]), "2027"), "gold")).toBe(0);
+  });
+  it("take today's price, keep the share, and leave out what was bought this year", () => {
+    const state = with27([{ ...gold, newGrams: 4 }]);
+    expect(priceMetals(state, "2027", { gold: 200 }).ok).toBe(true);
+    expect(state.years["2027"].zakatAssets[0]).toMatchObject({ amount: 960, liveRatePerGram: 200, adjustPercent: 80 });
+  });
+  it("one of two can be changed or deleted without losing the other, and a deleted one does not come back", () => {
+    const state = with27();
+    state.years["2026"].zakatAssets.push({ ...gold, id: "h", country: "IN", amount: 400, grams: 5 });
+    settleCarried(state, "2027", "gold");
+    const [a, b] = state.years["2027"].zakatAssets.map((x) => x.id);
+    dropMetal(state, "2027", a);
+    expect(zakatSheetOf(state, "2027").own).toBe(401);
+    dropMetal(state, "2027", b);
+    expect(zakatSheetOf(state, "2027").own).toBe(1);
+    expect(state.years["2026"].zakatAssets.length).toBe(2);
+  });
+  it("keep a price typed by hand, and never touch a frozen year", () => {
+    const own = with27([{ ...gold, ownPrice: true }]);
+    expect(priceMetals(own, "2027", { gold: 200 }).ok).toBe(false);
+    const state = with27();
+    expect(priceMetals(state, "2027", { gold: 200 }).ok).toBe(true);
+    expect([state.years["2026"].zakatAssets[0].amount, state.years["2027"].zakatAssets[0].amount]).toEqual([800, 1600]);
+    expect(freezeZakat(state, "2027", { today: "2027-02-08" })).toBe("");
+    expect(priceMetals(state, "2027", { gold: 300 }).ok).toBe(false);
   });
 });
 
@@ -109,7 +140,7 @@ describe("only with a yes, and only sums", () => {
   it("nobody can write it from a device, and an old app cannot wipe it", () => {
     const state = family();
     feed(state, book(true));
-    const forged = { ...prepareLedgerForCloud(state), zakatMoney: { 2027: { m1: { ...state.zakatMoney["2027"].m1, homes: { US: { cash: { now: 1, saved: 0 } } } } } } };
+    const forged = { ...prepareLedgerForCloud(state), zakatMoney: { 2027: { m1: { ...state.zakatMoney["2027"].m1, homes: { US: { cash: 1 } } } } } };
     expect(keepInvestShared(state, forged).zakatMoney).toEqual(state.zakatMoney);
     const { zakatMoney: _none, ...old } = forged;
     expect(keepInvestShared(state, old).zakatMoney).toEqual(state.zakatMoney);
@@ -137,7 +168,7 @@ describe("freezing", () => {
     feed(frozen, book(false));
     const now = zakatSheetOf(frozen, "2027");
     expect([now.due, now.savings]).toEqual([was.due, was.savings]);
-    expect([now.due, now.savings.cash.length]).toEqual([1925, 2]);
+    expect([now.due, now.savings.homes.length]).toEqual([1850, 2]);
   });
   it("does not say that an earlier year is skipped", () => {
     const state = family();

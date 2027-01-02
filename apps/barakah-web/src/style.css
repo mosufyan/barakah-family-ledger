@@ -8405,6 +8405,18 @@ html[data-theme="dark"] .share-status.is-active {
 .zakat-moved .linkish { min-height: 2.75rem; }
 .zakat-small { margin: 0; font-size: 0.86rem; color: var(--muted); overflow-wrap: anywhere; }
 span.zakat-small { display: block; }
+.zakat-haves { display: grid; gap: 1rem; }
+.zakat-haves :is(h2, h3, p, dl, dd) { margin: 0; }
+.zakat-have { display: grid; gap: 0.6rem; }
+.zakat-have h3 { display: flex; align-items: center; gap: 0.65rem; font-size: 1rem; }
+.zakat-have dl { display: grid; gap: 0.5rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.zakat-have dt { font-size: 0.86rem; color: var(--muted); }
+.zakat-have dd { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.zakat-have .is-strong dd { font-weight: 700; color: var(--leaf, #2f7d55); }
+.zakat-ways { display: grid; gap: 0.5rem; }
+.zakat-ways .d-segments { max-width: 32rem; border-radius: 1rem; }
+.zakat-ways .d-segments button { border-radius: 0.85rem; white-space: normal; min-height: 2.75rem; }
+.zakat-ways small { display: block; font-weight: 500; font-variant-numeric: tabular-nums; }
 .zakat-lead { margin: 0; color: var(--muted); }
 .zakat-warning { display: flex; align-items: start; gap: 0.6rem; margin: 0; padding: 0.75rem 0.9rem; border-radius: 1rem; background: color-mix(in srgb, #d98a1f 16%, var(--card)); color: var(--ink); }
 .zakat-warning .d-icon { flex: none; color: #c77b12; }

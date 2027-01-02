@@ -123,7 +123,10 @@ const book = shape({
     // How this person's investments count in Family (src/daily/familyInvest.js). Theirs alone: nobody they share with sees it.
     invest: clearable(list(shape({ country, from: whole(1990, 2200), kind: maybe(oneOf(...INVESTING.keys())), wallet: maybe(id), count: maybe(oneOf(...Object.keys(COUNTS))), show: maybe(oneOf(...Object.keys(SHOWS))) }), MOST_CHOICES)),
     // Whether what they have, less what they saved this year, counts in the household's Zakat (src/daily/zakatMoney.js).
-    zakat: clearable(shape({ share: flag })),
+    zakat: clearable(shape({
+      share: flag, include: maybe(list(id, 200)), sent: maybe(list(shape({ wallet: id, arrived: flag }), 200)),
+      debts: maybe(list(shape({ wallet: id, type: oneOf("card", "loan"), monthly: maybe(above), all: maybe(flag) }), 200)),
+    })),
     overviewColor: color, budgetColor: color, walletsColor: color, familyColor: maybe(color), zakatColor: maybe(color),
     // The rest of each page. Empty matches the top.
     overviewBody: maybe(bodyColor), budgetBody: maybe(bodyColor), walletsBody: maybe(bodyColor), familyBody: maybe(bodyColor), zakatBody: maybe(bodyColor),

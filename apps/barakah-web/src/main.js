@@ -21,6 +21,8 @@ import { currencyOf, flagOf, MONEY } from "./countries.js";
 import { EVERY, fromWhere, linesTogether } from "./together.js";
 import { currenciesOf, fixedRates, homeName, homesOf, inHome, isHome, kindFor, kindParts, listOfKind, MOST_HOMES, listFor, rateIn, setListFor, setTargetFor, yearsWith } from "./homes.js";
 import { changeForm, groupForm, investPanel, worthPanel } from "./investCount.js";
+import { openZakatMine, savingsPanel } from "./zakatSavingsUi.js";
+import { ZAKAT_BY_SAVINGS } from "./daily/zakatMoney.js";
 import { pickedWallets, sharedWorth } from "./daily/familyInvest.js";
 import { addPickedInvestments as addPicked, canPickInvest, investCandidates, investChosen, investMonths, investPicks, pickedNote, setInvestSource as setSource } from "./yearInvest.js";
 import { today as todayDay } from "./daily/day.js";
@@ -60,7 +62,7 @@ import { daysBetween, today } from "./daily/day.js";
 import { typedValue } from "./daily/book.js";
 import { MONTHS, badge } from "./daily/views.js";
 import { askDaily, confirmDaily } from "./daily/forms.js";
-import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
+import { canFreezeZakat, copyFromLastYear, copyOffer, freezeAsk, freezeZakat, frozenSaid, letFrozenGo, ZAKAT_FROZEN, zakatCurrencies, zakatInvestNotes, zakatSavingsSaid, zakatSheetOf, zakatTwiceNote, zakatYearsNote, zakatYearsToSave } from "./zakatYear.js";
 import { askUnfreeze, freezePanel, openChanges, openCopy, openFreeze } from "./zakatFreezeUi.js";
 import { HOW, mountFeatures, showPart } from "./landingFeatures.js";
 import {
@@ -94,8 +96,7 @@ import {
   normalizeGoldKarat,
   percentOfLiveRate,
   rateForKarat,
-  zakatMetal,
-} from "./metals.js";
+  zakatMetal, metalExtras } from "./metals.js";
 import { defaultFxForYear, fetchUsdInrRate, fetchUsdInrRateForYear, finishedYearRate } from "./fx.js";
 import {
   moneyAllocation,
@@ -194,6 +195,7 @@ import {
   cloudCheckStart,
   cloudDaily,
   cloudInvest,
+  cloudZakatMine,
 } from "./cloud.js";
 import { HELP_ACTIONS, appHelpAction, appHelpBannerHtml, appHelpState, mountAppHelp, openPausedPage, openStartPage } from "./appHelp/ui.js";
 import { mergeLedger } from "./ledgerMerge.js";
@@ -1216,8 +1218,10 @@ function upsertZakatAsset(year, patch) {
   };
   const tax = AFTER_TAX.has(category) ? zakatTax(patch.taxPct) : null;
   const penalty = AFTER_TAX.has(category) ? zakatPenalty(patch.penaltyPct) : null;
-  if (idx >= 0) list[idx] = { ...list[idx], ...next };
-  else list.push(next);
+  if (idx >= 0) {
+    const { ownPrice: _price, newGrams: _fresh, ...was } = list[idx];
+    list[idx] = { ...was, ...next, ...metalExtras(patch, category) };
+  } else list.push({ ...next, ...metalExtras(patch, category) });
   const saved = list[idx >= 0 ? idx : list.length - 1];
   for (const [key, value] of [["taxPct", tax], ["penaltyPct", penalty]]) {
     if (value === null) delete saved[key];
@@ -1856,6 +1860,26 @@ async function freezeThisZakat(freeze) {
   });
 }
 
+/** One's own yes or no to counting in the household's Zakat, after seeing exactly what would be shared. */
+async function askZakatMine() {
+  const year = activeYear().id;
+  try {
+    if (!(await flushCloudSave())) throw new Error("Your last change is not saved yet. Try again in a moment.");
+    const { zakat } = await cloudZakatMine({ year: Number(year) });
+    openZakatMine({
+      year, offer: zakat,
+      save: async (share) => {
+        const done = await cloudZakatMine({ year: Number(year), share });
+        await readAgain();
+        render();
+        toast(done.familyNote || (share ? "Your money counts in Zakat" : "Your money is out of Zakat"));
+      },
+    });
+  } catch (error) {
+    toast(error?.message || "That could not be loaded. Try again.");
+  }
+}
+
 function copyLastZakat() {
   const year = activeYear();
   const offer = copyOffer(state, year.id);
@@ -1951,6 +1975,8 @@ function renderZakat(year) {
           </div>
         </div>`;
   // Everything someone could own is in the form; the table shows what they have.
+  const said2027 = zakatSavingsSaid(state, year.id, sheet);
+  const canAdd = Boolean(householdMember) && !frozen && Number(year.id) >= ZAKAT_BY_SAVINGS && feedsFamily(householdMember.role);
   const shown = sheet.rows.filter((r) => r.manual || r.amountUsd || zakatAlwaysListed(r.category));
   const rules = sheet.rules || normalizeZakatRules({});
   // A new year keeps the choice of nisab but not last year's price: look it up once, after this page is drawn.
@@ -1978,10 +2004,10 @@ function renderZakat(year) {
         <label class="field"><span>Long-term shares and funds</span>
           ${pick("longTerm", rules.longTerm, [...new Set([100, 50, 30, 25, rules.longTerm])].sort((a, b) => b - a).map((n) => [n, n === 100 ? "Count all of the value" : `Count ${n}% of the value`]))}
           <small class="muted">For shares you keep for years. About a quarter is a common estimate.</small></label>
-        <label class="field"><span>Investments count as</span>
+        ${sheet.savings ? "" : `<label class="field"><span>Investments count as</span>
           ${pick("investBy", rules.investBy || "invested", [["invested", "What you invested"], ["worth", "Today’s worth"]])}
           <small class="muted">Many scholars use today’s market value, and some count all savings held on the day. Ask a scholar you trust.</small>
-          ${zakatInvestNotes(state, sheet).map((note) => `<small class="muted">${escapeHtml(note)}</small>`).join("")}</label>
+          ${zakatInvestNotes(state, sheet).map((note) => `<small class="muted">${escapeHtml(note)}</small>`).join("")}</label>`}
         <label class="field"><span>Weights for the nisab</span>
           ${pick("standard", rules.standard, Object.keys(NISAB_STANDARDS).map((id) => [id, id === "hanafi" ? "Hanafi" : "Rounded"]))}
           <small class="muted">${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].gold} g of gold, ${NISAB_STANDARDS[rules.standard === "rounded" ? "rounded" : "hanafi"].silver} g of silver. The Hanafi school weighs the old coins a little heavier.</small></label>
@@ -2042,13 +2068,14 @@ function renderZakat(year) {
           ${frozen ? "" : `<div class="d-pills"><button type="button" class="is-main" data-action="add-zakat-asset" ${disabled}>${icon("plus")}Add something you own</button>${offer ? `<button type="button" data-action="zakat-copy">${icon("doc.text.fill")}Copy from last year</button>` : ""}${categoryBtn}</div>`}`,
       })}
       ${freezePanel({ year: year.label, said, canFreeze: canFreezeZakat(state, year.id), owner: setsRates() })}
+      ${savingsPanel({ said: said2027, can: canAdd, disabled })}
       <div class="b-split">
       <div class="b-side">
       ${rulesHtml}
-      <section class="d-panel">${priorPicker}
+      ${sheet.savings ? "" : `<section class="d-panel">${priorPicker}
         <div class="d-pair"><span>Left over in ${priorLabel}</span><strong>${money(sheet.prevNetExInvest)}</strong></div>
         <div class="d-pair"><span>Invested in ${priorLabel}</span><strong>${money(sheet.investTotal)}</strong></div>
-      </section>
+      </section>`}
       </div>
 
 
@@ -5500,6 +5527,16 @@ app.addEventListener("click", (e) => {
   }
   if (["zakat-edit", "zakat-delete", "zakat-delete-confirm", "zakat-reset-row", "zakat-nisab-price", "zakat-copy", "zakat-freeze", "zakat-prior-all", "zakat-prior-last2", "zakat-prior-last-to-last", "zakat-prior-clear", "add-zakat-asset"].includes(action) && activeYear()?.zakatFrozen) return toast(ZAKAT_FROZEN(activeYear().id));
   if (action === "zakat-freeze" || action === "zakat-unfreeze") return void freezeThisZakat(action === "zakat-freeze");
+  if (action === "zakat-mine") return void askZakatMine();
+  if (action === "zakat-by") {
+    if (viewer()) return toast("Sign in to make changes");
+    const year = activeYear();
+    if (year.zakatFrozen) return toast(ZAKAT_FROZEN(year.id));
+    const investBy = actionEl.dataset.value;
+    year.zakatRules = normalizeZakatRules({ ...normalizeZakatRules(year.zakatRules || {}), investBy });
+    persist(`Zakat ${year.id}: investments count from ${investBy === "worth" ? "worth now" : "what was put in"}`);
+    return render();
+  }
   if (action === "zakat-changes") {
     openChanges(frozenSaid(state, activeYear().id, zakatCurrency)?.changes || []);
     return;
