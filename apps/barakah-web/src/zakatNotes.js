@@ -7,11 +7,11 @@ const part = (amount, most) => (most > 0 ? Math.min(1, Math.max(0, amount / most
 /** @param {{ said: object, sheet: object, usd: object, money: (n: number) => string }} given `usd`: the same lines as numbers, in the money shown */
 export function zakatNotes({ said, sheet, usd, money }) {
   const rate = sheet.rules?.solar ? "2.577%" : "2.5%";
-  const put = said.by === "invested";
+  const put = said.by === "invested", counting = said.newMoney === "count";
   return {
     main: [
       "We add what you have: banks and cash, investments, and gold and silver.",
-      "We take off the new money of this Zakat year, because you have not had it for a full year, and the debts you have to pay.",
+      counting ? "We take off the debts you have to pay. This year’s new money counts too, because you chose that." : "We take off the new money of this Zakat year, because you have not had it for a full year, and the debts you have to pay.",
       `Zakat is ${rate} of what is left: ${money(sheet.total)} makes ${money(sheet.due)}.`,
       "Scholars differ on some of this. You can change it under Your rules, and ask a scholar you trust.",
     ],
@@ -25,17 +25,18 @@ export function zakatNotes({ said, sheet, usd, money }) {
       `From ${said.from} to ${said.to} we add all the money that came in and take off all you spent. What is left is what you saved.`,
       "Money that went to accounts that are not counted, such as retirement, comes off too, because it is not in the total.",
       "Moving money between your own banks, or to your bank in another country, is never new money.",
-      "The rest is new money you still have. It counts next year.",
+      counting ? "The rest is new money you still have. It counts now, because you chose to count everything you have on your Zakat day." : "The rest is new money you still have. It counts next year.",
+      "Some scholars leave new money out until it has been yours for a year. Many count all you have on the day. You can choose under Your rules.",
     ],
-    metals: ["Weight × price of a gram × the share you count.", "Gold and silver are copied from last year, so you type a weight once. What you bought since last Ramadan waits until next year.", "The live price comes from xaus.com. Nothing about your household is sent. You can type your own price instead."],
+    metals: ["Weight × price of a gram × the share you count.", `Gold and silver are copied from last year, so you type a weight once. What you bought since last Ramadan ${counting ? "counts too" : "waits until next year"}.`, "The live price comes from xaus.com. Nothing about your household is sent. You can type your own price instead."],
     debts: ["Loans and credit cards come from your debt wallets in Daily.", "A credit card comes off in full. Of a long loan, only the next 12 months of payments come off.", "You can change this for each debt, and add one that is not in Daily."],
-    notCounted: ["Retirement, children’s accounts, insurance and gift cards are left out unless you turn them on.", "An account you turn on follows the same rule: new money you put in this year waits until next year.", "Your choice stays for the years after."],
+    notCounted: ["Retirement, children’s accounts, insurance and gift cards are left out unless you turn them on.", counting ? "An account you turn on counts in full, with the money you put in this year." : "An account you turn on follows the same rule: new money you put in this year waits until next year.", "Your choice stays for the years after."],
     private: "Your household sees only totals for each country. The names of your accounts and your transactions stay with you.",
     diagrams: {
       // Each bar as a share of the longest, so both apps draw the same picture.
       counts: (() => {
         const have = [["cash", "Banks and cash", usd.cash, "#3D8A5F"], ["invest", "Investments", usd.invest, "#5B63A8"], ["metals", "Gold and silver", usd.metals, "#C99A2E"], ["more", "Other things you added", usd.more, "#2F8C9A"]].filter(([id, , n]) => n > 0 || id !== "more");
-        const off = [["fresh", "New this year", usd.fresh, "#E07A3F"], ["debts", "Debts", usd.debts, "#C2475A"]];
+        const off = [...(counting ? [] : [["fresh", "New this year", usd.fresh, "#E07A3F"]]), ["debts", "Debts", usd.debts, "#C2475A"]];
         const most = have.reduce((s, [, , n]) => s + n, 0);
         let at = 0;
         const row = ([id, name, n, color], less) => { const from = less ? at - n : at; at = less ? at - n : at + n; return { id, name, text: `${less && n > 0 ? "−" : ""}${money(n)}`, color, from: part(from, most), size: part(n, most), less }; };
@@ -47,7 +48,7 @@ export function zakatNotes({ said, sheet, usd, money }) {
       })(),
       year: [
         { id: "before", name: `Before ${said.from}`, text: "You have had it for a full year. It counts.", color: "#3D8A5F" },
-        { id: "during", name: `${said.from} to ${said.to}`, text: "New money. It waits until next year.", color: "#E07A3F" },
+        { id: "during", name: `${said.from} to ${said.to}`, text: counting ? "New money. It counts too." : "New money. It waits until next year.", color: "#E07A3F" },
         { id: "day", name: said.day, text: "Your Zakat day.", color: "#C99A2E" },
       ],
     },

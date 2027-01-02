@@ -134,13 +134,14 @@ export function zakatSavingsSaid(state, yearId, sheet) {
   const metal = sheet.rows.filter((r) => zakatMetal(r.category) && (r.carried || r.amountUsd > 0));
   const saved = new Map((year?.zakatAssets || []).map((a) => [a.id, a]));
   const debtOf = (h) => Object.values(h.debts).reduce((s, d) => s + d.off, 0);
-  const other = (investBy) => money(zakatSheetOf({ ...state, years: { ...state.years, [yearId]: { ...year, zakatRules: { ...year.zakatRules, investBy } } } }, yearId, shown).due);
+  const other = (rule) => money(zakatSheetOf({ ...state, years: { ...state.years, [yearId]: { ...year, zakatRules: { ...year.zakatRules, ...rule } } } }, yearId, shown).due);
+  const counting = sheet.rules?.newMoney === "count";
   const invests = homes.filter((h) => Object.keys(h.invest).length);
   const typed = sheet.rows.filter((r) => r.manual && !r.owed && !r.rate && !zakatMetal(r.category));
   const metalSum = metal.reduce((s, r) => s + r.counted, 0), typedSum = typed.reduce((s, r) => s + r.counted, 0);
   const has = { cash: Math.max(0, across(homes, (h) => h.cash)), invest: sheet.own + x.off - metalSum - typedSum };
   has.invest = Math.max(0, has.invest - has.cash);
-  const usd = { ...has, metals: metalSum, more: typedSum, fresh: x.off, debts: sheet.debts, in: across(homes, (h) => flow(h, "in")), out: across(homes, (h) => flow(h, "out")), away: Math.max(0, across(homes, (h) => flow(h, "away"))), left: x.off };
+  const usd = { ...has, metals: metalSum, more: typedSum, fresh: x.off, debts: sheet.debts, in: across(homes, (h) => flow(h, "in")), out: across(homes, (h) => flow(h, "out")), away: Math.max(0, across(homes, (h) => flow(h, "away"))), left: x.fresh };
   const said = {
     from: shortDay(x.from), to: shortDay(x.to), day: shortDay(x.day), asOf: shortDay(x.on), by: x.by === "put" ? "invested" : "worth", people: x.people,
     cash: block(homes, (h) => h.cash),
@@ -148,7 +149,7 @@ export function zakatSavingsSaid(state, yearId, sheet) {
       put: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.put, 0))), worth: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.worth, 0))) },
     more: Object.entries(NOT_COUNTED).map(([id, name]) => ({ id, name, here: homes.filter((h) => h.more[id]) })).filter((m) => m.here.length).map(({ here, ...m }) => ({ ...m, ...block(here, (h) => h.more[m.id][x.by]) })),
     fresh: {
-      total: money(x.off), in: block(homes, (h) => flow(h, "in")), out: block(homes, (h) => flow(h, "out")), away: block(homes, (h) => flow(h, "away")),
+      total: money(x.fresh), off: money(x.off), in: block(homes, (h) => flow(h, "in")), out: block(homes, (h) => flow(h, "out")), away: block(homes, (h) => flow(h, "away")),
       saved: money(across(homes, (h) => flow(h, "in") - flow(h, "out"))),
       moved: homes.filter((h) => Math.abs(moved(h)) >= 1).map((h) => ({ ...land(h), ...text(moved(h), h.currency) })),
       left: block(homes, fresh, (h) => { const put = Math.min(added(h), Math.max(0, fresh(h))); return { cash: moneyIn(h.currency)(fresh(h) - put), invest: moneyIn(h.currency)(put) }; }),
@@ -157,13 +158,16 @@ export function zakatSavingsSaid(state, yearId, sheet) {
     metals: {
       total: money(metal.reduce((s, r) => s + r.counted, 0)),
       rows: metal.map((r) => {
-        const a = r.carried || saved.get(r.id) || {}, own = moneyIn(r.currency), grams = num(a.grams) - num(a.newGrams);
+        const a = r.carried || saved.get(r.id) || {}, own = moneyIn(r.currency), grams = num(a.grams) - (counting ? 0 : num(a.newGrams));
         return { ...(r.country ? land(r) : { country: "", name: "", flag: "" }), id: r.id || "", category: r.category, label: r.label, currency: r.currency, metal: zakatMetal(r.category), from: a.from || "", ownPrice: a.ownPrice === true,
           grams: num(a.grams), newGrams: num(a.newGrams), karat: zakatMetal(r.category) === "gold" ? `${a.karat || "24"} karat` : "", price: num(a.grams) > 0 ? own(num(a.liveRatePerGram)) : "", full: num(a.grams) > 0 ? own(cents(grams * num(a.liveRatePerGram))) : "",
           percent: Number((shareOfPrice(a) ?? 100).toFixed(2)), counts: money(r.counted), zakat: money(cents(r.counted * sheet.rate)) };
       }),
     },
-    ways: invests.length && !sheet.frozen ? { worth: other("worth"), invested: other("invested") } : null,
+    ways: invests.length && !sheet.frozen ? { worth: other({ investBy: "worth" }), invested: other({ investBy: "invested" }) } : null,
+    // This year's new money: left out, or counted like the rest, and what Zakat would be either way.
+    newMoney: counting ? "count" : "out",
+    newWays: sheet.frozen ? null : { out: other({ newMoney: "out" }), count: other({ newMoney: "count" }) },
     notes: [
       ...(x.part ? ["Wallets someone keeps private are not in this."] : []),
       ...(x.by === "put" && x.invest.some((k) => k.unsure) ? ["What was put into one investment is not known, so what it is worth counts."] : []),
@@ -316,6 +320,7 @@ export function keepZakat(before, ledger, who, now = new Date()) {
     const { zakatFrozen: _sent, ...open } = year;
     // An app from before this choice leaves it out of the rules it sends.
     if (open.zakatRules && !open.zakatRules.investBy && old?.zakatRules?.investBy) open.zakatRules = { ...open.zakatRules, investBy: old.zakatRules.investBy };
+    if (open.zakatRules && !open.zakatRules.newMoney && old?.zakatRules?.newMoney) open.zakatRules = { ...open.zakatRules, newMoney: old.zakatRules.newMoney };
     if (!sent) return [id, open];
     const asked = owner ? normalizeZakatFrozen(sent) : null;
     if (asked?.by) return [id, { ...open, zakatFrozen: asked }];
@@ -335,6 +340,7 @@ export function letFrozenGo(next, before) {
   for (const [id, year] of Object.entries(next?.years || {})) {
     if (before?.years?.[id]?.zakatFrozen && year && !year.zakatFrozen) year.zakatFrozen = null;
     if (before?.years?.[id]?.zakatRules?.investBy && year?.zakatRules && !year.zakatRules.investBy) year.zakatRules.investBy = "invested";
+    if (before?.years?.[id]?.zakatRules?.newMoney && year?.zakatRules && !year.zakatRules.newMoney) year.zakatRules.newMoney = "out";
   }
   return next;
 }

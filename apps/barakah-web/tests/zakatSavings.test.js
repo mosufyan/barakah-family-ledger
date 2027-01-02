@@ -52,6 +52,23 @@ describe("2027 counts what people have, less the new money of the year", () => {
     feed(state, { ...book(true), entries: [], wallets: [wallet("own", "savings", { opening: 1000 })] }, "m2");
     expect(zakatSheetOf(state, "2027").total).toBe(1800);
   });
+  it("counts this year's new money only when the household chooses that, and says both", () => {
+    const state = family({ newMoney: "count" });
+    feed(state, book(true));
+    const sheet = zakatSheetOf(state, "2027"), said = zakatSavingsSaid(state, "2027", sheet);
+    expect([sheet.total, sheet.savings.off, sheet.savings.fresh]).toEqual([114000, 0, 40000]);
+    expect([said.newMoney, said.newWays, said.fresh.total]).toEqual(["count", { out: "$1,850", count: "$2,850" }, "$40,000"]);
+    expect(said.about.diagrams.counts.map((x) => x.id)).not.toContain("fresh");
+    expect(freezeZakat(state, "2027", { today: "2027-02-08" })).toBe("");
+    const frozen = zakatSheetOf(state, "2027");
+    expect([frozen.due, frozen.savings.off, frozen.savings.fresh]).toEqual([2850, 0, 40000]);
+  });
+  it("an app that does not know the choice keeps it", () => {
+    const state = family({ newMoney: "count" });
+    const before = prepareLedgerForCloud(state), sent = structuredClone(before);
+    delete sent.years["2027"].zakatRules.newMoney;
+    expect(keepZakat(before, sent, { name: "O", role: "owner" }).ledger.years["2027"].zakatRules.newMoney).toBe("count");
+  });
   it("reads the same in rupees", () => {
     const state = family();
     feed(state, book(true));
@@ -97,6 +114,12 @@ describe("gold and silver", () => {
     dropMetal(state, "2027", b);
     expect(zakatSheetOf(state, "2027").own).toBe(1);
     expect(state.years["2026"].zakatAssets.length).toBe(2);
+  });
+  it("bought this year count too where new money counts", () => {
+    const state = with27([{ ...gold, newGrams: 4, amount: 480 }]);
+    expect(row(zakatSheetOf(state, "2027"), "gold")).toBe(480);
+    state.years["2027"].zakatRules = { newMoney: "count" };
+    expect(row(zakatSheetOf(state, "2027"), "gold")).toBe(800);
   });
   it("keep a price typed by hand, and never touch a frozen year", () => {
     const own = with27([{ ...gold, ownPrice: true }]);

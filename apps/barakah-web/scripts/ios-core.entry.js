@@ -565,8 +565,8 @@ globalThis.LedgerCore = {
       return;
     }
     if (intent.action === "zakat_rules") {
-      const { investBy } = state.years[intent.yearId].zakatRules || {};
-      state.years[intent.yearId].zakatRules = normalizeZakatRules({ ...(investBy ? { investBy } : {}), ...intent.payload });
+      const { investBy, newMoney } = state.years[intent.yearId].zakatRules || {};
+      state.years[intent.yearId].zakatRules = normalizeZakatRules({ ...(investBy ? { investBy } : {}), ...(newMoney ? { newMoney } : {}), ...intent.payload });
       applied = { ok: true, message: "Zakat rules changed" };
       return;
     }

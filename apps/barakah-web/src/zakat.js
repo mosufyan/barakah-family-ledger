@@ -1,3 +1,4 @@
+import { metalFinalAmount } from "./metals.js";
 import { sum, yearMetrics } from "./calc.js";
 import { plural } from "./words.js";
 import { currencyOf, MONEY } from "./countries.js";
@@ -201,6 +202,8 @@ export function normalizeZakatRules(raw) {
     longTerm: raw.longTerm != null && percent > 0 && percent <= 100 ? percent : 100,
     /** What investments from earlier years count as: "invested", also when it is missing, or "worth". */
     ...(raw.investBy === "invested" || raw.investBy === "worth" ? { investBy: raw.investBy } : {}),
+    /** From 2027 on, this year's new money: left "out", also when it is missing, or "count"ed like the rest. */
+    ...(raw.newMoney === "out" || raw.newMoney === "count" ? { newMoney: raw.newMoney } : {}),
     ...(due ? { due } : {}),
   };
 }
@@ -656,7 +659,9 @@ export function resolveZakatSheet({
     });
   };
 
-  const pushManualRow = (ov, cat) => {
+  const pushManualRow = (typed, cat) => {
+    // Where new money counts, so does the gold bought this year.
+    const ov = savings && rules?.newMoney === "count" && num(typed.newGrams) > 0 ? { ...typed, amount: metalFinalAmount(typed) } : typed;
     const amountUsd = amountToUsd(ov.amount, known(ov.currency), rateOf(known(ov.currency)));
     const cty = homeFor(ov);
     pushRow({
@@ -821,7 +826,8 @@ export function resolveZakatSheet({
   const addedUsd = savings ? savings.invest.reduce((s, x) => s + amountToUsd(x.added, x.currency, rateOf(x.currency)), 0) : 0;
   const partUsd = savings ? savings.invest.reduce((s, x) => s + amountToUsd(x.added, x.currency, rateOf(x.currency)) * (1 - kindPart(x.kind)), 0) : 0;
   const potUsd = add(wealth.filter((r) => !r.manual && !r.carried), (r) => r.countedUsd);
-  const newUsd = savings ? Number(Math.min(potUsd, Math.max(0, savings.newUsd - (addedUsd ? partUsd * Math.min(1, savings.newInvestUsd / addedUsd) : 0))).toFixed(2)) : 0;
+  const freshUsd = savings ? Number(Math.min(potUsd, Math.max(0, savings.newUsd - (addedUsd ? partUsd * Math.min(1, savings.newInvestUsd / addedUsd) : 0))).toFixed(2)) : 0;
+  const newUsd = rules?.newMoney === "count" ? 0 : freshUsd;
   const ownUsd = Number((wealthUsd - newUsd).toFixed(2));
   const debtsUsd = add(rows.filter((r) => r.owed), (r) => r.amountUsd);
   const totalUsd = debtsUsd ? Number(Math.max(0, ownUsd - debtsUsd).toFixed(2)) : ownUsd;
@@ -876,7 +882,7 @@ export function resolveZakatSheet({
     /** Investments counted by what was invested, because nobody shows all of what they are worth today. */
     investMissing: byWorth?.missing ?? [],
     /** What each country has and its new money, or null for a year that counts earlier years. `off` is the new money taken off. */
-    savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd) },
+    savings: savings && { ...savings, offUsd: newUsd, off: show(newUsd), fresh: show(freshUsd) },
     frozen: null,
   };
 }
@@ -894,6 +900,9 @@ const joinInvest = (a, b) => {
  */
 export function frozenZakatSheet(copy, displayCurrency = "USD") {
   const { sums } = copy;
+  const people = copy.people ? zakatSavings({ id: copy.forYear, zakatRules: copy.rules }, copy.people, (code) => copy.rates[code] || 1) : null;
+  // Counted new money was never taken off, so the copy says how much there was.
+  const freshUsd = copy.rules?.newMoney === "count" ? people?.newUsd : copy.offUsd;
   const currency = Object.hasOwn(copy.money, displayCurrency) ? displayCurrency : "USD";
   const shown = copy.money[currency];
   return {
@@ -909,7 +918,7 @@ export function frozenZakatSheet(copy, displayCurrency = "USD") {
       return { ...row, rule: zakatCategory(row.category)?.rule || "", amount, counted };
     }),
     investMissing: [],
-    savings: copy.people ? { ...zakatSavings({ id: copy.forYear, zakatRules: copy.rules }, copy.people, (code) => copy.rates[code] || 1), offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown.fx) } : null,
+    savings: people ? { ...people, offUsd: copy.offUsd, off: usdToDisplay(copy.offUsd, currency, shown.fx), fresh: usdToDisplay(freshUsd, currency, shown.fx) } : null,
     /** What was really apart, also when the year counts as fully given. */
     frozen: { on: copy.on, by: copy.by, settled: copy.settled === true, years: copy.years, payments: copy.payments, currencies: Object.keys(copy.money), apart: Math.max(shown.left, shown.over), apartUsd: Math.max(sums.leftUsd, sums.overUsd) },
   };
