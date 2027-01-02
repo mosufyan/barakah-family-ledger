@@ -87,6 +87,12 @@ describe("what leaves someone's Daily", () => {
   it("a private wallet is not in the details either", () => expect(JSON.stringify(detail(b, undefined, new Set(["secret"])))).not.toMatch(/secret|777/));
 });
 
+it("says the second amount in the money the page is shown in", () => {
+  const b = book([wallet("bank", "savings", { opening: 10 }), wallet("far", "savings", { country: "IN", currency: "INR", opening: 500 })], []);
+  const at = (shown) => { const [one, sums, rest] = given(b, "2027-01-01", new Set()); return zakatDetail(one, sums, { ...rest, shown }).cash.map((x) => x.other); };
+  expect([at("USD"), at("INR")]).toEqual([["", "$5"], ["₹1,000", ""]]);
+});
+
 describe("choosing", () => {
   const b = book([wallet("bank", "savings"), wallet("ira", "retirement"), wallet("Visa", "debt"), wallet("out", "other")], [], { share: true, include: ["ira", "gone"] });
   it("keeps the other choices and forgets wallets that are gone", () => expect(zakatChoice(b, { debt: { wallet: "Visa", type: "loan", monthly: 20 } })).toEqual({ share: true, include: ["ira"], debts: [{ wallet: "Visa", type: "loan", monthly: 20 }] }));

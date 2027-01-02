@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { signInToConsole } from "./appOwner.js";
@@ -35,7 +36,7 @@ const LEDGER = {
 test("2027 counts what people have: sharing, every line, choices, gold, debts and freezing", async ({ page, browser }, info) => {
   test.slow();
   const phone = info.project.name === "phone";
-  const tag = `${info.project.name}-${Date.now().toString(36)}`, email = `amina-${tag}@example.test`;
+  const tag = `${info.project.name}-${randomUUID().slice(0, 8)}`, email = `amina-${tag}@example.test`;
   await signInToConsole(page);
   await page.locator(".c-nav").getByRole("button", { name: "Start links" }).click();
   await page.getByLabel("Their email").fill(email);

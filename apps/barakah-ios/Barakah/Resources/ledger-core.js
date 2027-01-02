@@ -10009,6 +10009,8 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         currencies: zakatCurrencies(state, yearId),
         yearsNote: zakatYearsNote(state, yearId),
         savings: savingsMore(zakatSavingsSaid(state, yearId, sheet), sheet, year, money),
+        // For somebody asked to say yes before anybody has: the notes do not exist yet, but these words do.
+        privateNote: zakatNotes({ said: {}, sheet, usd: {}, money }).private,
         investBy: sheet.savings ? sheet.savings.by === "put" ? "invested" : "worth" : sheet.rules?.investBy || "invested",
         investNotes: zakatInvestNotes(state, sheet),
         twiceNote: zakatTwiceNote(sheet),

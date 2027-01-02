@@ -1875,7 +1875,7 @@ const zakatMine = { key: "", detail: null, at: 0, asking: false, busy: false };
 /** Today's price in dollars for a gram, looked up when the gold page opens. Never saved by itself. */
 const metalPrices = { at: 0, busy: false, failed: false, gold: 0, silver: 0 };
 const countsMine = (year) => Boolean(householdMember) && !year.zakatFrozen && Number(year.id) >= ZAKAT_BY_SAVINGS && feedsFamily(householdMember.role);
-const mineKey = (year) => `${householdMember?.id} ${year.id} ${JSON.stringify([state.zakatMoney?.[year.id]?.[householdMember?.id] ?? null, year.zakatRules?.due ?? null])}`;
+const mineKey = (year) => `${householdMember?.id} ${year.id} ${JSON.stringify([state.zakatMoney?.[year.id]?.[householdMember?.id] ?? null, year.zakatRules?.due ?? null, zakatCurrency])}`;
 
 /** Reads one's own accounts behind the totals: when the page opens, when a total changed, and again after a minute. */
 async function readZakatMine(year) {
@@ -1885,7 +1885,7 @@ async function readZakatMine(year) {
   if (now.key.split(" ").slice(0, 2).join(" ") !== key.split(" ").slice(0, 2).join(" ")) now.detail = null;
   Object.assign(now, { key, at: Date.now(), asking: true });
   try {
-    const { zakat } = await cloudZakatMine({ year: Number(year.id) });
+    const { zakat } = await cloudZakatMine({ year: Number(year.id), currency: zakatCurrency });
     if (zakatMine !== now || now.key !== key) return;
     const changed = JSON.stringify(zakat) !== JSON.stringify(now.detail);
     now.detail = zakat;
@@ -1905,7 +1905,7 @@ async function changeZakatMine(change, words) {
   now.busy = true;
   try {
     if (!(await flushCloudSave())) throw new Error("Your last change is not saved yet. Try again in a moment.");
-    const done = await cloudZakatMine({ year: Number(year.id), change });
+    const done = await cloudZakatMine({ year: Number(year.id), change, currency: zakatCurrency });
     await readAgain();
     if (zakatMine === now) Object.assign(now, { detail: done.zakat, key: mineKey(activeYear()), at: Date.now() });
     toast(done.familyNote || words);
@@ -1921,7 +1921,7 @@ async function askZakatMine() {
   const year = activeYear().id;
   try {
     if (!(await flushCloudSave())) throw new Error("Your last change is not saved yet. Try again in a moment.");
-    const { zakat } = await cloudZakatMine({ year: Number(year) });
+    const { zakat } = await cloudZakatMine({ year: Number(year), currency: zakatCurrency });
     openZakatMine({ year, detail: zakat, save: (share) => changeZakatMine({ share }, share ? "Your money counts in Zakat" : "Your money is out of Zakat") });
   } catch (error) {
     toast(error?.message || "That could not be loaded. Try again.");

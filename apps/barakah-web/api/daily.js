@@ -194,7 +194,7 @@ async function investAnswer(member, body) {
  */
 async function zakatAnswer(member, body) {
   if (!feedsFamily(member.role)) return error(403, "A Viewer’s Daily does not count in Family.");
-  const { year, change } = body.zakat ?? {};
+  const { year, change, currency } = body.zakat ?? {};
   if (!Number.isInteger(year) || year < ZAKAT_BY_SAVINGS || year > 2200 || (change !== undefined && (!change || typeof change !== "object" || Array.isArray(change)))) return error(400, "Something went wrong sending that. Try again.");
   const today = dayGiven(body.today);
   for (let left = 4; left > 0; left -= 1) {
@@ -202,7 +202,7 @@ async function zakatAnswer(member, body) {
     if (!book) return error(400, "Add a wallet in Daily first.");
     const family = await planWith(book, today);
     if (!family) return error(503, "Family could not be read just now. Try again.");
-    const detail = (its) => zakatDetail(its, dailySums(its, family.rates, today), { year, due: family.state.years[year]?.zakatRules?.due ?? null, hidden: new Set(shown.private) });
+    const detail = (its) => zakatDetail(its, dailySums(its, family.rates, today), { year, due: family.state.years[year]?.zakatRules?.due ?? null, hidden: new Set(shown.private), shown: typeof currency === "string" && Number(family.rates[currency]) > 0 ? currency : "USD" });
     if (change === undefined) return json({ ok: true, updatedAt, zakat: detail(book) });
     if (family.state.years[year]?.zakatFrozen) return error(409, ZAKAT_FROZEN(year));
     const settings = zakatChoice(book, change);

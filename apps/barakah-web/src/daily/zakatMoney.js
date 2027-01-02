@@ -151,14 +151,15 @@ export function zakatMoneyOf(book, sums, given) {
  * The accounts and categories behind a person's own sums, as text for both apps, and what they can choose. Only for
  * the person whose Daily it is. Ids are their own wallets', to send a choice back with.
  */
-export function zakatDetail(book, sums, { year, due = null, hidden = new Set() }) {
+export function zakatDetail(book, sums, { year, due = null, hidden = new Set(), shown = "USD" }) {
   const found = year >= ZAKAT_BY_SAVINGS ? walletsFor(book, sums, { year, due, hidden }) : null;
   const base = { share: book.settings?.zakat?.share === true, can: Boolean(found), part: found?.part === true };
   if (!found) return { ...base, cash: [], invest: [], fresh: null, notCounted: [], debts: [], sent: [] };
   const { list } = found;
   const countries = [...new Set(list.map((x) => x.country))];
   const say = (money, x) => moneyText(money, x, false);
-  const beside = (money, x) => (money === "USD" ? "" : say("USD", sums.convert(x, money, "USD")));
+  // The same amount in the money the page is shown in.
+  const beside = (money, x) => (money === shown ? "" : say(shown, sums.convert(x, money, shown)));
   const land = (country, total) => ({ country, name: homeName(country), flag: flagOf(country), total: say(currencyOf(country), total), other: beside(currencyOf(country), total) });
   const account = (x) => ({ id: x.w.id, name: x.w.name, icon: x.w.icon ?? "", color: x.w.color ?? "", put: say(x.money, x.put), worth: say(x.money, x.worth), invests: x.invests, unsure: x.unsure, on: x.counts });
   const places = (wanted, amount, row) => countries.map((country) => {
