@@ -154,7 +154,7 @@ struct UnderstandOffer: View {
                 Line(spacing: 10) {
                     Button(action: open) { Text("Turn on").frame(minHeight: 30) }.buttonStyle(.borderedProminent).foregroundStyle(Color.onBrand)
                         .accessibilityHint("Opens the notice. Nothing is turned on yet.")
-                    Button(action: dismiss) { Text("Not now").frame(minHeight: 30) }.buttonStyle(.bordered).tint(Color(hex: "#7A55C0"))
+                    Button(action: dismiss) { Text("Not now").frame(minHeight: 30) }.buttonStyle(.bordered).tint(Color(light: "#5E3AA8", dark: "#CDB8F5"))
                 }
                 .buttonBorderShape(.capsule)
             }
