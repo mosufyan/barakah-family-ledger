@@ -2768,7 +2768,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       metals: ["Weight × price of a gram × the share you count.", `Gold and silver are copied from last year, so you type a weight once. What you bought since last Ramadan ${counting ? "counts too" : "waits until next year"}.`, "The live price comes from xaus.com. Nothing about your household is sent. You can type your own price instead."],
       debts: ["Loans and credit cards come from your debt wallets in Daily.", "A credit card comes off in full. Of a long loan, only the next 12 months of payments come off.", "You can change this for each debt, and add one that is not in Daily."],
       notCounted: ["Retirement, children’s accounts, insurance and gift cards are left out unless you turn them on.", counting ? "An account you turn on counts in full, with the money you put in this year." : "An account you turn on follows the same rule: new money you put in this year waits until next year.", "Your choice stays for the years after."],
-      private: "Your household sees only totals for each country. The names of your accounts and your transactions stay with you.",
+      private: "Your household sees only your totals for each country, kept apart from other people’s. The names of your accounts and your transactions stay with you.",
       diagrams: {
         // Each bar as a share of the longest, so both apps draw the same picture.
         counts: (() => {
