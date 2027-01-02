@@ -72,7 +72,7 @@ export function openMetal(o) {
       <h3 class="zk-head">How much you have</h3>
       ${typed("grams", "Weight", now.grams, kept && !x.grams ? "Saved as an amount without a weight. Type the weight to follow the price." : "", "grams", "data-first")}
       ${gold ? select("karat", "Purity", GOLD_KARATS.map((k) => [k.id, k.label]), now.karat) : ""}
-      ${typed("fresh", "Bought since last Zakat day", now.fresh, o.newCounts ? "Counted too, because you chose to count new money" : "Not counted until next year", "grams")}
+      ${typed("fresh", "Bought since last Ramadan", now.fresh, o.newCounts ? "Counted too, because you chose to count new money" : "Not counted until next year", "grams")}
       <h3 class="zk-head">Price per gram</h3>
       <div class="d-segments is-plain" role="radiogroup" aria-label="Price per gram">${[["live", "Live price"], ["own", "My own price"]].map(([id, text]) => `<label><input type="radio" name="by" value="${id}" ${now.by === id ? "checked" : ""} /><span>${text}</span></label>`).join("")}</div>
       ${now.by === "own" ? typed("own", "Your price", now.own, `For 1 gram of your ${gold ? `${now.karat} karat gold` : "silver"}. It stays until you change it.`, symbol) : ""}

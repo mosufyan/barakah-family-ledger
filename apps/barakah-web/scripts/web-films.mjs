@@ -4,7 +4,7 @@
 //   node scripts/web-films.mjs                     every guide, light and dark
 //   node scripts/web-films.mjs zakat gold          chosen guides
 //   LOOK=dark node scripts/web-films.mjs zakat     in one look
-//   node scripts/web-films.mjs --serve light       only starts that server, and keeps it
+//   node scripts/web-films.mjs --serve light       only starts that server, and keeps it (--serve light zakat: the one for Zakat)
 //   FILM_BASE=… FILM_WORK=… LOOK=light …           uses that server, with what it printed
 // What each clip does is in scripts/web-film-scripts.mjs. Clips go to public/clips/web, step times to src/guide/web-clips.json.
 import { chromium } from "@playwright/test";
@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { guidesFor } from "../src/guides.js";
 import { codeFor } from "../tests/helpers/totp.js";
-import { clockTo, DAY } from "./film-day.mjs";
-import { films, FIRST, LAST } from "./web-film-scripts.mjs";
+import { clockTo, DAY, ZAKAT_DAY } from "./film-day.mjs";
+import { films, FIRST, LAST, zakatFamily } from "./web-film-scripts.mjs";
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const OUT = here("../public/clips/web/"), TIMES = here("../src/guide/web-clips.json");
@@ -24,6 +24,8 @@ const OUT = here("../public/clips/web/"), TIMES = here("../src/guide/web-clips.j
 const SIZE = { width: 1180, height: 874 }, SHARP = 1.5, WIDE = 1440, TALL = 1066, FPS = 30;
 /** A clip heavier than this is made smaller, in bytes. */
 const SMALL = 400_000;
+/** And one still heavier than this is pressed harder than others. */
+const HEAVY = 800_000;
 /** In seconds. Nobody should watch a page that waits longer than this. */
 const LONGEST_WAIT = 2.2;
 const PEOPLE = {
@@ -34,10 +36,11 @@ const PEOPLE = {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /* ---------- The family's server ---------- */
-async function serve(look) {
-  const port = Number(process.env.FILM_PORT || 3210) + (look === "dark" ? 4 : 0);
+/** @param {boolean} [zakat] on the day the Zakat guides are filmed, with accounts, loans and cards for them */
+async function serve(look, zakat = false) {
+  const port = Number(process.env.FILM_PORT || 3210) + (look === "dark" ? 4 : 0) + (zakat ? 8 : 0);
   const work = mkdtempSync(`${tmpdir()}/barakah-web-films-`), base = `http://127.0.0.1:${port}`;
-  const shift = DAY - Date.now();
+  const shift = (zakat ? ZAKAT_DAY : DAY) - Date.now();
   writeFileSync(`${work}/shift`, String(shift));
   const env = { ...process.env, FILM_PORT: String(port), FILM_MAIL: `${work}/mail.log`, FILM_START_FILE: `${work}/start.link`, FILM_SHIFT: String(shift), NODE_OPTIONS: `--import ${new URL("./film-day.mjs", import.meta.url)}` };
   const log = openSync(`${work}/server.log`, "a"), films = here("../../barakah-ios/Films/server/");
@@ -46,8 +49,17 @@ async function serve(look) {
   process.on("exit", stop);
   for (const sign of ["SIGINT", "SIGTERM"]) process.on(sign, () => process.exit(1));
   for (let i = 0; i < 120 && !(await fetch(`${base}/api/health`).then((r) => r.ok, () => false)); i++) await sleep(500);
-  const seeded = await new Promise((done) => spawn("node", [`${films}seed.mjs`], { env, stdio: ["ignore", log, log] }).on("exit", done));
-  if (seeded) throw new Error(`The made-up family was not made: see ${work}/server.log`);
+  for (const seed of ["seed.mjs", ...(zakat ? ["seed-zakat.mjs"] : [])]) {
+    const failed = await new Promise((done) => spawn("node", [`${films}${seed}`], { env, stdio: ["ignore", log, log] }).on("exit", done));
+    if (failed) throw new Error(`The made-up family was not made: see ${work}/server.log`);
+  }
+  if (zakat) {
+    const browser = await chromium.launch(), { request } = await browser.newContext({ baseURL: base, extraHTTPHeaders: { origin: base } });
+    const api = async (method, path, data) => { const r = await request.fetch(path, { method, data }); if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`); return r.json(); };
+    await api("POST", "/api/auth/login", PEOPLE.owner);
+    await zakatFamily(api);
+    await browser.close();
+  }
   return { base, work, shift, stop };
 }
 
@@ -152,7 +164,7 @@ class Film {
     const daily = await this.api("GET", "/api/daily"), family = await this.api("GET", "/api/ledger");
     return async () => {
       const now = await this.api("GET", "/api/daily");
-      if (daily.book && now.updatedAt !== daily.updatedAt) await this.api("PUT", "/api/daily", { book: daily.book, expectedUpdatedAt: now.updatedAt, today: "2026-12-28" });
+      if (daily.book && now.updatedAt !== daily.updatedAt) await this.api("PUT", "/api/daily", { book: daily.book, expectedUpdatedAt: now.updatedAt, today: new Date(Date.now() + this.shift).toLocaleDateString("en-CA") });
       const years = await this.api("GET", "/api/ledger");
       if (family.ledger && years.updatedAt !== family.updatedAt) await this.api("PUT", "/api/ledger", { ledger: family.ledger, expectedUpdatedAt: years.updatedAt });
     };
@@ -315,11 +327,11 @@ async function cut(name, film, shots, ended, sprite) {
   out.stdin.end();
   await done;
   // As sharp as it can be and still small: a page that scrolls a lot is pressed a little harder.
-  for (const crf of process.env.CRF ? [process.env.CRF] : ["30", "32", "34"]) {
+  for (const crf of process.env.CRF ? [process.env.CRF] : ["30", "32", "34", "36", "38"]) {
     const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", rough, "-an", "-c:v", "libx264", "-preset", process.env.PRESET || "veryslow", "-crf", crf, "-tune", "animation", "-g", "300", "-pix_fmt", "yuv420p", "-color_range", "tv",
       "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", file], { stdio: "inherit" });
     if (made.status) throw new Error(`${name}: ffmpeg ${made.status}`);
-    if (statSync(file).size < SMALL) break;
+    if (statSync(file).size < (Number(crf) < 34 ? SMALL : HEAVY)) break;
   }
   rmSync(rough);
   let times = {};
@@ -330,8 +342,8 @@ async function cut(name, film, shots, ended, sprite) {
 }
 
 /* ---------- Every film ---------- */
-async function record(look, ids) {
-  const own = process.env.FILM_BASE ? { base: process.env.FILM_BASE, shift: Number(readFileSync(`${process.env.FILM_WORK}/shift`, "utf8")), work: process.env.FILM_WORK, stop() {} } : await serve(look);
+async function record(look, ids, zakat) {
+  const own = process.env.FILM_BASE ? { base: process.env.FILM_BASE, shift: Number(readFileSync(`${process.env.FILM_WORK}/shift`, "utf8")), work: process.env.FILM_WORK, stop() {} } : await serve(look, zakat);
   const browser = await chromium.launch(), sprite = await arrow(browser), missed = [];
   const states = {};
   async function personState(role) {
@@ -425,7 +437,7 @@ export async function open(page, place) {
 
 const asked = process.argv.slice(2);
 if (asked[0] === "--serve") {
-  const { base, work } = await serve(asked[1] || "light");
+  const { base, work } = await serve(asked[1] || "light", asked[2] === "zakat");
   console.log(`FILM_BASE=${base} FILM_WORK=${work}`);
   await new Promise(() => {});
 }
@@ -434,6 +446,9 @@ mkdirSync(OUT, { recursive: true });
 const ids = [...new Set([...FIRST, ...Object.keys(films).filter((id) => !LAST.includes(id)), ...LAST])].filter((id) => !asked.length || asked.includes(id));
 const looks = process.env.LOOK ? [process.env.LOOK] : ["light", "dark"];
 const missed = [];
-for (const look of looks) missed.push(...(await record(look, ids)));
+for (const look of looks) for (const zakat of [false, true]) {
+  const those = ids.filter((id) => Boolean(films[id].zakatDay) === zakat);
+  if (those.length) missed.push(...(await record(look, those, zakat)));
+}
 if (missed.length) { console.log(`NOT RECORDED: ${missed.join(", ")}`); process.exit(1); }
 process.exit(0);

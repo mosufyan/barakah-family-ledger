@@ -67,7 +67,7 @@ describe("site-wide responsive layout", () => {
 
   it("keeps zakat asset dialogs single-column on phones", () => {
     expect(css).toMatch(
-      /@media\s*\(min-width:\s*560px\)\s*\{[\s\S]*\.zakat-asset-basics[\s\S]*grid-template-columns:\s*1fr 1fr 1fr/
+      /@media\s*\(min-width:\s*560px\)\s*\{[\s\S]*\.zakat-asset-basics[\s\S]*grid-template-columns:\s*1fr 1fr;/
     );
     expect(css).not.toMatch(
       /@media\s*\(min-width:\s*400px\)\s*\{[\s\S]*\.zakat-asset-basics/

@@ -210,6 +210,7 @@ struct AssistantSettings: View {
     @EnvironmentObject private var store: LedgerStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var run = Runner()
+    @ObservedObject private var assistant = Assistant.shared
     @State private var policy: [String: Any] = [:]
     /// Only what was changed is sent.
     @State private var changes: [String: Any] = [:]
@@ -245,6 +246,8 @@ struct AssistantSettings: View {
         ("ask", "Ask questions"), ("add", "Add transactions"), ("edit", "Change transactions"), ("delete", "Delete transactions"), ("categories", "Change categories"),
         ("escalate", "Ask the household owner"), ("ledgerOps", "Years, rate and zakat"), ("ownerAdmin", "Invites, backup and reset"),
     ]
+    /// While the assistant changes nothing, there is nothing to choose about changes. What was chosen before is kept.
+    private var shownAbilities: [(String, String)] { Self.abilities.filter { assistant.status?.changes == true || ["ask", "escalate"].contains($0.0) } }
 
     var body: some View {
         Form {
@@ -254,7 +257,7 @@ struct AssistantSettings: View {
                     Section("What each role can do") {
                         ForEach(["owner", "editor", "contributor", "viewer"], id: \.self) { role in
                             let its = GoodToKnow.role(role), title = role == "owner" ? its.name : its.name + "s"
-                            NavigationLink { Abilities(title: title, list: Self.abilities.filter { $0.0 != "ownerAdmin" || role == "owner" }, value: ability(role: role)) } label: {
+                            NavigationLink { Abilities(title: title, list: shownAbilities.filter { $0.0 != "ownerAdmin" || role == "owner" }, value: ability(role: role)) } label: {
                                 Label { Text(title) } icon: { Badge(icon: its.symbol, color: its.color, size: 34) }
                             }
                         }
@@ -262,7 +265,7 @@ struct AssistantSettings: View {
                     if !others.isEmpty {
                         Section("Exceptions for one person") {
                             ForEach(others) { person in
-                                NavigationLink(person.shown) { Abilities(title: person.shown, list: Self.abilities.filter { $0.0 != "ownerAdmin" }, value: ability(person: person)) }
+                                NavigationLink(person.shown) { Abilities(title: person.shown, list: shownAbilities.filter { $0.0 != "ownerAdmin" }, value: ability(person: person)) }
                             }
                         }
                     }

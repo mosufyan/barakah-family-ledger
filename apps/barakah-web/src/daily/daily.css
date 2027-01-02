@@ -315,6 +315,8 @@ p.d-count { text-align: left; }
 :is(.d-when, .d-rate) .d-segments.is-plain input { width: auto; min-height: 0; }
 .d-rate > .d-segments { grid-column: 1 / -1; }
 .d-field > small.is-bad { color: var(--coral); font-weight: 600; }
+/* In dark a card is hardly lighter than what is under it, so the chosen side wears the page's colour. */
+html[data-theme="dark"] .d-segments.is-plain :checked + span { background: var(--accent); color: #0c2422; }
 .d-segments.is-plain span { display: grid; place-items: center; min-height: 2.6rem; border-radius: 999px; font-weight: 600; }
 .d-segments.is-plain :focus-visible + span { outline: 3px solid var(--accent); }
 .d-money { display: flex; align-items: baseline; justify-content: flex-end; gap: 0.2rem; min-width: 0; }

@@ -45,12 +45,16 @@ async function look() {
   return wrong;
 }
 
+// A server that is still starting can take a question and never answer. Node stops early when only that is left to wait for
+// (the time limit on ask() does not keep it running), so this does, until every turn has been had.
+const awake = setInterval(() => {}, 1000);
 let wrong;
 for (let turn = 1; turn <= 6; turn += 1) {
   wrong = await look().catch((reason) => [`no answer: ${reason.message}`]);
   if (!wrong.length) break;
   if (turn < 6) await new Promise((done) => setTimeout(done, 5000));
 }
+clearInterval(awake);
 for (const line of wrong) console.error(`::error::${line}`);
 if (wrong.length) process.exit(1);
 console.log(`Barakah ${VERSION} answers, locked down.`);

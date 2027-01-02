@@ -2755,6 +2755,7 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       cash: ["The balance of every bank, savings and cash wallet in Daily, in every country.", "Each country is added in its own money, then changed at the year’s exchange rate.", "Cash at home that is not in Daily can be added as something else you own."],
       invest: [
         put2 ? "What you put in counts: money you moved into an investment, less what you took out. It does not go up and down with the market." : "What each investment is worth now counts, with the cash waiting in it. It moves with the market.",
+        ...said2.invest?.counts ? [`Of shares kept for years, ${sheet.rules.longTerm}% counts, as you chose under Your rules. So ${said2.invest.counts} of ${said2.invest.total} counts.`] : [],
         "You can choose the other way at any time, and see what Zakat would be.",
         "An investment without a “put in” figure counts at what it is worth."
       ],
@@ -2916,6 +2917,8 @@ ZWG|Zimbabwean Gold|ZWG_|2|26.35|ZW`;
       cash: block(homes, (h) => h.cash),
       invest: {
         ...block(invests, investOf, (h) => ({ kinds: kinds(h), put: moneyIn(h.currency)(Object.values(h.invest).reduce((s, k) => s + k.put, 0)), worth: moneyIn(h.currency)(Object.values(h.invest).reduce((s, k) => s + k.worth, 0)) })),
+        // Where only a part of shares kept for years counts, that part: the line shows it, so the lines add up to the total.
+        counts: across(invests, investOf) - has.invest >= 5e-3 ? money(has.invest) : "",
         put: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.put, 0))),
         worth: money(across(invests, (h) => Object.values(h.invest).reduce((s, k) => s + k.worth, 0)))
       },
@@ -8820,7 +8823,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
         step("In Zakat, click Add something you own.", [top("Zakat", "", "", NIGHT), tap(btn("+ Add something you own", INDIGO))], "In Zakat, tap Add something you own or owe."),
         step("Choose what it is.", [row("banknote.fill", MINT, "Savings"), tap(row("rise", BLUE, "Shares")), row("house.fill", CORAL2, "Property to sell")]),
         step("Type the amount and save.", [field("Amount", "$9,500"), field("How much of it counts", "30%"), tap(btn("Save", INDIGO))]),
-        step("In a new year, choose Copy from last year and tick what you still have. Metal you typed in grams is valued again as of today.", [tap(btn("Copy from last year", INDIGO)), row("sparkles", GOLD, "Gold, 20 g", "$2,200")]),
+        step("In a new year, gold and silver come over from last year once your money is counted from Daily. If it is not, choose Copy from last year and tick what you still have.", [tap(btn("Copy from last year", INDIGO)), row("sparkles", GOLD, "Gold, 20 g", "$2,200")]),
         step("For a 401(k), IRA, pension or NPS, add the tax and penalty you would pay to cash it out today.", [field("Tax if cashed out", "22%"), field("Early withdrawal penalty", "10%"), row("building.columns.fill", BLUE, "Counts after tax", "$6,460")])
       ]
     },
@@ -8854,7 +8857,7 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       steps: [
         step("Add gold or silver.", [tap(row("sparkles", GOLD, "Gold jewellery")), row("sparkles", GREY2, "Silver")]),
         step("Type the weight and choose the purity. From 2027, also type what you bought since last Ramadan: it waits a year.", [field("Weight in grams", "48"), field("Bought since last Ramadan", "8 g"), tap(pick(["24K", "22K", "18K"], 1))]),
-        step("Look up today's price, and choose how much of it counts.", [tap(btn("Look up today's price", INDIGO)), row("sparkles", GOLD, "48 g of 22K", "$5,480"), done("Price from today")], "Tap Look up today's price, and choose how much of it counts.")
+        step("Today's price is looked up. Choose how much of it counts.", [row("sparkles", GOLD, "48 g of 22K", "$5,480"), done("Price from today"), pick(["100%", "90%", "80%"], 2)], "Today's price is looked up. Tap Count to choose how much of it counts.")
       ]
     },
     {
@@ -9687,12 +9690,12 @@ footer{margin-top:14px;color:${SOFT}}@media screen{body{padding:16px;max-width:8
       color: CORAL2,
       title: "Choose who uses the assistant",
       about: "Choose what each role in your family may do with the assistant. The Barakah admin sets its features and limits.",
-      good: ["Let viewers ask but not change", "Make an exception for one person"],
+      good: ["Choose who may ask questions", "Make an exception for one person"],
       web: "owner/assistant",
       ios: "page/assistant",
       steps: [
         step("Open Manage household, then Assistant access.", [top("Assistant access"), tap(pick(["People", "Options"], 0))], "Tap your profile button at the top, then Assistant access."),
-        step("Set what each role may do.", [sw("Editors can add transactions"), sw("Viewers can change transactions", false)]),
+        step("Set what each role may do.", [sw("Ask questions"), sw("Ask the household owner", false)]),
         step("Save.", [tap(btn("Save")), done("Everyone gets the new settings")])
       ]
     },

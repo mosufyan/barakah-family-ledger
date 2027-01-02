@@ -105,6 +105,12 @@ describe("odd households", () => {
     expect(bars.map((x) => x.id)).toEqual(["cash", "invest", "metals", "included", "fresh", "debts", "total"]);
     expect(shown.slice(0, -1).reduce((a, b) => a + b, 0)).toBeCloseTo(shown.at(-1), 2);
     expect([shown[0], shown[3]]).toEqual([102000, 400]);
+    const said = zakatSavingsSaid(state, "2027", sheet), dollars = (x) => Number(x.replace(/[$,]/g, ""));
+    expect(said.invest.counts, "the line shows the part that counts, as the picture does").toBe(bars[1].text);
+    expect(dollars(said.invest.counts)).toBeCloseTo(dollars(said.invest.total) * 0.3, 2);
+    expect(said.about.invest.join(" ")).toContain("30% counts");
+    const all = family(); feed(all, book(true));
+    expect(zakatSavingsSaid(all, "2027", zakatSheetOf(all, "2027")).invest.counts).toBe("");
   });
   it("sixty people in twelve countries, rates missing, never give a figure that is not one", () => {
     const codes = ["US", "IN", "AE", "KW", "GB", "CA", "SA", "QA", "PK", "BD", "MY", "TR"];

@@ -294,7 +294,13 @@ final class LedgerCore {
                 var id: String { country }
             }
             struct Block: Decodable, Equatable { let total: String; let countries: [Place] }
-            struct Invest: Decodable, Equatable { let total, put, worth: String; let countries: [Place] }
+            struct Invest: Decodable, Equatable {
+                let total, put, worth: String
+                /// The part that counts, when that is not all of it.
+                let counts: String?
+                let countries: [Place]
+                var counted: String? { counts.flatMap { $0.isEmpty ? nil : $0 } }
+            }
             /// Accounts someone chose to include, such as retirement.
             struct More: Decodable, Equatable, Identifiable { let id, name, total: String; let countries: [Place] }
             struct Fresh: Decodable, Equatable {
