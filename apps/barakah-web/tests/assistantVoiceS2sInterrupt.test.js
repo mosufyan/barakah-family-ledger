@@ -240,7 +240,11 @@ describe("GrokRealtimeVoiceSession barge-in", () => {
     await toolHandling;
 
     expect(session.ws.sent.some((m) => m.type === "response.create")).toBe(false);
-    expect(session.ws.sent.some((m) => m.type === "conversation.item.create")).toBe(false);
+    // The call is closed, so the voice is not left waiting for it, and the answer itself is never sent.
+    expect(JSON.stringify(session.ws.sent)).not.toContain("ledger answer");
+    const closed = session.ws.sent.filter((m) => m.type === "conversation.item.create");
+    expect(closed).toHaveLength(1);
+    expect(closed[0].item).toMatchObject({ type: "function_call_output", call_id: "call_1" });
   });
 
   it("local mic barge-in interrupts after sustained loud frames", () => {
@@ -268,5 +272,88 @@ describe("GrokRealtimeVoiceSession barge-in", () => {
     }
     expect(session.suppressPlayback).toBe(false);
     expect(session.ws.sent.length).toBe(0);
+  });
+
+  const say = (session, event) => session.handleMessage(JSON.stringify(event));
+
+  it("can still be cut off while the last of the sound plays, after the server has sent all of it", async () => {
+    const session = sessionWithFakes();
+    const states = [];
+    session.handlers.onState = (state) => states.push(state);
+    await say(session, { type: "response.created", response: { id: "r" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "r", delta: pcmDeltaBase64() });
+    await say(session, { type: "response.done", response: { id: "r", status: "completed" } });
+    expect(states.at(-1)).toBe("speaking");
+    for (let i = 0; i < S2S_LOCAL_BARGE_FRAMES; i++) session.noteMicLevelForBargeIn(S2S_LOCAL_BARGE_RMS);
+    expect(session.playingSources.size).toBe(0);
+    expect(states.at(-1)).toBe("listening");
+  });
+
+  it("goes back to listening when the sound has ended by itself", async () => {
+    const session = sessionWithFakes();
+    const states = [];
+    session.handlers.onState = (state) => states.push(state);
+    await say(session, { type: "response.created", response: { id: "r" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "r", delta: pcmDeltaBase64() });
+    await say(session, { type: "response.done", response: { id: "r" } });
+    [...session.playingSources][0].onended();
+    expect(states.at(-1)).toBe("listening");
+    expect(session.assistantSpeaking).toBe(false);
+  });
+
+  it("never says an answer whose reply was asked for just before the interruption", async () => {
+    const session = sessionWithFakes();
+    session.handlers.onLedgerReadTool = async () => ({ output: "October, $249.77.", spoken: true });
+    await say(session, { type: "response.function_call_arguments.done", response_id: "q", name: "ledger_read", call_id: "c", arguments: "{}" });
+    expect(session.ws.sent.at(-1).type).toBe("response.create");
+    session.interruptAssistant();
+    // The server had already begun it when the tap came.
+    await say(session, { type: "response.created", response: { id: "late" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "late", delta: pcmDeltaBase64() });
+    expect(session.playingSources.size).toBe(0);
+    expect(session.ws.sent.at(-1).type).toBe("response.cancel");
+    // What the person says next is answered, and its words are shown.
+    const heard = [];
+    session.handlers.onTranscript = (role, text) => heard.push(text);
+    await say(session, { type: "input_audio_buffer.speech_started" });
+    await say(session, { type: "input_audio_buffer.speech_stopped" });
+    await say(session, { type: "response.created", response: { id: "next" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "next", delta: pcmDeltaBase64() });
+    await say(session, { type: "response.output_audio_transcript.done", response_id: "next", transcript: "Sure." });
+    expect(session.playingSources.size).toBe(1);
+    expect(heard).toEqual(["Sure."]);
+  });
+
+  it("answers the next words even when the cancelled reply never began", async () => {
+    const session = sessionWithFakes();
+    session.handlers.onLedgerReadTool = async () => "an answer";
+    await say(session, { type: "response.function_call_arguments.done", response_id: "q", name: "ledger_read", call_id: "c", arguments: "{}" });
+    await say(session, { type: "input_audio_buffer.speech_started" });
+    await say(session, { type: "input_audio_buffer.speech_stopped" });
+    await say(session, { type: "response.created", response: { id: "next" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "next", delta: pcmDeltaBase64() });
+    expect(session.playingSources.size).toBe(1);
+  });
+
+  it("tells the voice how much was really heard, not how much was sent", async () => {
+    const session = sessionWithFakes();
+    await say(session, { type: "response.created", response: { id: "r" } });
+    await say(session, { type: "response.output_item.added", response_id: "r", item: { id: "i" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "r", delta: pcmDeltaBase64(48000) });
+    session.playbackContext.currentTime += 0.5;
+    session.interruptAssistant();
+    expect(session.ws.sent.find((m) => m.type === "conversation.item.truncate").audio_end_ms).toBe(500);
+  });
+
+  it("always sends the microphone as it is, also while the assistant speaks", async () => {
+    const session = sessionWithFakes();
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+    session.handlers.onLedgerReadTool = async () => ({ output: "x", spoken: true });
+    await session.startMic();
+    await say(session, { type: "response.created", response: { id: "r" } });
+    await say(session, { type: "response.output_audio.delta", response_id: "r", delta: pcmDeltaBase64() });
+    session.processor.onaudioprocess({ inputBuffer: { length: 4, getChannelData: () => new Float32Array([0.01, -0.01, 0.01, -0.01]) } });
+    const sent = session.ws.sent.find((m) => m.type === "input_audio_buffer.append");
+    expect(atob(sent.audio)).not.toMatch(/^\0+$/);
   });
 });

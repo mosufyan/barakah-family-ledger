@@ -2952,6 +2952,7 @@ function syncAssistantWidgetMount() {
   mountAssistantWidget({
     // Their own picture beside what they ask, as in the iPhone app.
     me: () => avatarHtml(householdMember, { labelled: false }),
+    name: () => householdMember?.name || "",
     getStatus: cloudGetAssistantStatus,
     understand: understandOffer({ member: householdMember.id, load: cloudSmartAnswers, open: () => { goFromGuide("settings/understand"); app.querySelector(".s-title")?.focus({ preventScroll: true }); } }),
     // On Daily, “add 5 dollars for coffee” means their own Daily.

@@ -22,6 +22,9 @@ export const assistantIcons = {
       `<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 19v3"/><path d="M8 22h8"/>`,
       opts
     ),
+  waveform: (opts) => svg(`<path d="M3 10v4"/><path d="M7.5 6v12"/><path d="M12 3v18"/><path d="M16.5 7v10"/><path d="M21 10v4"/>`, opts),
+  target: (opts) => svg(`<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>`, opts),
+  stop: (opts) => svg(`<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/>`, opts),
   headphones: (opts) =>
     svg(
       `<path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 16v2a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h3z"/><path d="M3 16v2a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2H3z"/>`,

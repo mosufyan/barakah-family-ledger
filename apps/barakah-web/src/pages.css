@@ -320,15 +320,6 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
 .assistant-widget :is(.assistant-widget-body, .assistant-widget-messages, .assistant-voice-stage) { background: var(--paper); }
 .assistant-widget-messages { padding: 1.1rem 1rem; gap: 0.9rem; }
 
-.assistant-empty { display: grid; gap: 0.6rem; justify-items: stretch; text-align: center; padding: 1rem 0 0; margin: 0; max-width: none; width: 100%; border: 0; background: none; }
-.assistant-empty-title { font: 600 1.7rem/1.2 var(--display); color: var(--ink); margin: 0; text-wrap: balance; }
-.assistant-empty-copy { margin: 0 auto; max-width: 24rem; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.45; }
-.assistant-ideas { display: grid; margin-top: 0.8rem; padding: 0.4rem 1rem; border-radius: 1.5rem; background: var(--card); text-align: left; }
-.assistant-ideas button { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: center; gap: 0.85rem; min-height: 3.6rem; padding: 0.5rem 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); font: 500 1rem/1.35 var(--font); text-align: left; cursor: pointer; }
-.assistant-ideas button:hover { transform: none; color: var(--brand-text); }
-.assistant-ideas button + button { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
-.assistant-ideas i { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 999px; color: #fff; }
-.assistant-ideas svg { width: 1.15rem; height: 1.15rem; }
 
 .assistant-msg, .assistant-voice-caption { font-size: 0.98rem; line-height: 1.5; padding: 0.7rem 1rem; border-radius: 1.35rem; }
 .assistant-msg--user, .assistant-voice-caption--user { background: #145c5f; color: #fff; }
@@ -360,21 +351,11 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
 .assistant-suggest-chip { border: 0; border-radius: 999px; padding: 0.6rem 1rem; min-height: 2.75rem; font-size: 0.92rem; background: var(--card); }
 .assistant-widget-suggestions { flex-wrap: nowrap; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem; width: auto; }
 .assistant-widget-suggestions::-webkit-scrollbar { display: none; }
-.assistant-widget .assistant-widget-composer { gap: 0.5rem; align-items: end; }
-.assistant-widget .assistant-widget-composer textarea { min-height: 3rem; padding: 0.75rem 1.1rem; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 1.5rem; background: var(--card); font: 500 1rem/1.4 var(--font); }
-.assistant-widget .assistant-widget-send { width: 3rem; min-width: 3rem; height: 3rem; padding: 0; border: 0; border-radius: 999px; background: #145c5f; color: #fff; box-shadow: none; }
 .assistant-widget .assistant-widget-send-label { display: none; }
 .assistant-live-request { border: 0; background: none; color: var(--ink-soft); font: 600 0.88rem var(--font); min-height: 2.75rem; }
 
 .assistant-voice-stage { padding: 0.9rem 1rem 1rem; gap: 0.8rem; }
-.assistant-voice-paths { flex-wrap: nowrap; gap: 0; padding: 0.25rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.assistant-widget .assistant-voice-path { min-height: 2.5rem; padding: 0 1rem; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); font: 600 0.9rem var(--font); letter-spacing: 0; text-transform: none; white-space: nowrap; }
-.assistant-widget .assistant-voice-path.is-selected { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(18, 37, 42, 0.14); }
 .assistant-voice-status, .assistant-voice-captions-empty, .assistant-voice-hint, .assistant-voice-quota { font: 500 0.88rem/1.4 var(--font); color: var(--ink-soft); }
-.assistant-voice-orb { border: 0; background: #145c5f; box-shadow: none; }
-.assistant-voice-orb.is-speaking { background: #6fd3c4; color: #0c2b2d; box-shadow: 0 0 0 5px color-mix(in srgb, #6fd3c4 30%, transparent); }
-.assistant-voice-side-btn { width: 2.75rem; height: 2.75rem; border: 0; }
-.assistant-widget .assistant-voice-back { min-height: 2.75rem; padding: 0 0.6rem; color: var(--ink-soft); font: 600 0.88rem var(--font); letter-spacing: 0; text-transform: none; }
 
 /* Its colours are the iPhone app's: teal, blue and violet run from the top through what you ask, over a soft
    wash of colour, and each line of an answer has its own, so a list can be read by eye. */
@@ -387,14 +368,11 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
     radial-gradient(circle at 10% 98%, color-mix(in srgb, #dda033 16%, transparent), transparent 55%), var(--paper);
 }
 .assistant-widget :is(.assistant-widget-messages, .assistant-voice-stage) { background: none; }
-.assistant-empty .assistant-waveform { height: 4.5rem; }
-.assistant-empty-copy { color: var(--ink); }
 .assistant-widget .assistant-msg--assistant:not(.assistant-msg--card, .assistant-msg--voice-confirm) { padding: 0.8rem 0.95rem; border-radius: 1.35rem 1.35rem 1.35rem 0.4rem; background: var(--card); box-shadow: 0 6px 22px rgba(22, 58, 99, 0.1); }
 .assistant-msg--user { border-end-end-radius: 0.4rem; }
 /* Who is speaking: Barakah's logo beside an answer, the person's own picture beside a question. */
 .assistant-face { flex: none; display: grid; }
 .assistant-face .avatar { width: 28px; height: 28px; font-size: 0.68rem; border: 0; }
-.assistant-face .brand-mark-icon { border-radius: 8px; }
 .assistant-msg-row--user { align-items: flex-end; }
 .assistant-voice-caption:has(> .assistant-face) { display: flex; gap: 0.6rem; align-items: flex-start; }
 .assistant-voice-caption--user:has(> .assistant-face) { flex-direction: row-reverse; padding-inline-end: 0.55rem; align-items: center; }
@@ -403,9 +381,6 @@ html[data-theme="dark"] .lp { background: linear-gradient(135deg, #0e3a40, #0821
 .assistant-stat-label { color: var(--ink); }
 .assistant-widget-footer { background: none; padding-top: 0.6rem; }
 .assistant-suggest-chip { background: color-mix(in srgb, var(--hue) 18%, var(--card)); }
-.assistant-suggest-chip:nth-child(4n + 2) { --hue: #c4622d; }
-.assistant-suggest-chip:nth-child(4n + 3) { --hue: #6a43ae; }
-.assistant-suggest-chip:nth-child(4n) { --hue: #2f6fb8; }
 .assistant-suggest-chip:hover { background: color-mix(in srgb, var(--hue) 32%, var(--card)); color: var(--ink); }
 
 /* The offer to watch a short demo, once on each page */

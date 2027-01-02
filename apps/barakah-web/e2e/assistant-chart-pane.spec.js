@@ -34,8 +34,11 @@ async function liveCall(page) {
       name: "ledger_read", arguments: JSON.stringify({ question }),
     });
     await expect.poll(() => toolResults.length).toBe(before + 1);
-    send({ type: "response.output_audio_transcript.done", response_id: id, transcript: "Here is the diagram for you to analyze." });
     send({ type: "response.done", response_id: id });
+    // As the service does: what it says about the answer is a new reply.
+    send({ type: "response.created", response: { id: `${id}-said` } });
+    send({ type: "response.output_audio_transcript.done", response_id: `${id}-said`, transcript: "Here is the diagram for you to analyze." });
+    send({ type: "response.done", response_id: `${id}-said` });
   };
   return { stage, ask };
 }
@@ -45,7 +48,7 @@ signedIn("live call docks the newest chart beside the captions on wide screens",
   const pane = stage.locator("[data-assistant-voice-chart-pane]");
   const wide = (page.viewportSize()?.width || 0) >= 1100;
 
-  await ask("Compare the last two years");
+  await ask("Compare our family income and expenses in 2024 and 2025");
   await expect(stage.locator(".assistant-voice-caption--assistant")).toHaveCount(1);
   if (!wide) {
     await expect(stage.locator(".assistant-voice-captions .assistant-mermaid[data-mermaid-ready]")).toHaveCount(1);

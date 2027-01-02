@@ -1,10 +1,9 @@
 import { CHAT_VOICE_LOCALES } from "../../lib/assistant/policy.js";
 import { listPublicVoiceLocales } from "../../lib/assistant/voiceLocales.js";
 import { plural } from "../words.js";
-import { APP_BRAND, brandMarkHtml } from "../brand.js";
+import { APP_BRAND } from "../brand.js";
 import { changesOn } from "./changes.js";
 import { intentWithEdits, renderAssistantConfirmCard } from "./confirmCard.js";
-import { icon as pageIcon } from "../daily/icons.js";
 import { applyDataCss } from "../domCss.js";
 import { formatAssistantReplyHtml, mountAssistantMermaid } from "./formatReply.js";
 import { assistantIcons } from "./icons.js";
@@ -13,12 +12,15 @@ import { renderLiveAgentEscalatePanel, wireLiveAgentPanel } from "./liveAgent.js
 import { wireVoicePtt } from "./voicePtt.js";
 import {
   dockLatestVoiceChart,
+  LOGO_FACE,
   paintVoiceCaptions,
   paintVoiceWaveform,
   renderVoiceStage,
   scrollVoiceCaptionsToLatest,
 } from "./voiceStage.js";
 import { wireVoiceS2s } from "./voiceS2s.js";
+import { welcomeHtml } from "./welcome.js";
+import "./assistant.css";
 
 export const ASSISTANT_MOBILE_MAX_WIDTH = 639;
 export const ASSISTANT_SHORT_MAX_HEIGHT = 500;
@@ -103,11 +105,9 @@ export function renderAssistantWidgetShell({
       ? "Live chat with the owner"
       : voiceMode
         ? resolvedPath === "live"
-          ? "Live call ready"
-          : "Push-to-talk ready"
-        : anyVoice
-          ? "Text · voice · live call"
-          : "Ask or add anything";
+          ? "Talk live"
+          : "Ask aloud"
+        : "Ask anything";
   const lockdownBanner = lockdownActive
     ? `<div class="assistant-lockdown-banner assistant-lockdown-banner--${lockdownKind}" data-assistant-lockdown-banner="1" role="status">
         <strong>${escapeHtmlStatic(lockdown?.label || "Lockdown")}</strong>
@@ -115,9 +115,9 @@ export function renderAssistantWidgetShell({
       </div>`
     : "";
   const talkBtn = anyVoice
-    ? `<button type="button" class="assistant-widget-talk-btn${voiceMode ? " is-on" : ""}" data-assistant-talk="1" aria-pressed="${voiceMode ? "true" : "false"}" title="${voiceMode ? "Switch to text chat" : "Voice agent"}">
+    ? `<button type="button" class="assistant-widget-talk-btn${voiceMode ? " is-on" : ""}" data-assistant-talk="1" aria-pressed="${voiceMode ? "true" : "false"}" aria-label="Talk" title="${voiceMode ? "Back to typing" : "Talk"}">
       ${assistantIcons.mic({ size: 14, className: "assistant-icon" })}
-      <span class="assistant-widget-talk-label">${voiceMode ? "Voice" : "Talk"}</span>
+      <span class="assistant-widget-talk-label">Talk</span>
     </button>`
     : "";
   const headerMuteBtn =
@@ -199,6 +199,9 @@ export function renderAssistantWidgetShell({
       <div class="assistant-widget-suggestions" data-assistant-suggestions="1"${chips ? "" : " hidden"}>${chips}</div>
       <form class="assistant-widget-composer" data-assistant-composer="1">
         <textarea name="message" rows="1" placeholder="${changesOn() ? "Ask, or say what to add" : "Ask about your money"}" aria-label="Message" maxlength="4000" required></textarea>
+        ${anyVoice ? `<button type="button" class="assistant-composer-mic" data-assistant-start="${voiceEnabled ? "ptt" : "live"}" aria-label="${voiceEnabled ? "Ask aloud" : "Talk live"}" title="${voiceEnabled ? "Ask aloud" : "Talk live"}">
+          ${assistantIcons.mic({ size: 18, className: "assistant-icon" })}
+        </button>` : ""}
         <button type="submit" class="assistant-widget-send" data-assistant-send="1" aria-label="Send">
           ${assistantIcons.send({ size: 16, className: "assistant-icon" })}
           <span class="assistant-widget-send-label">Send</span>
@@ -266,6 +269,7 @@ function isNarrowViewport() {
  *   escapeAttr: (s: string) => string,
  *   getTheme: () => WidgetTheme,
  *   me?: () => string, the signed-in person's picture
+ *   name?: () => string, their name, for the greeting
  *   understand?: ReturnType<typeof import("./understandOffer.js").understandOffer>,
  * }} deps
  */
@@ -324,8 +328,7 @@ export function mountAssistantWidget(deps) {
   let resizeTeardown = null;
 
   const esc = { escapeHtml: deps.escapeHtml, escapeAttr: deps.escapeAttr };
-  /** Who is speaking: Barakah's logo beside an answer, the person's own picture beside a question. */
-  const LOGO = `<span class="assistant-face" aria-hidden="true">${brandMarkHtml({ size: 28, alt: "" })}</span>`;
+  /** Who is speaking: the assistant's own small orb beside an answer, the person's picture beside a question. */
   const mine = () => `<span class="assistant-face" aria-hidden="true">${deps.me?.() || ""}</span>`;
 
   function theme() {
@@ -427,9 +430,8 @@ export function mountAssistantWidget(deps) {
 
   function defaultHeaderStatus() {
     if (liveActive) return "Live chat with the owner";
-    if (voiceMode) return voicePath === "live" ? "Live call ready" : "Push-to-talk ready";
-    if (voiceEnabled() || s2sEnabled()) return "Text · voice · live call";
-    return "Ask or add anything";
+    if (voiceMode) return voicePath === "live" ? "Talk live" : "Ask aloud";
+    return "Ask anything";
   }
 
   function setHeaderStatus(text) {
@@ -523,7 +525,7 @@ export function mountAssistantWidget(deps) {
     const paint = ++captionPaints;
     paintVoiceCaptions(stage, voiceCaptions, {
       formatReply: formatAssistantReplyHtml,
-      faces: { user: mine(), assistant: LOGO },
+      faces: { user: mine(), assistant: LOGO_FACE },
       afterPaint: (box) => {
         void mountAssistantMermaid(box, { dark: theme() === "dark" }).then(() => {
           if (paint !== captionPaints) return;
@@ -556,13 +558,6 @@ export function mountAssistantWidget(deps) {
     return m.draft ? renderAssistantConfirmCard(m.draft, esc, m.view) : m.html;
   }
 
-  function ideaRow(text) {
-    const [icon, color] = [
-      [/daily/i, ["book.fill", "#3D7A9A"]], [/zakat/i, ["moon.stars.fill", "#5B63A8"]], [/categor|spend/i, ["chart.pie.fill", "#E0664C"]], [/rate|usd|inr/i, ["arrow.left.arrow.right", "#C08A1E"]], [/who|member|access/i, ["person", "#5F9A46"]],
-    ].find(([about]) => about.test(text))?.[1] || ["calendar", "#1E8A78"];
-    return `<button type="button" data-assistant-suggestion="${esc.escapeAttr(text)}"><i data-css="background:${color}">${pageIcon(icon)}</i><span>${esc.escapeHtml(text)}</span></button>`;
-  }
-
   function paintVoiceConfirm() {
     const host = hostEl?.querySelector('[data-assistant-voice-confirm="1"]');
     if (!host) return;
@@ -591,15 +586,10 @@ export function mountAssistantWidget(deps) {
         : canWriteFromStatus()
         ? "Ask about your family's money or your own Daily, or say what to add. Nothing is saved until you confirm."
         : "Ask about your family's money, or say what to add to your own Daily. Nothing is saved until you confirm.";
-      const ideas = syncSuggestions().slice(0, 5);
-      list.innerHTML = `<div class="assistant-empty">
-        <canvas class="assistant-waveform" data-assistant-waveform="1" aria-hidden="true"></canvas>
-        <p class="assistant-empty-title">What would you like to know?</p>
-        <p class="assistant-empty-copy">${emptyCopy}</p>
-        ${offering ? offerHtml() : ""}
-        ${ideas.length ? `<div class="assistant-ideas">${ideas.map(ideaRow).join("")}</div>` : ""}
-        <button type="button" class="ghost assistant-guide" data-assistant-guide>Watch how it works</button>
-      </div>`;
+      list.innerHTML = welcomeHtml({
+        name: deps.name?.(), live: s2sEnabled() && !liveActive, aloud: voiceEnabled() && !liveActive,
+        questions: syncSuggestions(), offer: offering ? offerHtml() : "", copy: emptyCopy, ...esc,
+      });
       applyDataCss(list);
       paintVoiceWaveform(list, 0, false);
       paintVoiceConfirm();
@@ -609,7 +599,7 @@ export function mountAssistantWidget(deps) {
       .map((m) => {
         if (m.role === "assistant") {
           return `<div class="assistant-msg-row assistant-msg-row--assistant">
-            ${m.draft ? "" : LOGO}<div class="assistant-msg assistant-msg--assistant${m.draft ? " assistant-msg--card" : ""}">${messageHtml(m)}</div>
+            ${m.draft ? "" : LOGO_FACE}<div class="assistant-msg assistant-msg--assistant${m.draft ? " assistant-msg--card" : ""}">${messageHtml(m)}</div>
           </div>`;
         }
         return `<div class="assistant-msg-row assistant-msg-row--user">
@@ -620,8 +610,8 @@ export function mountAssistantWidget(deps) {
     if (busy && askPending) {
       list.insertAdjacentHTML(
         "beforeend",
-        `<div class="assistant-msg-row assistant-msg-row--assistant" data-assistant-thinking="1">
-          ${LOGO}<div class="assistant-msg assistant-msg--assistant"><span class="assistant-thinking">Thinking<span class="assistant-thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span></span></div>
+        `<div class="assistant-msg-row assistant-msg-row--assistant is-thinking" data-assistant-thinking="1">
+          ${LOGO_FACE}<div class="assistant-msg assistant-msg--assistant"><span class="assistant-thinking">Thinking</span></div>
         </div>`
       );
     }
@@ -954,6 +944,18 @@ export function mountAssistantWidget(deps) {
   const cardMessage = (card) =>
     messages.find((m) => m.draft && m.draft.id === card?.getAttribute("data-assistant-draft-id"));
 
+  /** From the orb, a button under it or the one beside the text box: straight into the talk, already listening. */
+  function startTalking(path) {
+    if (liveCallActive || liveActive) return;
+    voicePath = path === "live" ? "live" : "ptt";
+    voiceMode = true;
+    voiceCaptions = [];
+    paint({ forceShell: true });
+    const button = hostEl?.querySelector(voicePath === "live" ? '[data-assistant-s2s-toggle="1"]' : '[data-assistant-ptt-mic="1"]');
+    button?.focus();
+    button?.click();
+  }
+
   function closePanel() {
     if (!open) return;
     open = false;
@@ -973,7 +975,8 @@ export function mountAssistantWidget(deps) {
     offering = await deps.understand.wanted();
     const copy = hostEl?.querySelector(".assistant-empty-copy");
     if (!offering || !copy || hostEl.querySelector("[data-assistant-understand]")) return;
-    copy.insertAdjacentHTML("afterend", offerHtml());
+    // Under the questions, so that none of them moves.
+    copy.insertAdjacentHTML("beforebegin", offerHtml());
     applyDataCss(copy.parentElement);
   }
 
@@ -1147,6 +1150,12 @@ export function mountAssistantWidget(deps) {
       setExpanded(!expanded);
       return;
     }
+    const startBtn = t.closest("[data-assistant-start]");
+    if (startBtn) {
+      e.preventDefault();
+      startTalking(startBtn.getAttribute("data-assistant-start"));
+      return;
+    }
     if (t.closest('[data-assistant-talk="1"]')) {
       e.preventDefault();
       if (liveCallActive || liveActive) return;
@@ -1210,6 +1219,12 @@ export function mountAssistantWidget(deps) {
     if (e.key === "Escape" && hostEl?.querySelector("[data-assistant-chart-lightbox]")) {
       e.preventDefault();
       closeChartLightbox();
+      return;
+    }
+    const stopTalking = hostEl?.querySelector("[data-assistant-stop]:not([hidden])");
+    if (e.key === "Escape" && open && stopTalking) {
+      e.preventDefault();
+      stopTalking.click();
       return;
     }
     if (e.key === "Escape" && open) {
@@ -1311,8 +1326,16 @@ export function mountAssistantWidget(deps) {
     fitVisibleArea();
   }
 
+  /** The first page's colours begin behind the panel's top and run on under it, so they need its height. */
+  function fitAurora() {
+    const root = hostEl?.querySelector('[data-assistant-widget="1"]');
+    const head = root?.querySelector(".assistant-widget-header")?.offsetHeight;
+    if (head) root.style.setProperty("--head", `${head}px`);
+  }
+
   /** On phones, cover exactly the visible area (it shrinks when the keyboard opens). */
   function fitVisibleArea() {
+    fitAurora();
     const covers = open && isNarrowViewport() && Boolean(status?.flags?.enableAssistant);
     document.documentElement.classList.toggle("assistant-covers-page", covers);
     const root = hostEl?.querySelector('[data-assistant-widget="1"]');

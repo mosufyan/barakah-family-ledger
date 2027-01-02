@@ -7564,27 +7564,6 @@ html[data-theme="dark"] .assistant-locale-chip {
   gap: 0.45rem;
 }
 
-.assistant-thinking-dots {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.assistant-thinking-dots i {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--brand-text);
-  animation: assistantThinking 1.2s ease-in-out infinite;
-}
-
-.assistant-thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
-.assistant-thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes assistantThinking {
-  0%, 60%, 100% { opacity: 0.3; transform: none; }
-  30% { opacity: 1; transform: translateY(-3px); }
-}
-
 .assistant-widget-send:disabled {
   opacity: 0.55;
   cursor: wait;
@@ -7649,8 +7628,7 @@ html[data-theme="dark"] .assistant-locale-chip {
 /* Reduced motion: fade instead of spin, so it still reads as working. */
 @media (prefers-reduced-motion: reduce) {
   .fl-loading--overlay { animation: none; }
-  .fl-loading-ring,
-  .assistant-thinking-dots i { animation: flLoadingPulse 1.6s ease-in-out infinite; }
+  .fl-loading-ring { animation: flLoadingPulse 1.6s ease-in-out infinite; }
 }
 
 /* —— Headings, dropdowns, tables: shared polish —— */
